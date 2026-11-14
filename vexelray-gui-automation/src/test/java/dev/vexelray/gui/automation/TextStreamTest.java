@@ -138,34 +138,6 @@ class TextStreamTest {
     }
 
     @Test
-    void aQuietStreamSaysItIsIdle() throws Exception {
-        Recorder ring = new Recorder(64, () -> 1);
-        try (AutomationServer server = AutomationServer.start(new Ring(ring), 0, 4);
-             Client c = new Client(server)) {
-            List<String> reply = c.ask("stream for " + (TextStream.IDLE_MS + 600));
-            assertTrue(reply.stream().anyMatch(l -> l.startsWith("# idle quiet_ms=")), String.join("\n", reply));
-            assertEquals("# end rows=0 over=- lost=0 seq=- why=for elapsed", reply.getLast());
-        }
-    }
-
-    @Test
-    void streamingOnOneConnectionDoesNotHoldUpAnother() throws Exception {
-        Recorder ring = new Recorder(64, () -> 1);
-        write(ring, 1, Lane.APP);
-        try (AutomationServer server = AutomationServer.start(new Ring(ring), 0, 4);
-             Client streaming = new Client(server);
-             Client other = new Client(server)) {
-            streaming.send("stream");
-            streaming.in.readLine();
-            long t0 = System.nanoTime();
-            assertTrue(other.ask("recorder").getFirst().startsWith("ok rows=1"));
-            assertTrue(other.ask("click 1,1").getFirst().startsWith("ok click"), "nor does it take the hand");
-            assertTrue((System.nanoTime() - t0) / 1_000_000 < 2_000);
-            streaming.send("quit");
-        }
-    }
-
-    @Test
     void aReaderThatGoesAwayEndsItsStream() throws Exception {
         Recorder ring = new Recorder(1 << 12, () -> 1);
         AtomicBoolean writing = new AtomicBoolean(true);

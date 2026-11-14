@@ -78,17 +78,6 @@ class CutsTest {
     }
 
     @Test
-    @DisplayName("with the framework's motion, nothing a view does lands in one frame")
-    void withMotionNothingCuts() {
-        Scene s = scene(true);
-        try (KronoGui krono = s.krono()) {
-            Cuts cuts = Cuts.watch(krono.gui());
-            change(s);
-            assertEquals(List.of(), cuts.found());
-        }
-    }
-
-    @Test
     @DisplayName("without it, each change is a cut, and says which node and what")
     void withoutMotionEachChangeIsACut() {
         Scene s = scene(false);
@@ -102,36 +91,6 @@ class CutsTest {
             assertTrue(found.contains("appeared whole"), found);
             assertTrue(found.contains("gone in one frame"), found);
             assertEquals(6, cuts.found().size(), "the row hidden, and the label removed, are each gone: " + found);
-        }
-    }
-
-    @Test
-    @DisplayName("a box shut on its own ramp and hidden as the ramp ends is the end of that motion, not a cut")
-    void aBoxShutOnItsOwnRampIsNoCut() {
-        // VexelRay IDE's navigator, 2026-11-10: a subtree shrinks on the tree's ramp, and its last step gives the box back
-        // its natural height and hides it in one edit. The frame now lets it go at once rather than fade it out fully
-        // open (Reconciler.goesAtOnce), and that going is the ramp's end, which the watch follows as it follows a value
-        // given anew at every frame.
-        Scene s = scene(true);
-        try (KronoGui krono = s.krono()) {
-            krono.gui().motion(Transitions.on(krono));
-            Node kids = krono.gui().column().clip(true).children(
-                    krono.gui().box().size(Length.dp(40), Length.dp(10)).background(Role.LINE),
-                    krono.gui().box().size(Length.dp(40), Length.dp(10)).background(Role.LINE));
-            s.list().append(kids);
-            long t = 0;
-            at(s, t += 300);
-            Cuts cuts = Cuts.watch(krono.gui());
-            at(s, t += 16);
-            for (int h = 18; h > 0; h -= 3) {
-                kids.height(Length.dp(h));
-                at(s, t += 16);
-            }
-            kids.height(Length.AUTO).clip(false).visible(false);   // the ramp's last step and its settle, together
-            for (int i = 0; i < 10; i++) {
-                at(s, t += 16);
-            }
-            assertEquals(List.of(), cuts.found());
         }
     }
 

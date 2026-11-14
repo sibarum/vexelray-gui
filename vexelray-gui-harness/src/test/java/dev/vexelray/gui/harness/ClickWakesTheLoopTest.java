@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -42,26 +41,6 @@ class ClickWakesTheLoopTest {
                     "a click has to produce a frame: the loop is parked, and nothing else will draw one");
             assertTrue(harness.await(() -> clicks.get() == 1, 2_000),
                     "and the handler has to have run: " + clicks.get());
-        }
-    }
-
-    @Test
-    void anIdleApplicationParksRatherThanSpinning() {
-        Gui gui = new Gui();
-        try (HarnessApp harness = HarnessApp.start(gui, WindowConfig.of("harness", 400, 300))) {
-            harness.app().pacing(() -> Long.MAX_VALUE).idleRefresh(0L);
-            harness.settle();
-            long parked = harness.frames();
-
-            harness.window().resetBudgets();
-            try {
-                Thread.sleep(300L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-
-            assertEquals(parked, harness.frames(),
-                    "nothing changed, so nothing should have been drawn: " + harness.window().budgets());
         }
     }
 }

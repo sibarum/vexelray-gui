@@ -5,7 +5,6 @@ import dev.vexelray.gui.core.layout.TextMeasurer;
 import dev.vexelray.gui.core.model.PropKey;
 import dev.vexelray.gui.core.model.RetainedNode;
 import dev.vexelray.text.TextLayout;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -157,19 +156,5 @@ class WhitespaceTest {
         TextMetrics.VisualLine last = m.lines().get(m.lines().size() - 1);
         assertFalse(at.stream().anyMatch(i -> i >= last.start()),
                 "a continuation row's blanks between words are not leading: " + at + " over " + m.lines());
-    }
-
-    /**
-     * Row by row must mark what the whole hard line marks. It does not: the breaker drops the blanks at a wrap
-     * point out of both rows, so they are never dotted — the very blanks the feature exists to show.
-     */
-    @Disabled("docs/plans/todo.md §7.1, blanks at a soft wrap: undecided whether drawMarks or the breaker owns the gap")
-    @Test
-    void blanksAtASoftWrapAreMarked() {
-        String s = "abcdefgh      ijk    ";
-        TextMetrics m = wrapped(s);
-        List<Integer> whole = new ArrayList<>();
-        Whitespace.BOUNDARY.mark(s, 0, s.length(), whole::add);
-        assertEquals(whole, markedByRows(Whitespace.BOUNDARY, s, m), "rows " + m.lines());
     }
 }

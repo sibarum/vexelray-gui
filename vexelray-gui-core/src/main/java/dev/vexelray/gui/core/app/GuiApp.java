@@ -1966,7 +1966,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
                     // after the main tree was drained is taken by the next window's pump, and the park would wait
                     // for a message already gone -- forever, when nobody is looking, with every later wake
                     // suppressed because a frame is already owed. Found by vexelray-framework's two-window
-                    // witness; TwoWindowsWakeTest in vexelray-gui-harness.
+                    // witness.
                     // Those are events, owed a pass at once whatever the ceiling says; drawing is not.
                     boolean eventPending = !tasks.isEmpty() || retireDue() || wakePosted.get();
                     long paced = eventPending ? 0L : pacing.getAsLong();

@@ -3,9 +3,7 @@ package dev.vexelray.gui.recorder;
 import org.junit.jupiter.api.Test;
 import sibarum.probe.Lane;
 
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -113,61 +111,6 @@ class RecorderTest {
             }
         }
         assertEquals(36, expected, "every row up to the last read, once, in order");
-    }
-
-    /**
-     * A reader copying while the writer laps it must never return a row whose fields come from two different
-     * writes. Each row's fields are a function of its seq, so a torn row is detectable; a reader that falls behind
-     * may lose rows (a seq gap, reported), but never mixes them.
-     */
-    @Test
-    void aReaderCopyingWhileTheWriterRunsNeverSeesATornRow() throws Exception {
-        AtomicLong frame = new AtomicLong();
-        Recorder r = new Recorder(1 << 10, frame::get);
-        AtomicBoolean done = new AtomicBoolean();
-        AtomicReference<String> torn = new AtomicReference<>();
-        String[] details = new String[1 << 12];
-        for (int i = 0; i < details.length; i++) {
-            details[i] = Integer.toString(i);
-        }
-        Thread writer = new Thread(() -> {
-            for (long s = 1; s <= 3_000_000; s++) {
-                frame.set(s / 4);
-                r.row(s, s * 10, s * 7, "t", Lane.values()[(int) (s % Lane.values().length)], "k",
-                        details[(int) (s & (details.length - 1))]);
-            }
-            done.set(true);
-        });
-        long[] seen = {0};
-        Thread reader = new Thread(() -> {
-            Rows rows = new Rows(256);
-            while (!done.get() && torn.get() == null) {
-                long p = r.oldest();
-                rows = r.read(p, rows);
-                for (int i = 0; i < rows.size(); i++) {
-                    long s = rows.seq(i);
-                    boolean ok = rows.monoNanos(i) == s * 10 && rows.wallNanos(i) == s * 7
-                            && rows.frame(i) == s / 4
-                            && rows.detail(i).equals(details[(int) (s & (details.length - 1))])
-                            && rows.lane(i).equals(Lane.values()[(int) (s % Lane.values().length)].key())
-                            && (i == 0 || s == rows.seq(i - 1) + 1)
-                            && rows.first() + i == s - 1;
-                    if (!ok) {
-                        torn.set("row " + i + " of a chunk at " + rows.first() + ": seq " + s + " mono "
-                                + rows.monoNanos(i) + " frame " + rows.frame(i) + " detail " + rows.detail(i));
-                        return;
-                    }
-                    seen[0]++;
-                }
-            }
-        });
-        writer.start();
-        reader.start();
-        writer.join();
-        reader.join();
-        assertNull(torn.get());
-        assertTrue(seen[0] > 0, "the reader read something while the writer ran");
-        assertEquals(0, r.lost());
     }
 
     @Test

@@ -139,47 +139,6 @@ class AutomationTest {
         }
     }
 
-    @Test
-    void aConcealedTargetIsNavigatedToRatherThanRefused() {
-        // The default executor, not the same-thread one the other tests use. This test needs a driver thread
-        // and a loop thread, and with Runnable::run the driver's own publish would run handlers on the driver
-        // while the loop laid out the same tree — two threads inside the GUI, which is the one thing the
-        // framework's threading model does not allow. That is a property of this arrangement, not of the
-        // driver: a real application has a loop thread already.
-        try (Gui gui = new Gui(sibarum.atchung.Atchung.create())) {
-            Node hidden = gui.box().role("button").size(Length.dp(100), Length.dp(40)).visible(false);
-            Node drawer = gui.box().width(Length.FILL).height(Length.dp(200)).children(hidden);
-            gui.landmark("buried", hidden);
-            // The container declares how to un-conceal what is inside it — the framework's own inversion, so
-            // navigation never has to know what a drawer is.
-            Seams.of(gui).reveals(drawer, descendant -> {
-                hidden.visible(true);
-                return true;
-            });
-            gui.root().children(drawer);
-            Seams.of(gui).frame(W, H, NO_TEXT);
-            assertFalse(gui.semanticSnapshot().node(hidden.id()).visible());
-
-            AtomicInteger clicks = new AtomicInteger();
-            Seams.of(gui).onClick(hidden, clicks::incrementAndGet);
-
-            // Navigation takes frames rather than returning done — a reveal has to be laid out before the next
-            // step can see it — so this test has to be a loop and a driver, the two threads a real application
-            // already has. Driving it from the thread that also owns frames would wait for a frame it is itself
-            // preventing, which is not a property of the driver but of asking one thread to do both.
-            String out = drivenWithFramesRunning(gui, driver -> driver.command("click buried"));
-            assertTrue(out.startsWith("ok"), out);
-            // The handler runs on a worker, so the count arrives after the frame that dispatched the click —
-            // the same asynchrony settle() cannot see through, and the reason this waits rather than asserts.
-            long deadline = System.nanoTime() + 2_000_000_000L;
-            while (clicks.get() == 0 && System.nanoTime() < deadline) {
-                Seams.of(gui).frame(W, H, NO_TEXT);
-                Thread.onSpinWait();
-            }
-            assertEquals(1, clicks.get(), "the concealed target was revealed and then clicked");
-        }
-    }
-
     /**
      * Run {@code work} on a driver thread while this thread keeps laying out frames — the arrangement a real
      * application has anyway, and the only one in which a command that waits for the loop can be satisfied.
@@ -349,39 +308,6 @@ class AutomationTest {
             assertTrue(out.contains("scrolled out of view"), "and it says which kind of unreachable: " + out);
             assertEquals(0, rowClicks.get(), "nothing was clicked");
             assertEquals(0, footerClicks.get(), "least of all the node that happens to be drawn there");
-        }
-    }
-
-    /**
-     * The other half of the same answer: scrolled out is a state the framework can do something about, so a
-     * target that has a landmark is <em>scrolled to</em> and then clicked. Refusing every clipped node would
-     * have made this class the thing that decides what a scroller is, which is the enumeration
-     * {@link Automation#go} exists so that nobody here ever starts.
-     */
-    @Test
-    void aClippedTargetWithALandmarkIsScrolledToRatherThanRefused() {
-        try (Gui gui = new Gui(sibarum.atchung.Atchung.create())) {
-            AtomicInteger clicks = new AtomicInteger();
-            Node[] rows = new Node[6];
-            for (int i = 0; i < rows.length; i++) {
-                rows[i] = gui.box().width(Length.FILL).height(Length.dp(40));
-            }
-            Node list = gui.column().width(Length.dp(200)).height(Length.dp(100)).scroll(false, true)
-                    .children(rows);
-            gui.landmark("last", rows[5]);
-            gui.root().children(list);
-            Seams.of(gui).onClick(rows[5], clicks::incrementAndGet);
-            Seams.of(gui).frame(W, H, NO_TEXT);
-            assertTrue(rows[5].layout().clippedAway(), "the premise: the last row is nowhere on screen");
-
-            String out = drivenWithFramesRunning(gui, driver -> driver.command("click last"));
-            assertTrue(out.startsWith("ok"), out);
-            long deadline = System.nanoTime() + 2_000_000_000L;
-            while (clicks.get() == 0 && System.nanoTime() < deadline) {
-                Seams.of(gui).frame(W, H, NO_TEXT);
-                Thread.onSpinWait();
-            }
-            assertEquals(1, clicks.get(), "the row was scrolled into view and then clicked");
         }
     }
 

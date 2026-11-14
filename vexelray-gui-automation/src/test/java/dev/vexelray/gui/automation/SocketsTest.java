@@ -242,6 +242,11 @@ class SocketsTest {
             try (Socket client = new Socket(InetAddress.getLoopbackAddress(), port)) {
                 awaitState(sockets, Capability.CONTROL, Sockets.State.CONNECTED);   // 4c
                 assertEquals(1, sockets.connected(Capability.CONTROL));
+                // Told after the count is up, on the server's thread: the state can be read before they are.
+                long until = System.nanoTime() + 5_000_000_000L;
+                while (told.get() <= before && System.nanoTime() < until) {
+                    Thread.sleep(5);
+                }
                 assertTrue(told.get() > before, "a connection tells the watchers, so the lamps follow it");
             }
             awaitState(sockets, Capability.CONTROL, Sockets.State.WAS_CONNECTED);   // 4d

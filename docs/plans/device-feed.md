@@ -1,6 +1,7 @@
 # The device feed: pictures made on the GPU, shown without a copy
 
-Status: **Proposed 2026-11-12.** Nothing built. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
+Status: **Proposed 2026-11-12.** Step 0 measured, open questions 1 and 2 and the lent queue (D) ruled; nothing
+built. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
 simulator through a feed) and widens it: no 0.2 application draws anything it made on the GPU yet, and two are waiting
 on it. The ask first, then what the code does today, the design, how each guarantee is held, what moves onto it, the
 questions it leaves open, and the order of work.
@@ -106,8 +107,8 @@ For a simulation the slot is not a picture but what a picture is made from, and 
 
 ### D. Who may write: a lent queue
 
-A producer on the device needs a queue on it, and 0.2 gives application code no `GuiApp` to take one from. **The
-framework lends one as a declared service**: a part asks for a `DeviceQueue` (compute, or transfer) in its constructor,
+*Ruled 2026-11-14, below.* A producer on the device needs a queue on it, and 0.2 gives application code no `GuiApp`
+to take one from. **The framework lends one as a declared service**: a part asks for a `DeviceQueue` (compute, or transfer) in its constructor,
 the wiring hands it one when the device exists, and takes it back at shutdown, before the device goes. It is what
 vexelray-sim-core's `AppCompute.lend(GuiApp)` does by hand today, made a declaration. A part that takes one is built
 after the device, so a recipe that holds one is in `WINDOW`'s phase or later, as anything on the device is.
@@ -236,8 +237,9 @@ Each step lands on its own and leaves the suites green.
      vexelray-sim-rigid's TODO. The port's E keeps the frame off the step either way, and is measured against this.
    - **The draw holds the GUI thread for its fence**: 4.2 ms of the rigid demo's 5.8 ms frame is `renderInto`, most of
      it waiting. E is the change that removes it.
-1. **Argue it in vexelray-framework's `threading.md`.** T7.3 names the device feed; T7.6 says where a technique's
-   `record` stands (open question 2); the lent queue as a declared service, and its place in the shutdown order.
+1. ~~**Argue it in vexelray-framework's `threading.md`.**~~ **Done 2026-11-14.** T7.3 names the device feed; T7.6 says
+   where a technique's `record` stands (open question 2); T6.6 is the lent queue as a declared service, and its place
+   in the shutdown order. All three are owed until steps 2 and 4 build what they describe.
 2. **The device feed in vexelray-gui**, slots as buffers and RGBA8 images first: landed by timeline, freed by the
    frame's fence, chosen by the asked half as now. Its tests run on the GPU, after `FeedTest`'s pattern.
 3. **Video on it.** Planes from ffmpeg-wrapper, converted by the canvas (B); the `Player` writing on a transfer queue;
@@ -257,4 +259,11 @@ Each step lands on its own and leaves the suites green.
   once for both (this document).
 - 2026-11-13, by the author: `RenderTechnique` grows to declare its bindings (open question 1), and a technique is
   library code the processor does not read (open question 2).
+- 2026-11-14, by the author: **a producer's queue is a declared service** (D). A part asks for a `DeviceQueue` in its
+  constructor; the wiring hands it one once the device exists, in `WINDOW`'s phase or later, and takes it back in the
+  shutdown order before the device is closed. *Why:* no application code holds the `GuiApp` (T7.1, T2.2), and the
+  alternative is `AppCompute.lend(GuiApp)` by hand; declared, a queue asked for too early or never given back is a
+  compile or startup error, not a runtime one. *The cost accepted:* the processor learns an injectable that depends
+  on the device, and a part holding one is never built before a window. The codec's `Player`, which is
+  infrastructure, takes its queue from the view that made it rather than by injection.
 - *Proposed, not ruled:* video first (step 3 before step 5), as the simpler producer and the one already on 0.2.

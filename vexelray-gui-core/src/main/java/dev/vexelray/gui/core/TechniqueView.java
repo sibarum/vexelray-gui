@@ -42,6 +42,7 @@ public final class TechniqueView implements ImageHandle {
     private float clearG;
     private float clearB;
     private float clearA = 1f;
+    private boolean depth;
     private int width;
     private int height;
     private volatile boolean closed;
@@ -127,6 +128,21 @@ public final class TechniqueView implements ImageHandle {
         }
         bound.add(new Bound(technique, name, feed));
         return this;
+    }
+
+    /**
+     * Give the targets a depth buffer, cleared to the far plane each frame, so techniques composite by depth: a march and
+     * a mesh occlude each other per pixel, whatever order they record in. Without it, the default, they composite by
+     * order alone. Said before the view is first drawn: its techniques build their pipelines for one or the other.
+     */
+    public TechniqueView depth(boolean depth) {
+        this.depth = depth;
+        return this;
+    }
+
+    /** Whether the targets have a depth buffer ({@link #depth(boolean)}). */
+    public boolean depth() {
+        return depth;
     }
 
     /** The node's box in pixels: what the targets are made at. Zero draws nothing. */

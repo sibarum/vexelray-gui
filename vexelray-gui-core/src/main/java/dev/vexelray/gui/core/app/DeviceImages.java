@@ -324,7 +324,7 @@ final class DeviceImages implements AutoCloseable {
             if (t != null) {
                 retired.add(t);
             }
-            t = new SampledColorTarget(device, view.width(), view.height());
+            t = new SampledColorTarget(device, view.width(), view.height(), view.depth());
             h.ring[k] = t;
         }
         if (h.host == null) {

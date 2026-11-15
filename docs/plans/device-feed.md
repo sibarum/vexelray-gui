@@ -1,7 +1,7 @@
 # The device feed: pictures made on the GPU, shown without a copy
 
-Status: **Proposed 2026-11-12.** Step 0 measured, open questions 1 and 2 and the lent queue (D) ruled; nothing
-built. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
+Status: **Proposed 2026-11-12.** Step 0 measured; step 1 argued; every open question but 5 and 6 settled (B revised
+2026-11-14); step 2 next. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
 simulator through a feed) and widens it: no 0.2 application draws anything it made on the GPU yet, and two are waiting
 on it. The ask first, then what the code does today, the design, how each guarantee is held, what moves onto it, the
 questions it leaves open, and the order of work.
@@ -56,28 +56,54 @@ What changes is what a slot is and how it lands:
 
 - **A slot is device memory**: an image (RGBA8, or a picture's planes, B) or a buffer (a simulation's step, C). Made
   with the feed, on the device, all slots alike, and freed with it.
-- **The producer writes it on the GPU, on a queue of its own.** Video records a copy from its own staging into the
-  slot's planes; a simulation records the copy `KeptSlots` makes now. Either way the GUI thread records nothing for it.
-- **A hand-over carries a timeline value** as well as the stamp: `handOver(slot, stamp, timeline, value)`, the value the
+- **The producer writes it one of two ways** (revised 2026-11-14). *Staged*: a producer on the CPU writes the slot's
+  mapped staging on its own thread, and the frame that first shows the slot lands it on the GPU (B). *Device-written*:
+  a producer on the GPU writes the slot on a queue of its own (D), as a simulation records the copy `KeptSlots` makes
+  now. Either way the GUI thread copies no byte for it.
+- **A device-written hand-over carries a timeline value** as well as the stamp: `handOver(slot, stamp, timeline, value)`, the value the
   producer's submission signals when the slot's writes are done. The producer hands over at submission, not at
   completion, so it never waits on its own GPU work.
 - **Landed means the value is reached.** The renderer reads the timeline's counter, which does not wait, and an asked
   half may choose only a landed slot; `due` answers among those. A slot that is not landed is a frame not shown yet,
   exactly as a frame the producer is late with is now. The draw also waits for the value inside the GPU, which then
   costs nothing and makes the producer's writes visible to it.
-- **A slot comes free when the frame that last sampled it has finished on the GPU**, known from the frame's own fence
-  as `GuiApp`'s retiring already knows it, not when a call returns. That is what lets the draw stop waiting (E).
+- **A slot comes free when the frame that last sampled it has finished on the GPU**, known from a `QueueMark` taken
+  behind that frame as `GuiApp`'s retiring already does, not when a call returns. That is what lets the draw stop
+  waiting (E). A fence, not a timeline: a semaphore signal covers only its own batch, so an empty batch signalling a
+  timeline after the frames would not be behind them, and a fence is. `take` reads the mark's status, which any thread
+  may; the GUI thread alone destroys it.
 
 **The device is the application's one device** ("one GPU bring-up serves every window"). A feed is made on it and
 drawn by every window, and a headless capture draws on the same one. Several devices are an open question, not a
 case to design for.
 
-### B. Pictures: planes, converted where they are sampled
+**A device feed is made from the device**, so it cannot be made before there is one, as a device-free feed can. The
+framework provides a `Feeds` from `WINDOW`'s phase, as it provides the compute queue now: a job or a source that makes
+pictures asks for it in its constructor, and no job runs before `ATTACH`, so the device is always there by the time
+one does. A test or a headless capture makes one from its own device.
 
-For video the slot is the frame as the decoder has it: **Y and CbCr planes**, at 4:2:0 a half of RGBA8's bytes, and
-converted to RGB by the canvas when it samples the slot. The feed carries what the conversion needs (matrix, range,
-bit depth), fixed for the feed's life, so the canvas shader's look up of it is per feed and not per frame. A node shows
-it with `Node.image(feed)`, as now; no application code draws it.
+### B. Pictures: planes, landed by the frame that first shows them
+
+*Revised 2026-11-14 (Decided, below); the first draft converted in the canvas shader and had video write on a transfer
+queue of its own.*
+
+For video the producer writes the frame as the decoder has it, **Y and CbCr planes** (at 4:2:0 a half of RGBA8's
+bytes, a quarter of RGBA8 with mips), into the slot's **staging**: host-visible memory of the application's device,
+mapped for the feed's life, written on the producer's thread with no queue and no call into Vulkan. That is the whole
+of the producer's side, and it is a copy the decoder makes anyway.
+
+The slot **lands** in the first frame that shows it: the renderer records, into that frame's command buffer and
+before the canvas pass (where `GroupPasses` records SDG groups now), the copy from staging into the slot's plane
+images, a small graphics pass that converts them into the slot's RGBA8 sRGB image (matrix, range and bit depth fixed
+for the feed's life, so one pipeline per feed), and, for a picture, a blit chain for its mips (open question 7). The
+canvas then samples an ordinary picture: its shader learns nothing, and every node, filter and capture that draws an
+image draws a video. The GUI thread records a handful of commands and copies no byte; the GPU's share is well under a
+millisecond at 2160p.
+
+So a picture made on the CPU needs **no queue of its own, no timeline and no ownership transfer**: the frame's own
+queue orders the landing before the draw. That is A's *staged* hand-over. A's *device-written* hand-over, a timeline
+value and a queue of the producer's, is for what is made on the GPU (C), and both are one `Feed` contract to the asked
+half. A node shows either with `Node.image(feed)`, as now; no application code draws it.
 
 This needs **ffmpeg-wrapper to hand out planes**, which it does not: every frame leaves it as straight RGBA8, already
 converted ("the caller never learns a codec"). A planes output beside the RGBA one keeps that promise for everyone who
@@ -118,8 +144,13 @@ in a payload as a feed does now (`Shareable.FEED`).
 
 The simulations' physics becomes a **`@Source`** that takes a `DeviceQueue`: a run per `Start`, stepping for as long as
 it runs, keeping steps into its feed and sending its readings through declared senders; a newer `Start` stops it and
-begins again, which is the demos' rule already ("only the newest start is worth making"). Video's producer is the
-codec's `Player` thread, infrastructure, which takes the queue from the view that made it.
+begins again, which is the demos' rule already ("only the newest start is worth making"). Video's producer, the
+codec's `Player` thread, takes no queue: it writes staging (B).
+
+What exists already: `Shell.computeQueue()`, a root from `WINDOW` that the processor lets one component take,
+backed by `GuiApp.lendComputeQueue()`, with `DrawingQueue` where the device has no compute-only family. `DeviceQueue` is
+that, grown: given back in the shutdown order (T6.6), and one queue per part that asks, the device made with as many as
+the wiring declares, since a queue is one thread's.
 
 ### E. Where it runs, and what nothing waits for
 
@@ -150,7 +181,7 @@ codec's `Player` thread, infrastructure, which takes the queue from the view tha
 | the simulations' `Session` (`@MainThread`, `@BeforeFrame`) | a `@View` whose `@Draw` chooses the step and sets the blend and camera; the panel's diffing becomes messages from the controls |
 | `RigidView`, `FluidView3` (call `renderInto`) | techniques, declaring the slot they bind |
 | the simulations' physics lane | a `@Source` with a `DeviceQueue` |
-| the codec's `Player` writing RGBA8 into heap slots | writing planes into device slots, on its own transfer queue |
+| the codec's `Player` writing RGBA8 into heap slots | writing planes into a device feed's staging, on its own thread |
 | `DeviceImages` uploading a playing feed's slot on the GUI thread | nothing: the slot is already there |
 | `vexelray-designer`'s `Viewport` | a technique view, when the designer moves to 0.2 |
 
@@ -166,22 +197,33 @@ codec's `Player` thread, infrastructure, which takes the queue from the view tha
    application's own technique included. The processor checks only that a technique is declared and never called
    directly; it does not read `record`'s body, which is Vulkan calls through Panama the step check could not read
    usefully.
-3. **Queue family ownership.** A slot written on a compute or transfer queue and read on the graphics queue needs an
-   ownership transfer (a release on the producer's side and an acquire on the frame's) or concurrent sharing. Which
-   one `KeptSlots` relies on now, and which costs less, is to be measured, not assumed.
-4. **Two slots and a weight.** The simulations draw between the newest step and the one before. Either `Drawn` names
-   two slots of a feed, or the technique is given the due slot and finds the previous one. The ring's free rule then
-   keeps two shown slots, so a blending feed needs four.
+3. ~~**Queue family ownership.**~~ **Settled 2026-11-14: concurrent sharing**, for a device-written slot only (a staged
+   one never leaves the frame's queue, B). An ownership transfer would make the frame record an acquire once per
+   hand-over per device, matched to the producer's release, which is state shared across the two threads for a gain
+   that is image compression on some GPUs, and a slot of a simulation is a buffer, which has none. Revisited if a
+   witness measures a cost; the exclusive form is the same feed with a barrier added.
+4. ~~**Two slots and a weight.**~~ **Settled 2026-11-14: `Drawn` names them**, `Drawn.blend(feed, from, to, weight)`
+   beside `show`, and the feed holds both as shown, so a blending feed needs four slots. The asked half already knows
+   both stamps and the frame's time, so the weight is its to compute; a technique that found the previous slot itself
+   would need the feed's history and a clock, which is what a technique must not hold. Built with step 5, its first
+   user, but named now because it is `Drawn`'s API and `Drawn` freezes at v1.
 5. **Decoding on the GPU.** Vulkan Video, or FFmpeg's hardware decoders handing over an image that is then copied on
    the device. The feed's shape is the same; who writes the slot and on which queue is not. After B, measured against it.
 6. **Several devices.** Not designed for. A feed is on the application's one device; a second device would need the
    feed to say which, and a copy between them.
-7. **A device feed's mips.** Step 0 found the producer's mip chain, built on the CPU, is three quarters of a video
+7. ~~**A device feed's mips.**~~ **Settled 2026-11-14: the GPU makes them**, a blit chain recorded with the landing
+   (B), on the frame's own queue, which can blit as a compute or transfer queue cannot. A picture drawn below its size
+   needs them, and they cost the GPU a third of one copy. A feed made without `picture` has none. *The first draft:*
+   Step 0 found the producer's mip chain, built on the CPU, is three quarters of a video
    frame's cost. Planes (B) carry no mips; a picture drawn well below its size needs them. Either the GPU makes them
    after the hand-over (a blit chain on the producer's queue, before the timeline value), or the feed says it has none
    and the canvas samples it as it is. Decided with B, by step 0's numbers repeated.
-8. **The budget that freezes a slow asked half** (frame-contract.md) now has a second customer: a slow technique holds
-   the frame the same way, and wants the same freeze and report.
+8. ~~**The budget that freezes a slow asked half**~~ (frame-contract.md) now has a second customer: a slow technique holds
+   the frame the same way, and wants the same freeze and report. **Settled 2026-11-14: one budget, two measures.** A
+   technique view over budget for a run of frames stops being recorded and shows its last target, reported once by
+   name, as a frozen asked half shows its last drawing. Its cost is its GPU time, read from a timestamp pair around
+   its `record` (`GpuTimer`) a frame late, since `record`'s own CPU time is microseconds whatever the GPU does. Built
+   with the asked half's budget, which is still owed.
 
 ## Order of work
 
@@ -240,11 +282,13 @@ Each step lands on its own and leaves the suites green.
 1. ~~**Argue it in vexelray-framework's `threading.md`.**~~ **Done 2026-11-14.** T7.3 names the device feed; T7.6 says
    where a technique's `record` stands (open question 2); T6.6 is the lent queue as a declared service, and its place
    in the shutdown order. All three are owed until steps 2 and 4 build what they describe.
-2. **The device feed in vexelray-gui**, slots as buffers and RGBA8 images first: landed by timeline, freed by the
-   frame's fence, chosen by the asked half as now. Its tests run on the GPU, after `FeedTest`'s pattern.
-3. **Video on it.** Planes from ffmpeg-wrapper, converted by the canvas (B); the `Player` writing on a transfer queue;
-   `DeviceImages` no longer uploading a playing feed. Rasterware and the codec's demo are the witnesses, measured
-   against step 0.
+2. **The device feed in vexelray-gui**, staged RGBA8 pictures first: a slot's staging mapped for the producer, landed
+   by the frame that first shows it (copy and mips), freed behind a `QueueMark`, chosen by the asked half as now; made
+   from `Feeds`. Its tests run on the GPU, after `FeedTest`'s pattern. The device-written hand-over (timeline values,
+   buffers) comes with step 4, its first user.
+3. **Video on it.** Planes from the codec's `Video.planes()` into staging, converted by the landing pass (B); the
+   `Player` writing staging on its own thread; `DeviceImages` no longer uploading a playing feed. Rasterware and the
+   codec's demo are the witnesses, measured against step 0.
 4. **Technique views.** The host in vexelray-gui (C, E), bindings in vexelray's `RenderTechnique` (open question 1),
    the declaration and `DeviceQueue` in vexelray-framework (D). This closes vexelray-framework's `Viewport3D` item.
 5. **The rigid demo on it**, its physics a `@Source`, its view a technique; then the fluid's. They port to 0.2 here,
@@ -266,4 +310,17 @@ Each step lands on its own and leaves the suites green.
   compile or startup error, not a runtime one. *The cost accepted:* the processor learns an injectable that depends
   on the device, and a part holding one is never built before a window. The codec's `Player`, which is
   infrastructure, takes its queue from the view that made it rather than by injection.
-- *Proposed, not ruled:* video first (step 3 before step 5), as the simpler producer and the one already on 0.2.
+- 2026-11-14, the author's standing principle: technical questions are settled by engineering it the best way, and a
+  major refactor is in order when the framework is better for it. Settled under it, each with its case above:
+  - **Video lands in the frame, not on a queue of its own** (B, A). The first draft gave video a transfer queue, a
+    timeline and an ownership transfer to save the frame a copy it records in microseconds. Staged, a CPU producer
+    needs no queue (so none has to be lent to library code, and a device with one queue family, llvmpipe among them,
+    plays video without routing a submission through the main thread), and the canvas samples an ordinary picture, so
+    its shader and every path that draws an image stay as they are. The cost: the GPU's landing runs in the frame's
+    queue, not beside it, which is a fraction of a millisecond at 2160p.
+  - **Queue family ownership: concurrent sharing** (open question 3), **two slots and a weight through `Drawn`**
+    (4), **mips by blit in the landing** (7), **one budget for asked halves and techniques, techniques measured by
+    GPU time** (8).
+  - **Video first** (step 3 before step 4). It proves the device feed with the simpler producer and an application
+    already on 0.2, and step 4's `RenderTechnique` change is not made easier by waiting: it lands before the freeze
+    either way.

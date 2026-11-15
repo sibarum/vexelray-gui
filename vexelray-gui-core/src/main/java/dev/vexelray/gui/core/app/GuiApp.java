@@ -178,6 +178,8 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
 
     /** Longest the loop will park while focused. See {@link #idleRefresh}. */
     private long maxIdleNanos = 200_000_000L;        // 5 Hz
+    /** The soonest the loop comes round again to see whether a device-written feed's slot has landed. */
+    private static final long LANDING_POLL_NANOS = 1_000_000L;
     /** Shortest gap between presented frames. See {@link #maxFrameRate}. */
     private long minFrameNanos = 0L;                 // uncapped
     /** Whether {@link #minFrameNanos} follows the display. See {@link #maxFrameRateToDisplay}. */
@@ -1878,6 +1880,9 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // Before any window records: a mark asked for last iteration is taken behind its frames, and device feeds'
         // given-up slots come free as the marks before them pass.
         retirement.top();
+        // Device-written feeds' slots whose values the GPU has reached land now, before any asked half chooses among
+        // them, and wake the windows that draw them (device-feed.md A, 4d).
+        feeds.poll();
         // A closed feed's texture goes the way a released one does: nodes name the feed, never the texture, so no node
         // holds it, and it waits only for the frames in flight that may sample it. A device feed's slots alike.
         images.closedFeeds(closedFeeds);
@@ -1997,6 +2002,13 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
                     // application's pacing says; one due now has already woken the loop.
                     if (!eventPending) {
                         paced = Math.min(paced, untilAskedDue());
+                        // A device-written slot handed over and not landed yet: polled again a frame's gap from this
+                        // pass, which is as soon as it could be drawn anyway, and never sooner than a millisecond, so
+                        // an uncapped loop does not spin. Not an event, which would spin it for the whole of a step's
+                        // GPU time (device-feed.md A, 4d).
+                        if (feeds.pending()) {
+                            paced = Math.min(paced, Math.max(minFrameNanos, LANDING_POLL_NANOS));
+                        }
                     }
                     long budget = paced;
                     // Then the two bounds. The floor applies only while someone is looking: an unfocused

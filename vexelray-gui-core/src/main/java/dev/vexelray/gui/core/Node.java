@@ -114,6 +114,10 @@ public final class Node {
      * should show it; a node still naming a closed feed draws nothing.
      */
     public Node image(Feed feed) {
+        if (feed != null && feed.deviceWritten()) {
+            throw new IllegalArgumentException("a feed written on the device holds buffers a technique binds "
+                    + "(TechniqueView.bind), not pictures a node shows: " + feed);
+        }
         prop(PropKey.IMAGE_REGION, null);
         return prop(PropKey.IMAGE, feed);
     }

@@ -20,9 +20,10 @@ import java.util.List;
  * on the thread that records frames, under vexelray's technique contract (one thread, nothing made in {@code record},
  * never blocking). A technique is library code, held to that contract by its own tests (threading.md T7.6).
  *
- * <p><b>What it reads, bound by name.</b> A technique's {@link RenderTechnique#bindings() picture bindings} are filled
- * each frame from device feeds ({@link #bind}): the slot each feed shows in that frame, which a part's asked half
- * chooses as for any feed ({@link Drawn#show}). <b>Its numbers</b> (a camera, a blend) are {@link #params()}, set by the
+ * <p><b>What it reads, bound by name.</b> A technique's {@link RenderTechnique#bindings() bindings} are filled each
+ * frame from device feeds ({@link #bind}): the slot each feed shows in that frame, which a part's asked half chooses as
+ * for any feed ({@link Drawn#show}); a picture from a feed of pictures, a buffer from a feed written on the device (a
+ * simulation's step). <b>Its numbers</b> (a camera, a blend) are {@link #params()}, set by the
  * asked half ({@link Drawn#param}) and read by the technique in {@code record}, so a technique holds no clock and hears
  * no message.
  *
@@ -108,23 +109,28 @@ public final class TechniqueView implements ImageHandle {
     }
 
     /**
-     * Fill {@code technique}'s picture binding {@code name} from {@code feed}, a device feed: each frame the slot it
-     * shows. Refused when the technique declares no such picture, so a misspelt name fails here, not at the first frame.
+     * Fill {@code technique}'s binding {@code name} from {@code feed}, a device feed: each frame the slot it shows. A
+     * picture binding takes a feed of pictures ({@link Feeds#picture}); a storage buffer binding takes a device-written
+     * feed ({@link Feeds#buffers}), its slot shown only once the producer's value is reached and the frame waiting for
+     * that value inside the GPU. Refused when the technique declares no binding of that name and kind, so a misspelt
+     * name or the wrong feed fails here, not at the first frame.
      */
     public TechniqueView bind(RenderTechnique technique, String name, Feed feed) {
         if (!techniques.contains(technique)) {
             throw new IllegalArgumentException("this view does not draw with " + technique);
         }
+        if (!feed.onDevice()) {
+            throw new IllegalArgumentException("a technique reads a feed on the device (Feeds); " + feed + " is not");
+        }
+        TechniqueBinding.Kind kind = feed.deviceWritten() ? TechniqueBinding.Kind.STORAGE_BUFFER
+                : TechniqueBinding.Kind.SAMPLED_IMAGE;
         boolean declared = false;
         for (TechniqueBinding b : technique.bindings()) {
-            declared |= b.name().equals(name) && b.kind() == TechniqueBinding.Kind.SAMPLED_IMAGE;
+            declared |= b.name().equals(name) && b.kind() == kind;
         }
         if (!declared) {
-            throw new IllegalArgumentException(technique + " declares no picture '" + name + "'; it declares "
-                    + technique.bindings());
-        }
-        if (!feed.onDevice()) {
-            throw new IllegalArgumentException("a technique samples a feed on the device (Feeds); " + feed + " is not");
+            throw new IllegalArgumentException(technique + " declares no " + (feed.deviceWritten() ? "storage buffer '"
+                    : "picture '") + name + "' for " + feed + "; it declares " + technique.bindings());
         }
         bound.add(new Bound(technique, name, feed));
         return this;

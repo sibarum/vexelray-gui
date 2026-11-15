@@ -9,7 +9,9 @@ import dev.vexelray.gui.core.Pixels;
 import dev.vexelray.shader.ComposedShader;
 import dev.vexelray.target.ImageHandle;
 import dev.vexelray.vulkan.present.AtlasTexture;
+import dev.vexelray.vulkan.present.FeedBuffers;
 import dev.vexelray.vulkan.present.FeedSlots;
+import dev.vexelray.vulkan.present.FrameWaits;
 import dev.vexelray.engine.embedded.SampledTechniqueHost;
 import dev.vexelray.vulkan.present.Recorder;
 import dev.vexelray.vulkan.present.SampledColorTarget;
@@ -142,8 +144,8 @@ final class DeviceImages implements AutoCloseable {
      * submitted, so the same queue orders it first; a still uploads once, and a slot written again uploads again.
      */
     private SampledImage fed(Feed feed) {
-        if (feed.closed()) {
-            return placeholder;
+        if (feed.closed() || feed.deviceWritten()) {
+            return placeholder;   // a device-written feed holds buffers a technique binds, never a picture
         }
         FeedSlots onDevice = feed.deviceSlots();
         if (feed.onDevice() && onDevice == null) {
@@ -233,25 +235,41 @@ final class DeviceImages implements AutoCloseable {
             into[i] = views[i].current;
         }
         recording.clear();
-        boolean[] done = {false};
-        return (cmd, w, h) -> {
-            if (done[0]) {
-                return;   // a frame recorded again over the same pre-pass: landing twice would write what may be read
-            }
-            done[0] = true;
-            for (int i = 0; i < slots.length; i++) {
-                if (!slots[i].isClosed()) {
-                    slots[i].land(cmd, which[i]);
+        // What the views read that a producer's queue wrote: the frame's submission waits for it (device-feed.md A).
+        FrameWaits reads = new FrameWaits();
+        reads.addAll(waits);
+        waits.clear();
+        return new Recorder() {
+            private boolean done;
+
+            @Override
+            public void record(java.lang.foreign.MemorySegment cmd, int w, int h) {
+                if (done) {
+                    return;   // a frame recorded again over the same pre-pass: landing twice would write what may be read
+                }
+                done = true;
+                for (int i = 0; i < slots.length; i++) {
+                    if (!slots[i].isClosed()) {
+                        slots[i].land(cmd, which[i]);
+                    }
+                }
+                for (int i = 0; i < views.length; i++) {
+                    Hosted v = views[i];
+                    if (!v.view.closed()) {
+                        v.host.record(cmd, into[i], v.view.clearR(), v.view.clearG(), v.view.clearB(), v.view.clearA());
+                    }
                 }
             }
-            for (int i = 0; i < views.length; i++) {
-                Hosted v = views[i];
-                if (!v.view.closed()) {
-                    v.host.record(cmd, into[i], v.view.clearR(), v.view.clearG(), v.view.clearB(), v.view.clearA());
-                }
+
+            @Override
+            public void waits(FrameWaits out) {
+                out.addAll(reads);
             }
         };
     }
+
+    /** The timeline values the views resolved since the last {@link #takeLandings} read: device-written slots. */
+    private final FrameWaits waits = new FrameWaits();
 
     /** Targets a technique view draws into in turn: more than the frames in flight, so none is drawn while sampled. */
     static final int VIEW_RING = 3;
@@ -308,6 +326,20 @@ final class DeviceImages implements AutoCloseable {
         }
         // Every picture binding needs a slot shown; until each feed has one, there is nothing to draw from.
         for (dev.vexelray.gui.core.TechniqueView.Bound b : view.bound()) {
+            if (b.feed().deviceWritten()) {
+                // A buffer a producer wrote on the device: shown once its value is reached (Feed.poll), nothing to land.
+                Feed feed = b.feed();
+                if (feed.closed() || feed.deviceBuffers().device() != device) {
+                    return placeholder;
+                }
+                if (wake != null) {
+                    feed.wake(wake);
+                }
+                if (feed.select() < 0) {
+                    return placeholder;
+                }
+                continue;
+            }
             FeedSlots s = b.feed().deviceSlots();
             if (b.feed().closed() || s == null || s.image(0).device() != device) {
                 return placeholder;
@@ -331,8 +363,17 @@ final class DeviceImages implements AutoCloseable {
             h.host = new SampledTechniqueHost(t, view.techniques());
         }
         for (dev.vexelray.gui.core.TechniqueView.Bound b : view.bound()) {
-            FeedSlots s = b.feed().deviceSlots();
-            int slot = b.feed().shown();
+            Feed feed = b.feed();
+            int slot = feed.shown();
+            if (feed.deviceWritten()) {
+                FeedBuffers fb = feed.deviceBuffers();
+                feed.landNow(slot);   // read by this frame: given up, it waits out the frames that read it
+                h.host.bindings(b.technique()).buffer(b.name(), fb.buffer(slot), 0L,
+                        dev.vexelray.engine.embedded.TechniqueBindings.WHOLE);
+                waits.add(fb.timeline(), feed.signalled(slot));
+                continue;
+            }
+            FeedSlots s = feed.deviceSlots();
             h.host.bindings(b.technique()).picture(b.name(), s.view(slot), s.sampler());
         }
         h.next = (k + 1) % VIEW_RING;
@@ -349,9 +390,18 @@ final class DeviceImages implements AutoCloseable {
         if (second == null) {
             return first;
         }
-        return (cmd, w, h) -> {
-            first.record(cmd, w, h);
-            second.record(cmd, w, h);
+        return new Recorder() {
+            @Override
+            public void record(java.lang.foreign.MemorySegment cmd, int w, int h) {
+                first.record(cmd, w, h);
+                second.record(cmd, w, h);
+            }
+
+            @Override
+            public void waits(FrameWaits into) {
+                first.waits(into);
+                second.waits(into);
+            }
         };
     }
 

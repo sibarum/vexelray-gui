@@ -1,7 +1,7 @@
 # The device feed: pictures made on the GPU, shown without a copy
 
 Status: **Proposed 2026-11-12.** Step 0 measured; step 1 argued; every open question but 5 and 6 settled (B revised
-2026-11-14); steps 2 and 3 built, and 4a to 4c. **Scoped 2026-11-15:** v0.2 ends at 4c; device-written slots (4d), the
+2026-11-14); steps 2 and 3 built, and 4a to 4d. **Scoped 2026-11-15:** v0.2 ends at 4c; device-written slots (4d, built early on the author's word), the
 simulations (5, 6) and decoding on the GPU (open question 5) come after it (Decided). It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
 simulator through a feed) and widens it: no 0.2 application draws anything it made on the GPU yet, and two are waiting
 on it. The ask first, then what the code does today, the design, how each guarantee is held, what moves onto it, the
@@ -61,9 +61,11 @@ What changes is what a slot is and how it lands:
   mapped staging on its own thread, and the frame that first shows the slot lands it on the GPU (B). *Device-written*:
   a producer on the GPU writes the slot on a queue of its own (D), as a simulation records the copy `KeptSlots` makes
   now. Either way the GUI thread copies no byte for it.
-- **A device-written hand-over carries a timeline value** as well as the stamp: `handOver(slot, stamp, timeline, value)`, the value the
-  producer's submission signals when the slot's writes are done. The producer hands over at submission, not at
-  completion, so it never waits on its own GPU work.
+- **A device-written hand-over carries a timeline value** as well as the stamp: the value the producer's submission
+  signals when the slot's writes are done. The producer hands over at submission, not at completion, so it never waits
+  on its own GPU work. *As built (4d):* the timeline is the feed's, and so is the value: the producer asks
+  `signal(slot)` just before submitting, signals `timeline()` at it, and hands over with `handOver(slot, stamp)` as any
+  producer does.
 - **Landed means the value is reached.** The renderer reads the timeline's counter, which does not wait, and an asked
   half may choose only a landed slot; `due` answers among those. A slot that is not landed is a frame not shown yet,
   exactly as a frame the producer is late with is now. The draw also waits for the value inside the GPU, which then
@@ -363,8 +365,20 @@ Each step lands on its own and leaves the suites green.
      and one queue per asker wait for their first users (none needs a transfer queue since video was staged; step 6 is
      the first with two producers), so `ComputeQueue` keeps its name for now. *As planned:* a view declares its technique; the processor refuses a call to one; `DeviceQueue`
      grows from `ComputeQueue` (T6.6).
-   - **4d, device-written slots** (A), *after v0.2*: a feed of buffers written on a lent queue and handed over with a timeline
-     value, the frame waiting on it in the GPU; the simulations' kind, built with its first user.
+   - **4d, device-written slots** (A). *Built 2026-11-15, ahead of its scope (v0.2 ends at 4c; the author asked for it to land now):* `Feeds.buffers(slots, bytes, writer)` makes a feed whose
+     slots are storage buffers (vexelray's `FeedBuffers`), shared between the family that draws and the lent queue's;
+     the producer writes `buffer(slot)` in its own commands, signals the feed's `timeline()` at `signal(slot)` and hands
+     over at submission. `GuiApp` polls the timelines at the top of each iteration (`Feeds.poll`), lands what is
+     reached and wakes the window; `due`, `newest` and an asked half's choice see landed slots only. A technique binds
+     the slot as a storage buffer (`TechniqueView.bind`), and the frame that reads it waits for its value inside the
+     GPU: a pre-pass names its waits (`Recorder.waits`, vexelray's `FrameWaits`) and every submitter, the DXGI and
+     swapchain presenters and `OffscreenDraw`, adds them. A closed feed's buffers are freed once its timeline reaches
+     the last value given out. Held by `DeviceWrittenFeedTest` (a slot held back behind a gate is not shown, the frame
+     that reads it waits for its value, a closed feed keeps its buffers while its producer's last submission runs) and
+     `DeviceWrittenWindowTest` (a running window shows what a producer on the lent queue wrote, then its next step).
+     *Not yet:* the run under the validation layer (the laptop has no Vulkan SDK); vastir-tools writing a buffer it did
+     not allocate and signalling a timeline it did not make, which the simulations' port needs (step 5); `Drawn.blend`
+     (open question 4), built with step 5 as planned.
 5. *After v0.2, with 6.* **The rigid demo on it**, its physics a `@Source`, its view a technique; then the fluid's. They port to 0.2 here,
    and vexelray-sim-core loses `ShownRing`, `KeptSlots` and `AppCompute`. Measured against step 0: the frame stays at
    the display's rate whatever the physics costs, as it does now.
@@ -395,6 +409,25 @@ Each step lands on its own and leaves the suites green.
   - **Queue family ownership: concurrent sharing** (open question 3), **two slots and a weight through `Drawn`**
     (4), **mips by blit in the landing** (7), **one budget for asked halves and techniques, techniques measured by
     GPU time** (8).
+  - **4d, settled in the building (2026-11-15):**
+    - **The feed owns its timeline and gives out the values.** A frame in flight waits on the timeline, and only the
+      side that draws knows when no frame does, so a timeline the producer made and closed when it stopped could be
+      destroyed under a waiting frame. Giving out the values (`signal`) also means a producer cannot hand over a value
+      that does not rise. *Cost:* vastir-tools signals only timelines it made, and learns to signal one it is given
+      in step 5.
+    - **The frame waits for the value inside the GPU, every frame that reads the slot**, though the host has seen it
+      reached. Reading the counter makes nothing visible; a semaphore wait on the reading queue is what makes another
+      queue's writes visible to it. *How:* a pre-pass names its waits (`Recorder.waits`), so whatever records the
+      reading names the wait, and no submitter can forget one: every path that takes a pre-pass adds them.
+    - **Landed is seen by polling at the top of the loop, at the frame gap, not by an event or a waiting thread.** A
+      slot in flight keeps the loop from parking for longer than a frame's gap (and never shorter than 1 ms), so it is
+      drawn in the first frame after it lands. As an event it would spin the loop for a whole step's GPU time; a thread
+      blocked in `vkWaitSemaphores` would wake it exactly, at the cost of a thread whose set of semaphores changes
+      under it. *Where to doubt it:* an application that wants to park long between steps pays a pass per frame gap
+      while a step is on the GPU.
+    - **A closed feed's buffers wait for its last value given out, not only for the frames.** A producer may close the
+      feed while its last submission still writes it. *Cost:* a value asked and never submitted holds the buffers until
+      the device closes.
   - **Video first** (step 3 before step 4). It proves the device feed with the simpler producer and an application
     already on 0.2, and step 4's `RenderTechnique` change is not made easier by waiting: it lands before the freeze
     either way.

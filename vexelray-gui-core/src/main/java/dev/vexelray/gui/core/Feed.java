@@ -1,6 +1,7 @@
 package dev.vexelray.gui.core;
 
 import dev.vexelray.target.ImageHandle;
+import dev.vexelray.vulkan.present.FeedBuffers;
 import dev.vexelray.vulkan.present.FeedSlots;
 import dev.vexelray.vulkan.present.MipChain;
 import dev.vexelray.vulkan.present.PlaneLayout;
@@ -55,6 +56,14 @@ import java.util.concurrent.atomic.AtomicReference;
  * copies it in and makes its mips on the GPU, so the GUI thread copies no byte. A slot given up comes free only once
  * the frames that sampled it have finished on the GPU ({@link Retirement}), so a producer is one slot nearer to what
  * is seen than with a heap feed, which frees a slot the moment it is replaced. An asked half cannot tell the two apart.
+ *
+ * <p><b>Or written on the device</b> ({@link Feeds#buffers}, device-feed.md A, 4d): each slot a buffer, written by a
+ * producer on a queue of its own (a simulation's step), which a technique binds ({@link TechniqueView#bind}). The
+ * producer takes a slot, records its writes into {@link #buffer}, has the submission that finishes them signal
+ * {@link #timeline} at {@link #signal}, and hands the slot over as soon as it has submitted, never waiting for its own GPU
+ * work. The slot is <i>landed</i> once the host has seen that value reached, and until then it is a frame not shown
+ * yet: {@link #due}, {@link #newest} and an asked half's choice answer among landed slots only. The frame that reads a
+ * slot also waits for its value inside the GPU, which then costs nothing and makes the producer's writes visible to it.
  */
 public final class Feed implements ImageHandle {
 
@@ -102,21 +111,36 @@ public final class Feed implements ImageHandle {
     /** The writing of each slot last landed on the device: the GUI thread's alone. */
     private final long[] landed;
 
+    /** A device-written feed's slots and the timeline they are handed over on; null for every other feed. */
+    private final FeedBuffers buffers;
+    /** The value each slot's current writing signals ({@link #signal}); zero until it is asked. */
+    private final AtomicLongArray signals;
+    /** The last value given out ({@link #signal}), so values rise in the order they are asked. */
+    private final java.util.concurrent.atomic.AtomicLong lastSignal = new java.util.concurrent.atomic.AtomicLong();
+    /** The writing of each slot whose value the host has seen reached ({@link #poll}): the slot is landed. */
+    private final AtomicLongArray reached;
+
     /** At {@code monoNanos} on the machine's clock the feed's time was {@code stamp}, and ran on from there or not. */
     private record Timebase(long monoNanos, long stamp, boolean running) {
     }
 
     private Feed(int width, int height, int slots, boolean picture) {
-        this(width, height, slots, picture, null, null);
+        this(width, height, slots, picture, null, null, null);
     }
 
     /** A device feed of this shape, made by {@code maker}; its slots are made when it is first staged. */
     Feed(Feeds maker, int width, int height, int slots, boolean picture, Retirement retirement) {
-        this(width, height, slots, picture, retirement, maker);
+        this(width, height, slots, picture, retirement, maker, null);
     }
 
-    private Feed(int width, int height, int slots, boolean picture, Retirement retirement, Feeds maker) {
-        if (width <= 0 || height <= 0) {
+    /** A device-written feed over {@code buffers}, made by {@code maker}: each slot a buffer, no picture. */
+    Feed(Feeds maker, FeedBuffers buffers, Retirement retirement) {
+        this(0, 0, buffers.slots(), false, retirement, maker, buffers);
+    }
+
+    private Feed(int width, int height, int slots, boolean picture, Retirement retirement, Feeds maker,
+                 FeedBuffers buffers) {
+        if (buffers == null && (width <= 0 || height <= 0)) {
             throw new IllegalArgumentException("a feed has a size: " + width + " x " + height);
         }
         if (slots < 1) {
@@ -135,6 +159,9 @@ public final class Feed implements ImageHandle {
         this.retirement = retirement;
         this.retireAt = new AtomicLongArray(slots);
         this.landed = new long[slots];
+        this.buffers = buffers;
+        this.signals = new AtomicLongArray(slots);
+        this.reached = new AtomicLongArray(slots);
     }
 
     /**
@@ -191,16 +218,18 @@ public final class Feed implements ImageHandle {
             return -1;
         }
         if (maker != null) {
-            if (device == null) {
+            if (device == null && buffers == null) {
                 stage(null);   // never said: RGBA8, as a picture is staged
             }
-            long reached = retirement.reached();
+            long passed = retirement.reached();
             for (int i = 0; i < slots; i++) {
                 if (state.compareAndSet(i, FREE, TAKEN)) {
+                    signals.set(i, 0L);
                     return i;
                 }
-                if (state.get(i) == RETIRING && retireAt.get(i) <= reached
+                if (state.get(i) == RETIRING && retireAt.get(i) <= passed
                         && state.compareAndSet(i, RETIRING, TAKEN)) {
+                    signals.set(i, 0L);
                     return i;
                 }
             }
@@ -230,9 +259,64 @@ public final class Feed implements ImageHandle {
         return chains[slot][level];
     }
 
-    /** Whether this feed's slots are on a device ({@link Feeds}), written through {@link #staging}. */
+    /** Whether this feed's slots are on a device ({@link Feeds}): staged, or written there ({@link #deviceWritten}). */
     public boolean onDevice() {
         return maker != null;
+    }
+
+    /** Whether each slot is a buffer written on the device by a producer's queue ({@link Feeds#buffers}). */
+    public boolean deviceWritten() {
+        return buffers != null;
+    }
+
+    /** The bytes of each slot's buffer, on a device-written feed. */
+    public long bytes() {
+        return written().bytes();
+    }
+
+    /**
+     * The buffer of a slot the caller {@linkplain #take took}, on a device-written feed: a {@code VkBuffer} for the
+     * producer's own commands to write (storage, or a copy's destination), on its own queue. Shared with the queue that
+     * draws, so no ownership transfer is recorded.
+     */
+    public long buffer(int slot) {
+        written();
+        requireState(slot, TAKEN, "write into");
+        return buffers.buffer(slot);
+    }
+
+    /**
+     * The timeline semaphore a device-written feed is handed over on: the producer's submission that finishes a slot's
+     * writes signals it at {@link #signal}. The feed's, made and freed with its buffers, since a frame in flight waits
+     * on it; the producer neither makes nor closes it.
+     */
+    public long timeline() {
+        return written().timeline();
+    }
+
+    /**
+     * The value the submission that finishes a taken slot's writes signals on {@link #timeline}: asked just before
+     * submitting, and the same answer if asked again for the same writing. Values rise in the order they are asked, so
+     * a producer submitting in the order it asks never moves the timeline backwards. Asked is owed: the feed's buffers
+     * are freed only once its timeline has reached the last value asked, so a producer that stops between asking and
+     * submitting holds them until the device closes.
+     */
+    public long signal(int slot) {
+        written();
+        requireState(slot, TAKEN, "be signalled");
+        long v = signals.get(slot);
+        if (v == 0L) {
+            v = lastSignal.incrementAndGet();
+            signals.set(slot, v);
+        }
+        return v;
+    }
+
+    private FeedBuffers written() {
+        if (buffers == null) {
+            throw new IllegalStateException("not written on the device: " + this);
+        }
+        return buffers;
     }
 
     /**
@@ -242,6 +326,9 @@ public final class Feed implements ImageHandle {
      * not a queue's business. Staged again, or after a slot was taken, is refused.
      */
     public synchronized void stage(PlaneLayout planes) {
+        if (buffers != null) {
+            throw new IllegalStateException("a device-written feed's slots are buffers, made with it; " + this);
+        }
         if (maker == null) {
             throw new IllegalStateException("a feed in the heap is staged as RGBA8 levels; " + this);
         }
@@ -276,6 +363,9 @@ public final class Feed implements ImageHandle {
      * Mapped device memory, so write it once, front to back, rather than reading it back.
      */
     public MemorySegment staging(int slot) {
+        if (buffers != null) {
+            throw new IllegalStateException("a device-written feed is written on the device, into buffer(slot); " + this);
+        }
         if (maker == null) {
             throw new IllegalStateException("a feed in the heap is written through level(slot, level); " + this);
         }
@@ -289,6 +379,10 @@ public final class Feed implements ImageHandle {
      */
     public void handOver(int slot, long stamp) {
         requireState(slot, TAKEN, "hand over");
+        if (buffers != null && signals.get(slot) == 0L) {
+            throw new IllegalStateException("slot " + slot + " of a device-written feed is handed over once the submission "
+                    + "that writes it signals timeline() at signal(slot), and signal(slot) was never asked; " + this);
+        }
         stamps.set(slot, stamp);
         generations.incrementAndGet(slot);
         state.set(slot, HANDED);
@@ -309,6 +403,9 @@ public final class Feed implements ImageHandle {
      * free. {@code chain} has {@link #levels} levels of {@link #levelBytes} each, as {@code MipChain.of} makes them.
      */
     public boolean write(byte[][] chain, long stamp) {
+        if (buffers != null) {
+            throw new IllegalStateException("a device-written feed is written on the device, into buffer(slot); " + this);
+        }
         if (maker != null) {
             if (device != null && device.planes() != null) {
                 throw new IllegalStateException("a feed staged as planes is written through staging(slot); " + this);
@@ -427,7 +524,7 @@ public final class Feed implements ImageHandle {
         long bestStamp = Long.MIN_VALUE;
         long fl = floor;
         for (int i = 0; i < slots; i++) {
-            if (state.get(i) == HANDED) {
+            if (state.get(i) == HANDED && landed(i)) {
                 long s = stamps.get(i);
                 if (s >= fl && s <= stamp && (best < 0 || s > bestStamp)) {
                     best = i;
@@ -444,7 +541,7 @@ public final class Feed implements ImageHandle {
         long bestStamp = Long.MIN_VALUE;
         long fl = floor;
         for (int i = 0; i < slots; i++) {
-            if (state.get(i) == HANDED) {
+            if (state.get(i) == HANDED && landed(i)) {
                 long s = stamps.get(i);
                 if (s >= fl && (best < 0 || s > bestStamp)) {
                     best = i;
@@ -460,7 +557,7 @@ public final class Feed implements ImageHandle {
         long next = Frame.NEVER;
         long fl = floor;
         for (int i = 0; i < slots; i++) {
-            if (state.get(i) == HANDED) {
+            if (state.get(i) == HANDED && landed(i)) {
                 long s = stamps.get(i);
                 if (s >= fl && s > stamp && s < next) {
                     next = s;
@@ -488,7 +585,7 @@ public final class Feed implements ImageHandle {
      * changes what is shown.
      */
     boolean choose(int slot) {
-        if (slot < 0 || slot >= slots || state.get(slot) != HANDED) {
+        if (slot < 0 || slot >= slots || state.get(slot) != HANDED || !landed(slot)) {
             return false;
         }
         chosen = slot;
@@ -510,13 +607,15 @@ public final class Feed implements ImageHandle {
                 }
             }
         }
-        int pick = chosen >= 0 && state.get(chosen) == HANDED && stamps.get(chosen) >= fl ? chosen : newest();
+        int pick = chosen >= 0 && state.get(chosen) == HANDED && landed(chosen) && stamps.get(chosen) >= fl
+                ? chosen : newest();
         if (pick >= 0 && pick != shown) {
             long at = stamps.get(pick);
             int was = shown;
             shown = pick;
             for (int i = 0; i < slots; i++) {
-                if (i != pick && state.get(i) == HANDED && (i == was || stamps.get(i) <= at)) {
+                // A slot not landed yet is never given up for being older: its writes may still be in flight.
+                if (i != pick && state.get(i) == HANDED && (i == was || (stamps.get(i) <= at && landed(i)))) {
                     giveUp(i);
                 }
             }
@@ -540,6 +639,80 @@ public final class Feed implements ImageHandle {
     /** The renderer's: a device feed's slots, to land and bind; null for a feed in the heap. */
     public FeedSlots deviceSlots() {
         return device;
+    }
+
+    /** The renderer's: a device-written feed's buffers, to bind and wait on; null for every other feed. */
+    public FeedBuffers deviceBuffers() {
+        return buffers;
+    }
+
+    /**
+     * Whether {@code slot}'s current writing may be shown: always on a feed not written on the device, and on one that
+     * is, once {@link #poll} has seen its value reached.
+     */
+    private boolean landed(int slot) {
+        return buffers == null || reached.get(slot) == generations.get(slot);
+    }
+
+    /**
+     * The host's, on the thread that records frames, once per loop iteration and before any asked half runs: read a
+     * device-written feed's timeline, which never waits, and count every handed-over slot whose value it has reached as
+     * landed, from now shown and chosen like any other. Whether one landed, in which case the window that draws the feed
+     * is woken. Nothing on any other feed.
+     */
+    public boolean poll() {
+        if (buffers == null || closed) {
+            return false;
+        }
+        long counter = -1L;
+        boolean landedOne = false;
+        for (int i = 0; i < slots; i++) {
+            if (state.get(i) == HANDED) {
+                long g = generations.get(i);
+                if (reached.get(i) != g) {
+                    if (counter < 0L) {
+                        counter = buffers.counter();
+                    }
+                    if (counter >= signals.get(i)) {
+                        reached.set(i, g);
+                        landedOne = true;
+                    }
+                }
+            }
+        }
+        if (landedOne) {
+            Runnable w = wake.get();
+            if (w != null) {
+                w.run();
+            }
+        }
+        return landedOne;
+    }
+
+    /**
+     * The host's: whether a device-written feed has a slot handed over whose value is not reached yet, so the loop must
+     * come round again to {@link #poll} it rather than park. False on every other feed, and once closed.
+     */
+    public boolean waiting() {
+        if (buffers == null || closed) {
+            return false;
+        }
+        for (int i = 0; i < slots; i++) {
+            if (state.get(i) == HANDED && reached.get(i) != generations.get(i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The renderer's: the value a device-written slot's current writing signals, which a frame reading it waits for. */
+    public long signalled(int slot) {
+        return signals.get(slot);
+    }
+
+    /** The host's: the last value a producer was given ({@link #signal}); the buffers are freed once it is reached. */
+    public long lastSignal() {
+        return lastSignal.get();
     }
 
     /**
@@ -567,6 +740,9 @@ public final class Feed implements ImageHandle {
      * of staging and its mips made here, which is slow and only for that case.
      */
     public byte[][] chain(int slot) {
+        if (buffers != null) {
+            throw new IllegalStateException("a device-written feed holds buffers on its own device, not pictures; " + this);
+        }
         requireState(slot, HANDED, "upload");
         if (device != null) {
             PlaneLayout planes = device.planes();
@@ -618,6 +794,10 @@ public final class Feed implements ImageHandle {
 
     @Override
     public String toString() {
+        if (buffers != null) {
+            return "Feed[" + slots + (slots == 1 ? " buffer" : " buffers") + " of " + buffers.bytes()
+                    + " bytes, written on the device" + (closed ? ", closed" : "") + "]";
+        }
         return "Feed[" + width + "x" + height + ", " + slots + (slots == 1 ? " slot" : " slots")
                 + (picture ? ", picture" : "") + (maker != null ? ", on the device" : "")
                 + (closed ? ", closed" : "") + "]";

@@ -338,7 +338,12 @@ Each step lands on its own and leaves the suites green.
      the technique binds. The writing is one class in vexelray-vulkan, `TechniqueBindings`: the layout, a ring of sets
      as deep as the frames in flight, and the writes of what each name is bound to this frame, so every host binds
      alike. `SampledTechniqueHost` takes values by name (`bind`).
-   - **4b, the technique view** (vexelray-gui): a node whose pixels a technique records, its target the host's,
+   - **4b, the technique view** (vexelray-gui). *Built 2026-11-14:* `TechniqueView`, `Node.image(view)`, the host in
+     `DeviceImages` and `SampledTechniqueHost.record` (`TechniqueViewTest`, captured; `TechniqueViewBindingTest`, a
+     feed bound). Settled in the building: targets are remade at the exact size, one ring slot a frame, rather than past
+     a 1.35x change, so a resized view is never drawn stretched; numbers are a `TechniqueView.Params` made before the
+     view and handed to each technique, so a technique is made with what it reads. *Not yet:* seen in a running window;
+     a widget that sizes the view from its box (`Seams.onResize`, in pixels); depth in a view's targets. *As planned:* a node whose pixels a technique records, its target the host's,
      made at the laid-out size and again past a 1.35x change, the old one retired behind the frames that sampled
      it; recorded into the frame's pre-pass (after the feed landings, before the SDG groups); a binding filled from
      the feed slot the asked half chose (`Drawn`), and the technique's numbers set there too.

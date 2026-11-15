@@ -347,7 +347,11 @@ Each step lands on its own and leaves the suites green.
      made at the laid-out size and again past a 1.35x change, the old one retired behind the frames that sampled
      it; recorded into the frame's pre-pass (after the feed landings, before the SDG groups); a binding filled from
      the feed slot the asked half chose (`Drawn`), and the technique's numbers set there too.
-   - **4c, the framework**: a view declares its technique; the processor refuses a call to one; `DeviceQueue`
+   - **4c, the framework.** *Built 2026-11-14:* `TechniqueCalls` (a technique called outside its host is a compile
+     error, a composite technique calling its parts is not), a `TechniqueView` accepted in a view's state, and the compute
+     queue taken back before the device closes (T6.6). Settled in the building: the name `DeviceQueue`, a transfer kind
+     and one queue per asker wait for their first users (none needs a transfer queue since video was staged; step 6 is
+     the first with two producers), so `ComputeQueue` keeps its name for now. *As planned:* a view declares its technique; the processor refuses a call to one; `DeviceQueue`
      grows from `ComputeQueue` (T6.6).
    - **4d, device-written slots** (A): a feed of buffers written on a lent queue and handed over with a timeline
      value, the frame waiting on it in the GPU; the simulations' kind, built with its first user.

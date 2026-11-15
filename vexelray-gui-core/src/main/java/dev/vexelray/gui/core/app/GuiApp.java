@@ -120,6 +120,10 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     /** Textures handed to {@link #release}, waiting for a frame that no longer names them. Main thread. */
     private final List<Retiring> retiring = new ArrayList<>();
     private final List<AutoCloseable> closedFeeds = new ArrayList<>();
+    /** How far the GPU has got through this device's frames: what a device feed's given-up slot waits on. */
+    private final dev.vexelray.gui.core.Retirement retirement;
+    /** Where device feeds on this application's device are made ({@link #feeds}). */
+    private final dev.vexelray.gui.core.Feeds feeds;
     private static final SampledImage[] NO_IMAGES = new SampledImage[0];
     /** Loop iterations begun, so a released texture can be held for a whole one after it. Main thread. */
     private long iteration;
@@ -473,6 +477,8 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // table too, so every window draws a look alike.
         // A feed handed a slot from any thread asks for a frame through the loop, which owns the windows.
         this.images = new DeviceImages(device, canvasShader, () -> post(this::requestFrames));
+        this.retirement = new dev.vexelray.gui.core.Retirement(device);
+        this.feeds = new dev.vexelray.gui.core.Feeds(device, retirement);
 
         this.main = new GuiWindow(platform, instance, device, fonts, images, null,
                 probe, probeSurface, config.decorations(), presentBackend);
@@ -792,6 +798,9 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
      * must not park on it.
      */
     private boolean retireDue() {
+        if (retirement.pending()) {
+            return true;   // a device feed's slot waits on a mark only the loop's next top can take or see pass
+        }
         for (int i = 0; i < retiring.size(); i++) {
             Retiring r = retiring.get(i);
             if (!aged(r) || (r.mark != null && !r.mark.passed())) {
@@ -953,6 +962,15 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
      */
     public LookTable looks() {
         return images.looks();
+    }
+
+    /**
+     * Where device feeds on this application's device are made: pictures a producer writes on its own thread and the
+     * frame that first shows them lands on the GPU (docs/plans/device-feed.md). One for the application, usable from
+     * any thread; a feed made here is freed through this application once closed, and with it at the latest.
+     */
+    public dev.vexelray.gui.core.Feeds feeds() {
+        return feeds;
     }
 
     /** Whether {@link #lendComputeQueue} has been called: it lends once. */
@@ -1856,9 +1874,13 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // iteration is presented this iteration, so it must be able to ask for the next one.
         wireAllWakes();
         iteration++;
+        // Before any window records: a mark asked for last iteration is taken behind its frames, and device feeds'
+        // given-up slots come free as the marks before them pass.
+        retirement.top();
         // A closed feed's texture goes the way a released one does: nodes name the feed, never the texture, so no node
-        // holds it, and it waits only for the frames in flight that may sample it.
+        // holds it, and it waits only for the frames in flight that may sample it. A device feed's slots alike.
         images.closedFeeds(closedFeeds);
+        feeds.sweep(closedFeeds);
         for (AutoCloseable s : closedFeeds) {
             retire(s, NO_IMAGES);
         }
@@ -2085,9 +2107,14 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         }
         streams.clear();
         for (Retiring r : retiring) {
-            r.unmark();   // the thing itself was in textures or streams, so closed just above
+            r.unmark();
+            if (r.thing instanceof dev.vexelray.vulkan.present.FeedSlots s) {
+                s.close();   // a closed device feed's slots, in no list but this; textures and streams closed above
+            }
         }
         retiring.clear();
+        feeds.close();
+        retirement.close();
         for (StorageBuffer b : buffers) {
             b.close();
         }
@@ -2210,8 +2237,9 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
                     // it presents — which is what makes the image kind checkable without a window. Groups drawn apart
                     // are given their targets first, as a window gives them.
                     try (GroupPasses groups = new GroupPasses(device, images, fonts.first(), fonts.textures(), tables)) {
-                        dev.vexelray.vulkan.present.Recorder pre = groups.prepare(canvas, vertexCount, vb.handle());
+                        dev.vexelray.vulkan.present.Recorder grouped = groups.prepare(canvas, vertexCount, vb.handle());
                         List<WindowedPresenter.Run> bound = bind(runs, vertexCount, images, fonts.textures());
+                        dev.vexelray.vulkan.present.Recorder pre = DeviceImages.then(images.takeLandings(), grouped);
                         if (gpuMillis == null) {
                             return OffscreenDraw.toRgba(device, rp.handle(), pipeline, width, height, vb.handle(),
                                     fonts.first().descriptorSet(), tables.buffer().descriptorSet(), bound,

@@ -9,10 +9,13 @@ import dev.vexelray.gui.core.Pixels;
 import dev.vexelray.shader.ComposedShader;
 import dev.vexelray.target.ImageHandle;
 import dev.vexelray.vulkan.present.AtlasTexture;
+import dev.vexelray.vulkan.present.FeedSlots;
+import dev.vexelray.vulkan.present.Recorder;
 import dev.vexelray.vulkan.present.SampledImage;
 import dev.vexelray.vulkan.present.StreamTexture;
 import dev.supirvast.vulkan.VulkanDevice;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -137,6 +140,10 @@ final class DeviceImages implements AutoCloseable {
         if (feed.closed()) {
             return placeholder;
         }
+        FeedSlots onDevice = feed.deviceSlots();
+        if (onDevice != null && onDevice.image(0).device() == device) {
+            return landed(feed, onDevice);
+        }
         Fed f = feeds.get(feed);
         if (f == null) {
             f = new Fed(feed.slots() == 1 ? null
@@ -165,6 +172,74 @@ final class DeviceImages implements AutoCloseable {
             }
         }
         return f.slot < 0 ? placeholder : f.shown();
+    }
+
+    /**
+     * A device feed on this device: the picture of the slot it shows, which is already on the device. A slot shown for
+     * the first time since it was written is landed by the frame being recorded ({@link #takeLandings}), before anything
+     * samples it, and only once however many windows draw it. Nothing is copied here.
+     */
+    private SampledImage landed(Feed feed, FeedSlots slots) {
+        if (wake != null) {
+            feed.wake(wake);
+        }
+        int slot = feed.select();
+        if (slot < 0) {
+            return placeholder;
+        }
+        if (feed.landNow(slot)) {
+            if (landings.size() == landingSlots.length) {
+                landingSlots = java.util.Arrays.copyOf(landingSlots, landingSlots.length * 2);
+            }
+            landingSlots[landings.size()] = slot;
+            landings.add(slots);
+        }
+        return slots.image(slot);
+    }
+
+    /** Device feeds' slots to land in the frame being recorded, in pairs with {@link #landingSlots}. */
+    private final List<FeedSlots> landings = new ArrayList<>();
+    private int[] landingSlots = new int[4];
+
+    /**
+     * What the frame being recorded must land before anything in it samples a device feed's slot: every slot
+     * {@link #resolve} has shown for the first time since the last call, as one recorder for the frame's pre-pass, which
+     * lands them the first time it is recorded and does nothing if recorded again. Null when there is nothing to land.
+     * Call once per frame, after every run of it (its groups' included) has been resolved.
+     */
+    Recorder takeLandings() {
+        if (landings.isEmpty()) {
+            return null;
+        }
+        FeedSlots[] slots = landings.toArray(new FeedSlots[0]);
+        int[] which = java.util.Arrays.copyOf(landingSlots, slots.length);
+        landings.clear();
+        boolean[] done = {false};
+        return (cmd, w, h) -> {
+            if (done[0]) {
+                return;   // a frame recorded again over the same pre-pass: landing twice would write what may be read
+            }
+            done[0] = true;
+            for (int i = 0; i < slots.length; i++) {
+                if (!slots[i].isClosed()) {
+                    slots[i].land(cmd, which[i]);
+                }
+            }
+        };
+    }
+
+    /** {@code first} then {@code second}, either of which may be null: one pre-pass from two. */
+    static Recorder then(Recorder first, Recorder second) {
+        if (first == null) {
+            return second;
+        }
+        if (second == null) {
+            return first;
+        }
+        return (cmd, w, h) -> {
+            first.record(cmd, w, h);
+            second.record(cmd, w, h);
+        };
     }
 
     /**

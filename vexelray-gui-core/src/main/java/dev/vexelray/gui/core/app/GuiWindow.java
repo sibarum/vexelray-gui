@@ -583,10 +583,11 @@ final class GuiWindow implements AutoCloseable {
 
         Color page = gui.drawnTheme().color(Role.PAGE);
         dev.vexelray.vulkan.present.Recorder groups = groupPasses.prepare(canvas, vertexCount, vertexBuffer.handle());
+        java.util.List<dev.vexelray.vulkan.present.WindowedPresenter.Run> captured =
+                GuiApp.bind(canvas.runs(), vertexCount, images, fonts.textures());
         byte[] rgba = OffscreenDraw.toRgba(device, capturePass.handle(), capturePipeline, w, h,
                 vertexBuffer.handle(), fonts.first().descriptorSet(), tables.buffer().descriptorSet(),
-                GuiApp.bind(canvas.runs(), vertexCount, images, fonts.textures()), page.r(), page.g(), page.b(), 1f,
-                groups);
+                captured, page.r(), page.g(), page.b(), 1f, DeviceImages.then(images.takeLandings(), groups));
 
         // The vertex buffer now holds the capture's geometry and the presenter's run list still describes the
         // last presented frame. Nothing reads either until the next frame rewrites both, but leaving the two
@@ -679,8 +680,12 @@ final class GuiWindow implements AutoCloseable {
         }
         vertexBuffer.update(vertices, vertexCount * CanvasVertex.FLOATS_PER_VERTEX);
         // groups first: their targets are given here, and the frame's own runs read them
-        presenter.prePass(groupPasses.prepare(canvas, vertexCount, vertexBuffer.handle()));
-        presenter.setRuns(GuiApp.bind(runs, vertexCount, images, fonts.textures()));
+        dev.vexelray.vulkan.present.Recorder groups = groupPasses.prepare(canvas, vertexCount, vertexBuffer.handle());
+        java.util.List<dev.vexelray.vulkan.present.WindowedPresenter.Run> bound =
+                GuiApp.bind(runs, vertexCount, images, fonts.textures());
+        // device feeds' slots shown for the first time land before the groups, which may draw them too
+        presenter.prePass(DeviceImages.then(images.takeLandings(), groups));
+        presenter.setRuns(bound);
     }
 
     /**

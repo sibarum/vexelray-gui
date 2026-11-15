@@ -1,7 +1,10 @@
 package dev.vexelray.gui.core;
 
 import dev.vexelray.target.ImageHandle;
+import dev.vexelray.vulkan.present.FeedSlots;
 import dev.vexelray.vulkan.present.MipChain;
+
+import java.lang.foreign.MemorySegment;
 
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLongArray;
@@ -44,12 +47,21 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p><b>Given back with {@link #close}</b>, from any thread, by whoever owns it: the producer stops being given slots,
  * a node naming it draws nothing, and each renderer lets go of its texture once no frame in flight samples it.
+ *
+ * <p><b>Or made on the device</b> ({@link Feeds}, docs/plans/device-feed.md A and B): the same contract, with each slot
+ * a picture on the application's device and staging the producer writes ({@link #staging}) instead of heap levels.
+ * The producer writes level 0 only, on its own thread and with no call into Vulkan; the frame that first shows the slot
+ * copies it in and makes its mips on the GPU, so the GUI thread copies no byte. A slot given up comes free only once
+ * the frames that sampled it have finished on the GPU ({@link Retirement}), so a producer is one slot nearer to what
+ * is seen than with a heap feed, which frees a slot the moment it is replaced. An asked half cannot tell the two apart.
  */
 public final class Feed implements ImageHandle {
 
     private static final int FREE = 0;
     private static final int TAKEN = 1;
     private static final int HANDED = 2;
+    /** A device feed's slot replaced on screen, waiting for the frames that sampled it to finish on the GPU. */
+    private static final int RETIRING = 3;
 
     private final int width;
     private final int height;
@@ -75,11 +87,29 @@ public final class Feed implements ImageHandle {
     private int chosen = -1;
     private volatile boolean closed;
 
+    /** A device feed's slots on the device, or null for a feed in the heap. */
+    private final FeedSlots device;
+    /** What a device feed's given-up slot waits on; null for a feed in the heap. */
+    private final Retirement retirement;
+    /** The serial each retiring slot waits for ({@link Retirement#reached}). */
+    private final AtomicLongArray retireAt;
+    /** The writing of each slot last landed on the device: the GUI thread's alone. */
+    private final long[] landed;
+
     /** At {@code monoNanos} on the machine's clock the feed's time was {@code stamp}, and ran on from there or not. */
     private record Timebase(long monoNanos, long stamp, boolean running) {
     }
 
     private Feed(int width, int height, int slots, boolean picture) {
+        this(width, height, slots, picture, null, null);
+    }
+
+    /** A device feed over {@code device}'s slots, made by {@link Feeds}. */
+    Feed(FeedSlots device, Retirement retirement) {
+        this(device.width(), device.height(), device.slots(), device.picture(), device, retirement);
+    }
+
+    private Feed(int width, int height, int slots, boolean picture, FeedSlots device, Retirement retirement) {
         if (width <= 0 || height <= 0) {
             throw new IllegalArgumentException("a feed has a size: " + width + " x " + height);
         }
@@ -95,6 +125,10 @@ public final class Feed implements ImageHandle {
         this.stamps = new AtomicLongArray(slots);
         this.generations = new AtomicLongArray(slots);
         this.chains = new byte[slots][][];
+        this.device = device;
+        this.retirement = retirement;
+        this.retireAt = new AtomicLongArray(slots);
+        this.landed = new long[slots];
     }
 
     /**
@@ -150,6 +184,19 @@ public final class Feed implements ImageHandle {
         if (closed) {
             return -1;
         }
+        if (device != null) {
+            long reached = retirement.reached();
+            for (int i = 0; i < slots; i++) {
+                if (state.compareAndSet(i, FREE, TAKEN)) {
+                    return i;
+                }
+                if (state.get(i) == RETIRING && retireAt.get(i) <= reached
+                        && state.compareAndSet(i, RETIRING, TAKEN)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
         for (int i = 0; i < slots; i++) {
             if (state.compareAndSet(i, FREE, TAKEN)) {
                 if (chains[i] == null) {
@@ -165,10 +212,31 @@ public final class Feed implements ImageHandle {
         return -1;
     }
 
-    /** Level {@code level} of a slot the caller {@linkplain #take took}, to write into. */
+    /** Level {@code level} of a slot the caller {@linkplain #take took}, to write into. A feed in the heap only. */
     public byte[] level(int slot, int level) {
+        if (device != null) {
+            throw new IllegalStateException("a device feed is written through staging(slot), level 0 only; " + this);
+        }
         requireState(slot, TAKEN, "write into");
         return chains[slot][level];
+    }
+
+    /** Whether this feed's slots are on a device ({@link Feeds}), written through {@link #staging}. */
+    public boolean onDevice() {
+        return device != null;
+    }
+
+    /**
+     * The staging of a slot the caller {@linkplain #take took}, on a device feed: {@link #width} x {@link #height} RGBA8
+     * texels, row after row with no padding, to write on the producer's own thread. Level 0 only: the GPU makes the
+     * rest. Mapped device memory, so write it once, front to back, rather than reading it back.
+     */
+    public MemorySegment staging(int slot) {
+        if (device == null) {
+            throw new IllegalStateException("a feed in the heap is written through level(slot, level); " + this);
+        }
+        requireState(slot, TAKEN, "write into");
+        return device.staging(slot);
     }
 
     /**
@@ -197,6 +265,23 @@ public final class Feed implements ImageHandle {
      * free. {@code chain} has {@link #levels} levels of {@link #levelBytes} each, as {@code MipChain.of} makes them.
      */
     public boolean write(byte[][] chain, long stamp) {
+        if (device != null) {
+            // A device feed's lower levels are the GPU's: level 0 is all it takes, from a chain or alone.
+            if (chain.length != levels && chain.length != 1) {
+                throw new IllegalArgumentException("a device feed takes level 0, alone or with " + (levels - 1)
+                        + " more; was given " + chain.length + " levels");
+            }
+            if (chain[0].length != levelBytes(0)) {
+                throw new IllegalArgumentException("level 0 is " + levelBytes(0) + " bytes; was given " + chain[0].length);
+            }
+            int slot = take();
+            if (slot < 0) {
+                return false;
+            }
+            MemorySegment.copy(MemorySegment.ofArray(chain[0]), 0, device.staging(slot), 0, levelBytes(0));
+            handOver(slot, stamp);
+            return true;
+        }
         if (chain.length != levels) {
             throw new IllegalArgumentException("a slot of this feed has " + levels + " levels; was given " + chain.length);
         }
@@ -374,7 +459,7 @@ public final class Feed implements ImageHandle {
         if (fl != Long.MIN_VALUE) {
             for (int i = 0; i < slots; i++) {
                 if (i != shown && state.get(i) == HANDED && stamps.get(i) < fl) {
-                    state.compareAndSet(i, HANDED, FREE);
+                    giveUp(i);
                 }
             }
         }
@@ -385,11 +470,43 @@ public final class Feed implements ImageHandle {
             shown = pick;
             for (int i = 0; i < slots; i++) {
                 if (i != pick && state.get(i) == HANDED && (i == was || stamps.get(i) <= at)) {
-                    state.compareAndSet(i, HANDED, FREE);
+                    giveUp(i);
                 }
             }
         }
         return shown;
+    }
+
+    /**
+     * A handed-over slot nothing will show again: free at once in the heap, or on the device once it was landed, after
+     * the frames that may have sampled it ({@link Retirement}). One never landed was never sampled, and is free at once.
+     */
+    private void giveUp(int slot) {
+        if (device != null && landed[slot] == generations.get(slot)) {
+            retireAt.set(slot, retirement.ask());
+            state.compareAndSet(slot, HANDED, RETIRING);
+        } else {
+            state.compareAndSet(slot, HANDED, FREE);
+        }
+    }
+
+    /** The renderer's: a device feed's slots, to land and bind; null for a feed in the heap. */
+    public FeedSlots deviceSlots() {
+        return device;
+    }
+
+    /**
+     * The renderer's, for a device feed: whether {@code slot}'s current writing still has to be landed on the device,
+     * and if so, it counts as landed from now, so it is landed once however many windows draw it. The caller records the
+     * landing into the frame it is recording, before anything samples it.
+     */
+    public boolean landNow(int slot) {
+        long g = generations.get(slot);
+        if (landed[slot] == g) {
+            return false;
+        }
+        landed[slot] = g;
+        return true;
     }
 
     /** The renderer's: how many times {@code slot} has been handed over, so a device uploads a slot once per writing. */
@@ -397,9 +514,17 @@ public final class Feed implements ImageHandle {
         return generations.get(slot);
     }
 
-    /** The renderer's: the levels of a slot handed over, to upload. Read, never written, on the GUI thread. */
+    /**
+     * The renderer's: the levels of a slot handed over, to upload. Read, never written, on the GUI thread. A device
+     * feed drawn on a device not its own (a headless capture of its own) is uploaded this way too: its level 0 read out
+     * of staging and its mips made here, which is slow and only for that case.
+     */
     public byte[][] chain(int slot) {
         requireState(slot, HANDED, "upload");
+        if (device != null) {
+            byte[] level0 = device.staging(slot).toArray(java.lang.foreign.ValueLayout.JAVA_BYTE);
+            return picture ? MipChain.of(level0, width, height) : new byte[][] {level0};
+        }
         return chains[slot];
     }
 
@@ -435,6 +560,7 @@ public final class Feed implements ImageHandle {
                     + switch (state.get(slot)) {
                         case FREE -> "free";
                         case TAKEN -> "taken";
+                        case RETIRING -> "waiting for the frames that showed it";
                         default -> "handed over";
                     });
         }
@@ -443,6 +569,7 @@ public final class Feed implements ImageHandle {
     @Override
     public String toString() {
         return "Feed[" + width + "x" + height + ", " + slots + (slots == 1 ? " slot" : " slots")
-                + (picture ? ", picture" : "") + (closed ? ", closed" : "") + "]";
+                + (picture ? ", picture" : "") + (device != null ? ", on the device" : "")
+                + (closed ? ", closed" : "") + "]";
     }
 }

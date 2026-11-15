@@ -348,10 +348,13 @@ Each step lands on its own and leaves the suites green.
    (`bufferRowLength`). The token comes back through `Feed.reclaim` once no frame can read the block, and the block
    is the decoder's again once nothing refers to it. The chunks are freed once the feed is closed and the producer has
    let go (`Feed.letGo`, from the decoder's thread after its close), so nothing is unmapped under a decoder still
-   writing. A decoder that cannot decode into memory it is given (dav1d's AV1), or one that asks while no block is
-   free, decodes into its own, and a kept frame is copied into a block once, in C. Rasterware makes a video's feed at
+   writing. A decoder that cannot decode into memory it is given, or one that asks while no block is free, decodes
+   into its own, and a kept frame is copied into a block once, in C. dav1d's AV1 was one until ffmpeg-wrapper built
+   its Windows FFmpeg from source with a patch that has dav1d's picture allocator ask `get_buffer2`
+   (`native/patches/libdav1d-get-buffer.patch`); Linux's prebuilt FFmpeg still copies AV1 once. Rasterware makes a video's feed at
    its own size, so a 2160p source is not scaled by swscale and the GPU's mips do the shrinking. *Seen:* a 2160p and
-   an AV1 1080p clip playing in Rasterware at their rate, with no frame copy in a profile; a 4:4:4 clip, which the GPU
+   an AV1 1080p clip playing in Rasterware at their rate, with no frame copy in a profile, and the AV1 one with no
+   copy in C either (`0 frames kept by a copy`); a 4:4:4 clip, which the GPU
    does not convert, on the RGBA fallback. *Not seen:* the shim built on Linux or macOS.
 4. **Technique views.** The host in vexelray-gui (C, E), bindings in vexelray's `RenderTechnique` (open question 1),
    the declaration and `DeviceQueue` in vexelray-framework (D). This closes vexelray-framework's `Viewport3D` item.

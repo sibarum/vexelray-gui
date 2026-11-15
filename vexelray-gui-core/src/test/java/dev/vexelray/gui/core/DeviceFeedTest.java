@@ -140,6 +140,66 @@ class DeviceFeedTest {
         }
     }
 
+    /**
+     * A lent feed's slot is handed over with its producer's token and where its frame is in lent memory; the token comes
+     * back only once no frame can read that memory (at once for a slot never landed, after the frames that showed it
+     * for one that was), the slot is not given out again until it has, and letting go gives back whatever is left.
+     */
+    @Test
+    void aLentSlotsTokenComesBackOnceNoFrameCanReadItsMemory() {
+        try (Rig rig = rigOrSkip()) {
+            Feed feed = rig.feeds.picture(4, 2, 3);
+            feed.stageLent(new dev.vexelray.vulkan.present.PlaneLayout(
+                    dev.vexelray.vulkan.present.PlaneLayout.Format.NV12, 709, false));
+            assertTrue(feed.lent());
+            assertThrows(IllegalStateException.class, () -> feed.staging(0), "no staging of its own");
+            assertEquals(0, feed.lend(64 * 1024));
+            long[] offsets = {0, 512, 0, 0};
+            int[] strides = {64, 64, 0, 0};
+            List<Long> back = new ArrayList<>();
+
+            int a = feed.take();
+            feed.handOver(a, 10L, 101L, 0, offsets, strides);
+            assertEquals(a, feed.select());
+            feed.landNow(a);
+            assertEquals(512L, feed.lentOffsets(a)[1]);
+            int b = feed.take();
+            feed.handOver(b, 20L, 102L, 0, offsets, strides);
+            int c = feed.take();
+            feed.handOver(c, 30L, 103L, 0, offsets, strides);
+            assertEquals(c, feed.select(), "c shown: b, never landed, is free; a waits out the frames that showed it");
+            feed.landNow(c);
+
+            assertEquals(1, feed.reclaim(back::add));
+            assertEquals(List.of(102L), back, "b's token, at once");
+            assertEquals(b, feed.take());
+            feed.drop(b);
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (rig.retirement.pending() && System.nanoTime() < deadline) {
+                rig.retirement.top();
+                Thread.onSpinWait();
+            }
+            int t = feed.take();
+            assertEquals(b, t, "a, past its frames but holding its token, is not given out");
+            assertEquals(-1, feed.take());
+            feed.drop(t);
+            assertEquals(1, feed.reclaim(back::add));
+            assertEquals(List.of(102L, 101L), back, "a's, once the GPU is past the frames that showed it");
+
+            feed.close();
+            List<AutoCloseable> out = new ArrayList<>();
+            rig.feeds.sweep(out);
+            assertTrue(out.isEmpty(), "closed, but its producer may still write the memory it was lent");
+            feed.letGo(back::add);
+            assertEquals(List.of(102L, 101L, 103L), back, "c's, the last, when the producer lets go");
+            rig.feeds.sweep(out);
+            assertEquals(1, out.size(), "freed once let go and closed");
+            out.get(0).close();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
     @Test
     void aClosedFeedsSlotsAreSweptOutForTheHostToFree() {
         try (Rig rig = rigOrSkip()) {

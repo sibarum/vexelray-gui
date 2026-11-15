@@ -120,6 +120,18 @@ public final class Feed implements ImageHandle {
     /** The writing of each slot whose value the host has seen reached ({@link #poll}): the slot is landed. */
     private final AtomicLongArray reached;
 
+    /**
+     * A lent feed's ({@link #stageLent}): the token each slot was handed over with, 0 for none, and where its planes
+     * are: the chunk, each plane's offset into it and stride. A token stays until the producer takes it back
+     * ({@link #reclaim}), and a slot holding one is not given out again before.
+     */
+    private final AtomicLongArray tokens;
+    private final int[] lentChunk;
+    private final long[][] lentOffsets;
+    private final int[][] lentStrides;
+    /** The producer has said its decoder is closed and nothing writes the lent chunks again ({@link #letGo}). */
+    private volatile boolean letGo;
+
     /** At {@code monoNanos} on the machine's clock the feed's time was {@code stamp}, and ran on from there or not. */
     private record Timebase(long monoNanos, long stamp, boolean running) {
     }
@@ -162,6 +174,10 @@ public final class Feed implements ImageHandle {
         this.buffers = buffers;
         this.signals = new AtomicLongArray(slots);
         this.reached = new AtomicLongArray(slots);
+        this.tokens = new AtomicLongArray(slots);
+        this.lentChunk = new int[slots];
+        this.lentOffsets = new long[slots][4];
+        this.lentStrides = new int[slots][4];
     }
 
     /**
@@ -223,6 +239,9 @@ public final class Feed implements ImageHandle {
             }
             long passed = retirement.reached();
             for (int i = 0; i < slots; i++) {
+                if (tokens.get(i) != 0L) {
+                    continue;   // its token is the producer's to take back first (reclaim)
+                }
                 if (state.compareAndSet(i, FREE, TAKEN)) {
                     signals.set(i, 0L);
                     return i;
@@ -338,7 +357,165 @@ public final class Feed implements ImageHandle {
         if (closed) {
             throw new IllegalStateException("closed before it was staged: " + this);
         }
-        device = maker.slots(width, height, slots, picture, planes);
+        device = maker.slots(width, height, slots, picture, planes, false);
+    }
+
+    /**
+     * As {@link #stage}, for a producer that decodes straight into memory the feed lends it, so no byte is copied
+     * between the decoder and the GPU: a decoder's {@code planes}, in chunks of host-visible memory of the device
+     * ({@link #lend}), which a slot is landed from wherever its planes are ({@link #handOver(int, long, long, int,
+     * long[], int[])}). Once, before the first {@link #take}. The producer then owes the feed a {@link #letGo} once
+     * nothing writes the chunks again, and they are freed after that and the close, whichever is later.
+     */
+    public synchronized void stageLent(PlaneLayout planes) {
+        if (planes == null) {
+            throw new IllegalArgumentException("lent memory is decoded into: it holds a decoder's planes");
+        }
+        if (buffers != null || maker == null) {
+            throw new IllegalStateException("only a device feed lends memory to decode into; " + this);
+        }
+        if (device != null) {
+            throw new IllegalStateException("a device feed is staged once, before its first slot is taken; " + this);
+        }
+        if (closed) {
+            throw new IllegalStateException("closed before it was staged: " + this);
+        }
+        device = maker.slots(width, height, slots, picture, planes, true);
+    }
+
+    /** Whether the feed lends memory its producer decodes into ({@link #stageLent}). */
+    public boolean lent() {
+        FeedSlots d = device;
+        return d != null && d.lent();
+    }
+
+    /**
+     * The producer's, on a lent feed: a new chunk of {@code bytes} of host-visible memory of the device, mapped, to
+     * decode into. Its index, or {@code -1} once {@link FeedSlots#MAX_CHUNKS} are lent. Host-cached where the device
+     * has it, as a decoder reads its reference frames back. Allocated on the caller's thread.
+     */
+    public int lend(long bytes) {
+        return lentSlots().lend(bytes);
+    }
+
+    /** Chunk {@code index} of a lent feed, as {@link #lend} made it. */
+    public MemorySegment chunk(int index) {
+        return lentSlots().chunk(index);
+    }
+
+    private FeedSlots lentSlots() {
+        FeedSlots d = device;
+        if (d == null || !d.lent()) {
+            throw new IllegalStateException("lends no memory: " + this);
+        }
+        return d;
+    }
+
+    /**
+     * Hand over a slot of a lent feed, stamped, whose frame is in lent memory: chunk {@code chunk}, plane {@code p}
+     * starting {@code offsets[p]} bytes in with rows {@code strides[p]} bytes apart, as the decoder laid it out. The
+     * slot is landed from there by the frame that first shows it. {@code token} (not 0) is the producer's for the
+     * frame, a reference that keeps its memory from being decoded into again; the feed gives it back through
+     * {@link #reclaim} once no frame can read the memory any more, and until then the slot is not given out again.
+     */
+    public void handOver(int slot, long stamp, long token, int chunk, long[] offsets, int[] strides) {
+        FeedSlots d = lentSlots();
+        if (token == 0L) {
+            throw new IllegalArgumentException("a lent slot is handed over with a token, which 0 is not");
+        }
+        if (chunk < 0 || chunk >= d.chunks()) {
+            throw new IllegalArgumentException("no chunk " + chunk + " lent; " + this);
+        }
+        requireState(slot, TAKEN, "hand over");
+        lentChunk[slot] = chunk;
+        System.arraycopy(offsets, 0, lentOffsets[slot], 0, Math.min(4, offsets.length));
+        System.arraycopy(strides, 0, lentStrides[slot], 0, Math.min(4, strides.length));
+        tokens.set(slot, token);
+        handOver(slot, stamp);
+    }
+
+    /**
+     * The producer's, on a lent feed: give each token whose slot no frame can read any more to {@code release}, and
+     * take it out of the feed: a slot never landed and let go, or one replaced on screen whose frames have finished on
+     * the GPU. How many were given back. Called before {@link #take}, which never gives out a slot still holding a
+     * token. Allocates nothing.
+     */
+    public int reclaim(java.util.function.LongConsumer release) {
+        if (maker == null) {
+            return 0;
+        }
+        long passed = -1L;
+        int n = 0;
+        for (int i = 0; i < slots; i++) {
+            long t = tokens.get(i);
+            if (t == 0L) {
+                continue;
+            }
+            int st = state.get(i);
+            boolean done = st == FREE;
+            if (!done && st == RETIRING) {
+                if (passed < 0L) {
+                    passed = retirement.reached();
+                }
+                done = retireAt.get(i) <= passed;
+            }
+            if (done && tokens.compareAndSet(i, t, 0L)) {
+                release.accept(t);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * The producer's, on a lent feed, once its decoder is closed and nothing will write the lent chunks again: every
+     * token still in the feed is given to {@code release}, whatever reads its memory, since nothing can overwrite it
+     * now, and the chunks may be freed once the feed is closed too and no frame reads them. Any thread; once.
+     */
+    public void letGo(java.util.function.LongConsumer release) {
+        for (int i = 0; i < slots; i++) {
+            long t = tokens.getAndSet(i, 0L);
+            if (t != 0L) {
+                release.accept(t);
+            }
+        }
+        synchronized (this) {
+            letGo = true;
+            notifyAll();
+        }
+    }
+
+    /** Whether a lent feed's producer has let go of its chunks ({@link #letGo}); true of every other feed. */
+    public boolean letGone() {
+        return letGo || !lent();
+    }
+
+    /** The host's: wait at most {@code millis} for a lent feed's producer to let go, as the device closes. */
+    synchronized boolean awaitLetGo(long millis) throws InterruptedException {
+        long until = System.nanoTime() + millis * 1_000_000L;
+        while (!letGone()) {
+            long left = until - System.nanoTime();
+            if (left <= 0) {
+                return false;
+            }
+            wait(Math.max(1L, left / 1_000_000L));
+        }
+        return true;
+    }
+
+    /** The renderer's: the chunk a handed-over slot of a lent feed is in. */
+    public int lentChunk(int slot) {
+        return lentChunk[slot];
+    }
+
+    /** The renderer's: each plane's offset into {@link #lentChunk}, for a handed-over slot of a lent feed. */
+    public long[] lentOffsets(int slot) {
+        return lentOffsets[slot];
+    }
+
+    /** The renderer's: each plane's stride, for a handed-over slot of a lent feed. */
+    public int[] lentStrides(int slot) {
+        return lentStrides[slot];
     }
 
     /** How a device feed is staged: its planes, or null for RGBA8 (and for a feed in the heap, or one not staged yet). */
@@ -748,10 +925,25 @@ public final class Feed implements ImageHandle {
             PlaneLayout planes = device.planes();
             byte[] level0 = planes == null
                     ? device.staging(slot).toArray(java.lang.foreign.ValueLayout.JAVA_BYTE)
-                    : planes.toRgba(device.staging(slot), width, height);
+                    : planes.toRgba(device.lent() ? packLent(slot, planes) : device.staging(slot), width, height);
             return picture ? MipChain.of(level0, width, height) : new byte[][] {level0};
         }
         return chains[slot];
+    }
+
+    /** A lent slot's planes read out of the chunk they are in and packed, as a slot's own staging holds them. */
+    private MemorySegment packLent(int slot, PlaneLayout planes) {
+        MemorySegment chunk = device.chunk(lentChunk[slot]);
+        MemorySegment out = MemorySegment.ofArray(new byte[(int) planes.frameBytes(width, height)]);
+        for (int p = 0; p < planes.planes(); p++) {
+            int row = planes.rowBytes(p, width);
+            long at = planes.planeOffset(p, width, height);
+            for (int r = 0; r < planes.planeHeight(p, height); r++) {
+                MemorySegment.copy(chunk, lentOffsets[slot][p] + (long) r * lentStrides[slot][p], out,
+                        at + (long) r * row, row);
+            }
+        }
+        return out;
     }
 
     /**

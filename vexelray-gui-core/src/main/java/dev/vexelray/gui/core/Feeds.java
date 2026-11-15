@@ -60,16 +60,17 @@ public final class Feeds implements AutoCloseable {
 
     /**
      * A feed's slots, made when it is staged ({@link Feed#stage}): RGBA8, or {@code planes} converted on the GPU with
-     * vexelray-canvas's {@code PlaneShader}, whose SPIR-V is lowered once for every feed.
+     * vexelray-canvas's {@code PlaneShader}, whose SPIR-V is lowered once for every feed; {@code lent}, landed from
+     * memory they lend the producer ({@link Feed#stageLent}).
      */
-    FeedSlots slots(int width, int height, int slots, boolean picture, PlaneLayout planes) {
+    FeedSlots slots(int width, int height, int slots, boolean picture, PlaneLayout planes, boolean lent) {
         if (closed) {
             throw new IllegalStateException("the device these feeds were on is closed");
         }
         if (planes == null) {
             return new FeedSlots(device, width, height, slots, picture);
         }
-        return new FeedSlots(device, width, height, slots, picture, planes, Shaders.VERTEX, Shaders.FRAGMENT);
+        return new FeedSlots(device, width, height, slots, picture, planes, Shaders.VERTEX, Shaders.FRAGMENT, lent);
     }
 
     /** The conversion's two stages, lowered the first time a feed is staged as planes. */
@@ -164,6 +165,9 @@ public final class Feeds implements AutoCloseable {
                     out.add(b);
                     continue;
                 }
+                if (!f.letGone()) {
+                    continue;   // a decoder may still write the memory it was lent: kept until its producer lets go
+                }
                 made.remove(f);
                 FeedSlots s;
                 synchronized (f) {   // a stage under way finishes first; one after the close is refused
@@ -187,6 +191,20 @@ public final class Feeds implements AutoCloseable {
                 f.deviceBuffers().close();
                 continue;
             }
+            if (!f.letGone()) {
+                // A decoder may still be writing the memory it was lent: given a moment to stop, and then the memory
+                // is left to the device's own end rather than unmapped under it.
+                boolean gone;
+                try {
+                    gone = f.awaitLetGo(LET_GO_MILLIS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    gone = false;
+                }
+                if (!gone) {
+                    continue;
+                }
+            }
             FeedSlots s;
             synchronized (f) {
                 s = f.deviceSlots();
@@ -196,4 +214,7 @@ public final class Feeds implements AutoCloseable {
             }
         }
     }
+
+    /** How long the device's close waits for a lent feed's producer to stop writing what it was lent. */
+    private static final long LET_GO_MILLIS = 1000;
 }

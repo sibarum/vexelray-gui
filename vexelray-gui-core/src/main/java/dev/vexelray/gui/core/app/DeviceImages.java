@@ -206,12 +206,15 @@ final class DeviceImages implements AutoCloseable {
             }
             landingSlots[landings.size()] = slot;
             landings.add(slots);
+            landingFeeds.add(feed);
         }
         return slots.image(slot);
     }
 
     /** Device feeds' slots to land in the frame being recorded, in pairs with {@link #landingSlots}. */
     private final List<FeedSlots> landings = new ArrayList<>();
+    /** The feed each landing is of, for a lent one's placement. */
+    private final List<Feed> landingFeeds = new ArrayList<>();
     private int[] landingSlots = new int[4];
 
     /**
@@ -226,7 +229,9 @@ final class DeviceImages implements AutoCloseable {
         }
         FeedSlots[] slots = landings.toArray(new FeedSlots[0]);
         int[] which = java.util.Arrays.copyOf(landingSlots, slots.length);
+        Feed[] of = landingFeeds.toArray(new Feed[0]);
         landings.clear();
+        landingFeeds.clear();
         // The technique views drawn in this frame, each into the target it was given: after the landings, which their
         // bindings may read.
         Hosted[] views = recording.toArray(new Hosted[0]);
@@ -249,7 +254,14 @@ final class DeviceImages implements AutoCloseable {
                 }
                 done = true;
                 for (int i = 0; i < slots.length; i++) {
-                    if (!slots[i].isClosed()) {
+                    if (slots[i].isClosed()) {
+                        continue;
+                    }
+                    if (slots[i].lent()) {
+                        // Straight from where the decoder put it: the slot holds its token until this frame finishes.
+                        int s = which[i];
+                        slots[i].land(cmd, s, of[i].lentChunk(s), of[i].lentOffsets(s), of[i].lentStrides(s));
+                    } else {
                         slots[i].land(cmd, which[i]);
                     }
                 }

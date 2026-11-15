@@ -337,6 +337,22 @@ Each step lands on its own and leaves the suites green.
    the CPU. *What it was:* **Video on it.** Planes from the codec's `Video.planes()` into staging, converted by the landing pass (B); the
    `Player` writing staging on its own thread; `DeviceImages` no longer uploading a playing feed. Rasterware and the
    codec's demo are the witnesses, measured against step 0.
+
+   **Lent, built 2026-11-15: no CPU copy of a frame.** The second half still copied each frame twice on the CPU: the
+   decoder thread packed the planes into a heap array (`Footage.pack`), and the `Player` copied that into staging. Now
+   the feed lends the decoder its staging (`Feed.stageLent`, `Feed.lend`: chunks of host-visible memory, host-cached
+   where the device has it, as a decoder reads its reference frames back), and ffmpeg-wrapper's shim decodes straight
+   into it: its `get_buffer2` hands each frame a block of a chunk, laid out as the decoder wants. A frame kept is a
+   reference to its block (`Kept`); the `Player` hands a slot over with a new reference as its token and where the
+   planes are, at the decoder's own strides, and `FeedSlots.land` copies them from there into the plane images
+   (`bufferRowLength`). The token comes back through `Feed.reclaim` once no frame can read the block, and the block
+   is the decoder's again once nothing refers to it. The chunks are freed once the feed is closed and the producer has
+   let go (`Feed.letGo`, from the decoder's thread after its close), so nothing is unmapped under a decoder still
+   writing. A decoder that cannot decode into memory it is given (dav1d's AV1), or one that asks while no block is
+   free, decodes into its own, and a kept frame is copied into a block once, in C. Rasterware makes a video's feed at
+   its own size, so a 2160p source is not scaled by swscale and the GPU's mips do the shrinking. *Seen:* a 2160p and
+   an AV1 1080p clip playing in Rasterware at their rate, with no frame copy in a profile; a 4:4:4 clip, which the GPU
+   does not convert, on the RGBA fallback. *Not seen:* the shim built on Linux or macOS.
 4. **Technique views.** The host in vexelray-gui (C, E), bindings in vexelray's `RenderTechnique` (open question 1),
    the declaration and `DeviceQueue` in vexelray-framework (D). This closes vexelray-framework's `Viewport3D` item.
    Settled 2026-11-14, in four parts, each landing on its own:

@@ -82,6 +82,67 @@ class PlanarSlotsTest {
         }
     }
 
+    /**
+     * A slot landed from memory the ring lent, where a decoder put the planes at its own strides with padding between
+     * rows and planes (filled with junk, which must not show), holds what the same planes landed packed hold.
+     */
+    @Test
+    void planesLandedFromLentMemoryAtADecodersStridesConvertAsPackedOnesDo() {
+        for (PlaneLayout layout : List.of(new PlaneLayout(PlaneLayout.Format.YUV420P, 709, false),
+                new PlaneLayout(PlaneLayout.Format.NV12, 601, true),
+                new PlaneLayout(PlaneLayout.Format.P010, 709, false))) {
+            VulkanInstance instance;
+            try {
+                instance = new VulkanInstance("planar slots test", List.of());
+            } catch (RuntimeException | Error e) {
+                assumeTrue(false, "no Vulkan loader: " + e.getMessage());
+                throw e;
+            }
+            Optional<VulkanInstance.DeviceSelection> selection = instance.selectGraphicsDevice();
+            if (selection.isEmpty()) {
+                instance.close();
+                assumeTrue(false, "no device with a graphics queue");
+            }
+            VulkanDevice device = new VulkanDevice(instance.handle(), selection.orElseThrow(),
+                    new VulkanDevice.Request(false, null, 1));
+            try (FeedSlots packed = new FeedSlots(device, W, H, 2, true, layout, PlaneShader.vertexSpirv(),
+                    PlaneShader.fragmentSpirv());
+                 FeedSlots lent = new FeedSlots(device, W, H, 2, true, layout, PlaneShader.vertexSpirv(),
+                    PlaneShader.fragmentSpirv(), true)) {
+                stage(packed.staging(0), layout);
+                FeedSlots.oneShot(device, cmd -> packed.land(cmd, 0));
+                byte[] want = packed.read(0, 0);
+
+                assertEquals(0, lent.lend(4096));
+                assertEquals(1, lent.lend(64 * 1024));
+                MemorySegment chunk = lent.chunk(1);
+                chunk.fill((byte) 0x5A);   // junk wherever a plane is not
+                long[] offsets = new long[4];
+                int[] strides = new int[4];
+                long at = 640;
+                MemorySegment src = packed.staging(0);
+                for (int p = 0; p < layout.planes(); p++) {
+                    int row = layout.rowBytes(p, W);
+                    strides[p] = 64;
+                    offsets[p] = at;
+                    for (int r = 0; r < layout.planeHeight(p, H); r++) {
+                        MemorySegment.copy(src, layout.planeOffset(p, W, H) + (long) r * row, chunk,
+                                at + (long) r * strides[p], row);
+                    }
+                    at += 64L * layout.planeHeight(p, H) + 128;
+                }
+                FeedSlots.oneShot(device, cmd -> lent.land(cmd, 1, 1, offsets, strides));
+                byte[] got = lent.read(1, 0);
+                for (int i = 0; i < want.length; i++) {
+                    assertEquals(want[i], got[i], layout + " byte " + i);
+                }
+            } finally {
+                device.close();
+                instance.close();
+            }
+        }
+    }
+
     /** The planes as a decoder makes them, packed: 8-bit values scaled to the format's depth and placement. */
     private static void stage(MemorySegment staging, PlaneLayout layout) {
         ByteBuffer out = staging.asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);

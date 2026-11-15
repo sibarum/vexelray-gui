@@ -1,7 +1,8 @@
 # The device feed: pictures made on the GPU, shown without a copy
 
 Status: **Proposed 2026-11-12.** Step 0 measured; step 1 argued; every open question but 5 and 6 settled (B revised
-2026-11-14); steps 2 and 3 built; step 4 next. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
+2026-11-14); steps 2 and 3 built, and 4a to 4c. **Scoped 2026-11-15:** v0.2 ends at 4c; device-written slots (4d), the
+simulations (5, 6) and decoding on the GPU (open question 5) come after it (Decided). It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
 simulator through a feed) and widens it: no 0.2 application draws anything it made on the GPU yet, and two are waiting
 on it. The ask first, then what the code does today, the design, how each guarantee is held, what moves onto it, the
 questions it leaves open, and the order of work.
@@ -209,6 +210,13 @@ the wiring declares, since a queue is one thread's.
    user, but named now because it is `Drawn`'s API and `Drawn` freezes at v1.
 5. **Decoding on the GPU.** Vulkan Video, or FFmpeg's hardware decoders handing over an image that is then copied on
    the device. The feed's shape is the same; who writes the slot and on which queue is not. After B, measured against it.
+   **Wanted, after v0.2** (Decided, 2026-11-15), on two conditions:
+   - **Windows, Linux and macOS alike, or none.** Each has its own API to weigh: D3D11VA or Vulkan Video on Windows,
+     VA-API or Vulkan Video on Linux (NVDEC on NVIDIA), VideoToolbox on macOS, where MoltenVK has no Vulkan Video.
+   - **The CPU decoder whenever the GPU path fails**: no decoder for the codec or profile, a failed open, or an error
+     mid-stream. Playback goes on from the frame it was at, the application sees no error, and the log says why once.
+     Since either decoder writes the same feed, the asked half never learns which ran. The fallback is tested on every
+     platform with the hardware path made to fail.
 6. **Several devices.** Not designed for. A feed is on the application's one device; a second device would need the
    feed to say which, and a copy between them.
 7. ~~**A device feed's mips.**~~ **Settled 2026-11-14: the GPU makes them**, a blit chain recorded with the landing
@@ -355,9 +363,9 @@ Each step lands on its own and leaves the suites green.
      and one queue per asker wait for their first users (none needs a transfer queue since video was staged; step 6 is
      the first with two producers), so `ComputeQueue` keeps its name for now. *As planned:* a view declares its technique; the processor refuses a call to one; `DeviceQueue`
      grows from `ComputeQueue` (T6.6).
-   - **4d, device-written slots** (A): a feed of buffers written on a lent queue and handed over with a timeline
+   - **4d, device-written slots** (A), *after v0.2*: a feed of buffers written on a lent queue and handed over with a timeline
      value, the frame waiting on it in the GPU; the simulations' kind, built with its first user.
-5. **The rigid demo on it**, its physics a `@Source`, its view a technique; then the fluid's. They port to 0.2 here,
+5. *After v0.2, with 6.* **The rigid demo on it**, its physics a `@Source`, its view a technique; then the fluid's. They port to 0.2 here,
    and vexelray-sim-core loses `ShownRing`, `KeptSlots` and `AppCompute`. Measured against step 0: the frame stays at
    the display's rate whatever the physics costs, as it does now.
 6. **Then the coupled demo** (vexelray-sim-physics), which is both simulations into one technique view: the first
@@ -390,3 +398,6 @@ Each step lands on its own and leaves the suites green.
   - **Video first** (step 3 before step 4). It proves the device feed with the simpler producer and an application
     already on 0.2, and step 4's `RenderTechnique` change is not made easier by waiting: it lands before the freeze
     either way.
+- 2026-11-15, by the author: **v0.2 ends at step 4c.** The physics simulations (4d, 5, 6) and decoding on the GPU (open
+  question 5) are out of its scope. Decoding on the GPU is wanted after it, on Windows, Linux and macOS alike, falling
+  back to the CPU decoder whenever the GPU path fails (open question 5 has the conditions).

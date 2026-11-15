@@ -10,7 +10,9 @@ import dev.vexelray.shader.ComposedShader;
 import dev.vexelray.target.ImageHandle;
 import dev.vexelray.vulkan.present.AtlasTexture;
 import dev.vexelray.vulkan.present.FeedSlots;
+import dev.vexelray.engine.embedded.SampledTechniqueHost;
 import dev.vexelray.vulkan.present.Recorder;
+import dev.vexelray.vulkan.present.SampledColorTarget;
 import dev.vexelray.vulkan.present.SampledImage;
 import dev.vexelray.vulkan.present.StreamTexture;
 import dev.supirvast.vulkan.VulkanDevice;
@@ -114,6 +116,9 @@ final class DeviceImages implements AutoCloseable {
         if (image instanceof Feed feed) {
             return fed(feed);
         }
+        if (image instanceof dev.vexelray.gui.core.TechniqueView view) {
+            return hosted(view);
+        }
         if (!(image instanceof Pixels pixels)) {
             return image;
         }
@@ -214,12 +219,20 @@ final class DeviceImages implements AutoCloseable {
      * Call once per frame, after every run of it (its groups' included) has been resolved.
      */
     Recorder takeLandings() {
-        if (landings.isEmpty()) {
+        if (landings.isEmpty() && recording.isEmpty()) {
             return null;
         }
         FeedSlots[] slots = landings.toArray(new FeedSlots[0]);
         int[] which = java.util.Arrays.copyOf(landingSlots, slots.length);
         landings.clear();
+        // The technique views drawn in this frame, each into the target it was given: after the landings, which their
+        // bindings may read.
+        Hosted[] views = recording.toArray(new Hosted[0]);
+        SampledColorTarget[] into = new SampledColorTarget[views.length];
+        for (int i = 0; i < views.length; i++) {
+            into[i] = views[i].current;
+        }
+        recording.clear();
         boolean[] done = {false};
         return (cmd, w, h) -> {
             if (done[0]) {
@@ -231,7 +244,101 @@ final class DeviceImages implements AutoCloseable {
                     slots[i].land(cmd, which[i]);
                 }
             }
+            for (int i = 0; i < views.length; i++) {
+                Hosted v = views[i];
+                if (!v.view.closed()) {
+                    v.host.record(cmd, into[i], v.view.clearR(), v.view.clearG(), v.view.clearB(), v.view.clearA());
+                }
+            }
         };
+    }
+
+    /** Targets a technique view draws into in turn: more than the frames in flight, so none is drawn while sampled. */
+    static final int VIEW_RING = 3;
+
+    /** Every technique view drawn on this device, and the host running it. */
+    private final Map<dev.vexelray.gui.core.TechniqueView, Hosted> hosted = new HashMap<>();
+    /** The views to record in the frame being recorded, each once. */
+    private final List<Hosted> recording = new ArrayList<>();
+    /** Targets made again at another size, to free once no frame in flight samples them. */
+    private final List<AutoCloseable> retired = new ArrayList<>();
+
+    /** A technique view's host on this device: its techniques, the ring of targets, and the one this frame draws. */
+    private static final class Hosted implements AutoCloseable {
+        final dev.vexelray.gui.core.TechniqueView view;
+        final SampledColorTarget[] ring = new SampledColorTarget[VIEW_RING];
+        SampledTechniqueHost host;
+        SampledColorTarget current;
+        int next;
+
+        Hosted(dev.vexelray.gui.core.TechniqueView view) {
+            this.view = view;
+        }
+
+        @Override
+        public void close() {
+            if (host != null) {
+                host.close();   // the techniques: no frame in flight samples what they drew by now
+            }
+            for (SampledColorTarget t : ring) {
+                if (t != null) {
+                    t.close();
+                }
+            }
+        }
+    }
+
+    /**
+     * A technique view on this device: the target its techniques draw into in this frame, recorded in the frame's
+     * pre-pass ({@link #takeLandings}). Each frame takes the next target of the ring, made again at the view's size
+     * when it is not, the old one retired; the first is what the techniques are realised against, and every one after
+     * is compatible with it. A view with no size yet, or a binding whose feed has shown nothing, draws the placeholder.
+     */
+    private SampledImage hosted(dev.vexelray.gui.core.TechniqueView view) {
+        if (view.closed() || view.width() == 0 || view.height() == 0) {
+            return placeholder;
+        }
+        Hosted h = hosted.get(view);
+        if (h == null) {
+            h = new Hosted(view);
+            hosted.put(view, h);
+        }
+        if (recording.contains(h)) {
+            return h.current;   // a second run of the same node, or a group drawing it: one picture a frame
+        }
+        // Every picture binding needs a slot shown; until each feed has one, there is nothing to draw from.
+        for (dev.vexelray.gui.core.TechniqueView.Bound b : view.bound()) {
+            FeedSlots s = b.feed().deviceSlots();
+            if (b.feed().closed() || s == null || s.image(0).device() != device) {
+                return placeholder;
+            }
+            landed(b.feed(), s);
+            int slot = b.feed().shown();
+            if (slot < 0) {
+                return placeholder;
+            }
+        }
+        int k = h.next;
+        SampledColorTarget t = h.ring[k];
+        if (t == null || t.width() != view.width() || t.height() != view.height()) {
+            if (t != null) {
+                retired.add(t);
+            }
+            t = new SampledColorTarget(device, view.width(), view.height());
+            h.ring[k] = t;
+        }
+        if (h.host == null) {
+            h.host = new SampledTechniqueHost(t, view.techniques());
+        }
+        for (dev.vexelray.gui.core.TechniqueView.Bound b : view.bound()) {
+            FeedSlots s = b.feed().deviceSlots();
+            int slot = b.feed().shown();
+            h.host.bindings(b.technique()).picture(b.name(), s.view(slot), s.sampler());
+        }
+        h.next = (k + 1) % VIEW_RING;
+        h.current = t;
+        recording.add(h);
+        return t;
     }
 
     /** {@code first} then {@code second}, either of which may be null: one pre-pass from two. */
@@ -263,10 +370,34 @@ final class DeviceImages implements AutoCloseable {
                 it.remove();
             }
         }
+        // A closed technique view's host and targets, and targets a view made again at another size, alike.
+        for (Iterator<Map.Entry<dev.vexelray.gui.core.TechniqueView, Hosted>> it = hosted.entrySet().iterator();
+             it.hasNext(); ) {
+            Map.Entry<dev.vexelray.gui.core.TechniqueView, Hosted> e = it.next();
+            if (e.getKey().closed()) {
+                out.add(e.getValue());
+                it.remove();
+            }
+        }
+        out.addAll(retired);
+        retired.clear();
     }
 
     @Override
     public void close() {
+        for (Hosted h : hosted.values()) {
+            h.close();
+        }
+        hosted.clear();
+        for (AutoCloseable t : retired) {
+            try {
+                t.close();
+            } catch (Exception e) {
+                Diagnostics.dropped("DeviceImages.close/view", "a technique view's target would not close: "
+                        + e.getMessage(), "the device is closing with it");
+            }
+        }
+        retired.clear();
         for (AtlasTexture t : uploaded.values()) {
             if (t != placeholder) {
                 t.close();

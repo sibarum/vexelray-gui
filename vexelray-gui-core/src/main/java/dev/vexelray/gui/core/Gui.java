@@ -1923,6 +1923,14 @@ public final class Gui implements AutoCloseable {
             return this;
         }
 
+        @Override
+        public Drawn param(TechniqueView view, int index, float value) {
+            if (index >= 0 && index < TechniqueView.PARAMS && view.param(index, value)) {
+                changed = true;
+            }
+            return this;
+        }
+
         /** Whether an offset changed since the last call: the frame then owes a publish and a draw. */
         boolean takeChanged() {
             boolean was = changed;

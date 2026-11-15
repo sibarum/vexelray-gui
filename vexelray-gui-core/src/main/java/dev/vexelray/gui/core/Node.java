@@ -119,6 +119,16 @@ public final class Node {
     }
 
     /**
+     * Draw what {@code view}'s techniques record across this node's box (docs/plans/device-feed.md C): the host records
+     * them into each frame that draws the node, at the size the view was given. Everything {@link #image(SampledImage)}
+     * says about the box holds. Null clears it. Closing the view is its owner's, once no node should show it.
+     */
+    public Node image(TechniqueView view) {
+        prop(PropKey.IMAGE_REGION, null);
+        return prop(PropKey.IMAGE, view);
+    }
+
+    /**
      * Scale this node's image with {@code filter} rather than the sampler's own bilinear: for a picture, where how
      * it is scaled is a choice — square pixels to look at them, a smooth bell to hide them. The filter needs the
      * texture's size in texels, which its handle does not give, so say it here: whoever sets the image knows it.

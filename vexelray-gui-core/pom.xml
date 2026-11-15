@@ -55,6 +55,11 @@
             <groupId>dev.vexelray</groupId>
             <artifactId>vexelray-vulkan</artifactId>
         </dependency>
+        <!-- A technique view runs RenderTechniques into targets of its own (docs/plans/device-feed.md, C). -->
+        <dependency>
+            <groupId>dev.vexelray</groupId>
+            <artifactId>vexelray-engine-embedded</artifactId>
+        </dependency>
         <dependency>
             <groupId>dev.vexelray</groupId>
             <artifactId>vexelray-os-api</artifactId>

@@ -57,4 +57,11 @@ public interface Drawn {
      * node naming the feed shows the same slot; a part that wants two frames at once wants two feeds.
      */
     Drawn show(Feed feed, int slot);
+
+    /**
+     * Set number {@code index} of {@code view}'s {@link TechniqueView#params() params} for this frame: what its
+     * techniques read in {@code record} (a camera's position, a blend between two steps). It stays set until set again.
+     * An index past {@link TechniqueView#PARAMS} is ignored.
+     */
+    Drawn param(TechniqueView view, int index, float value);
 }

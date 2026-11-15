@@ -262,6 +262,11 @@
             </dependency>
             <dependency>
                 <groupId>dev.vexelray</groupId>
+                <artifactId>vexelray-engine-embedded</artifactId>
+                <version>${vexelray.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.vexelray</groupId>
                 <artifactId>vexelray-os-api</artifactId>
                 <version>${vexelray.version}</version>
             </dependency>

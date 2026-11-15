@@ -329,6 +329,23 @@ Each step lands on its own and leaves the suites green.
    codec's demo are the witnesses, measured against step 0.
 4. **Technique views.** The host in vexelray-gui (C, E), bindings in vexelray's `RenderTechnique` (open question 1),
    the declaration and `DeviceQueue` in vexelray-framework (D). This closes vexelray-framework's `Viewport3D` item.
+   Settled 2026-11-14, in four parts, each landing on its own:
+   - **4a, the binding SPI** (vexelray). *Built 2026-11-14* (`TechniqueBindingsTest`: a technique draws the picture the
+     host bound, texel for texel, and another binding with nothing rebuilt). A technique declares `bindings()`, a list of `TechniqueBinding(name, kind)`
+     (a storage buffer or a sampled image) at its `bindingSet()`; the four built-in techniques declare none. The host
+     makes the set's layout from it and hands it over at realise (`TechniqueContext.bindingLayout()`), so the
+     technique builds its pipeline with it, and each frame hands the set it wrote (`FrameContext.bindings()`), which
+     the technique binds. The writing is one class in vexelray-vulkan, `TechniqueBindings`: the layout, a ring of sets
+     as deep as the frames in flight, and the writes of what each name is bound to this frame, so every host binds
+     alike. `SampledTechniqueHost` takes values by name (`bind`).
+   - **4b, the technique view** (vexelray-gui): a node whose pixels a technique records, its target the host's,
+     made at the laid-out size and again past a 1.35x change, the old one retired behind the frames that sampled
+     it; recorded into the frame's pre-pass (after the feed landings, before the SDG groups); a binding filled from
+     the feed slot the asked half chose (`Drawn`), and the technique's numbers set there too.
+   - **4c, the framework**: a view declares its technique; the processor refuses a call to one; `DeviceQueue`
+     grows from `ComputeQueue` (T6.6).
+   - **4d, device-written slots** (A): a feed of buffers written on a lent queue and handed over with a timeline
+     value, the frame waiting on it in the GPU; the simulations' kind, built with its first user.
 5. **The rigid demo on it**, its physics a `@Source`, its view a technique; then the fluid's. They port to 0.2 here,
    and vexelray-sim-core loses `ShownRing`, `KeptSlots` and `AppCompute`. Measured against step 0: the frame stays at
    the display's rate whatever the physics costs, as it does now.

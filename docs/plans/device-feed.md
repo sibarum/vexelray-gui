@@ -1,7 +1,7 @@
 # The device feed: pictures made on the GPU, shown without a copy
 
 Status: **Proposed 2026-11-12.** Step 0 measured; step 1 argued; every open question but 5 and 6 settled (B revised
-2026-11-14); step 2 built; step 3 next. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
+2026-11-14); steps 2 and 3 built; step 4 next. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
 simulator through a feed) and widens it: no 0.2 application draws anything it made on the GPU yet, and two are waiting
 on it. The ask first, then what the code does today, the design, how each guarantee is held, what moves onto it, the
 questions it leaves open, and the order of work.
@@ -306,6 +306,8 @@ Each step lands on its own and leaves the suites green.
    | 1080p30 | device | 30.0 fps | 1.09 cores | 133 (0 / 4) | 54 (0) | 26 |
    | 1080p60 | heap | 60.0 fps | 1.82 cores | 291 (164 / 0) | 264 (220) | 185 |
    | 1080p60 | device | 60.0 fps | 1.55 cores | 180 (0 / 10) | 136 (0) | 51 |
+   | 1080p30 | device, planes | 30.0 fps | 1.05 cores | 190 (0 / 14) | 32 (0; no conversion) | 34 |
+   | 1080p60 | device, planes | 59.9 fps | 1.50 cores | 176 (0 / 8) | 45 (0; no conversion) | 35 |
 
    The upload is gone from the GUI thread (its samples down about 40%), the mips from the decoder's, and three
    quarters of the player's copy. What is left on the decoder thread is swscale's conversion to RGBA (49 of 54
@@ -314,7 +316,7 @@ Each step lands on its own and leaves the suites green.
    the GPU's mips. *Not seen:* the 1080p Big Buck Bunny AVI on disk, which the demo reports as "a folder"
    (`Videos.open`'s `Files.isDirectory`, for a regular file with two hard links; noted in the codec's TODO).
 
-   **Second half, to do:** planes. Per slot, staging holds the decoder's planes as `Video.planes()` gives them
+   **Second half built 2026-11-14:** planes (the last two rows above; the decoder thread's samples are now its copy of the planes, `Footage.pack`, and the GUI thread's total moves with startup work inside the window, not with the landing). *Left:* a source scaled to fit (a 2160p clip opened at a side of 1920) is still converted by swscale into RGBA, since its planes are not the feed's size; making its feed at the coded size and letting the GPU's mips scale it is the next gain. Rasterware has not been run on it. What was planned: Per slot, staging holds the decoder's planes as `Video.planes()` gives them
    (`yuv420p`, `nv12`, `p010`, `yuv420p10le`; anything else falls back to the first half), copied into plane images
    (R8 or R16, and R8G8 or R16G16 for interleaved chroma); the landing then runs a render pass per slot whose
    attachment is the slot's level 0, a full-screen triangle sampling the planes (IR, as `HelloTechnique` writes its

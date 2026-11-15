@@ -277,6 +277,15 @@ public final class AutomationServer implements AutoCloseable {
                 }
                 continue;
             }
+            if (!running) {
+                // Accepted by the accept that close() interrupted: the socket listens until that accept returns.
+                try {
+                    client.close();
+                } catch (IOException e) {
+                    // Nobody to tell.
+                }
+                break;
+            }
             // Only this thread adds, so the count it reads cannot grow under it; a connection closing meanwhile
             // only makes the answer conservative for one accept.
             Connection c = new Connection(++numbered, client, automation.session());
@@ -583,6 +592,15 @@ public final class AutomationServer implements AutoCloseable {
             }
         }
         thread.interrupt();
+        // On Linux the socket listens until the accept blocked on it returns, and a client could connect meanwhile:
+        // closed means nothing answers on the port any more.
+        if (Thread.currentThread() != thread) {
+            try {
+                thread.join(5_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     /** One client: its number (what the hand and the log call it), its socket, and its own view of the commands. */

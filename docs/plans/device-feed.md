@@ -291,7 +291,38 @@ Each step lands on its own and leaves the suites green.
    by the frame that first shows it (copy and mips), freed behind a `QueueMark`, chosen by the asked half as now; made
    from `Feeds`. Its tests run on the GPU, after `FeedTest`'s pattern. The device-written hand-over (timeline values,
    buffers) comes with step 4, its first user.
-3. **Video on it.** Planes from the codec's `Video.planes()` into staging, converted by the landing pass (B); the
+3. **First half built 2026-11-14: RGBA through the device feed.** `VideoView` and `ImageView` make their feed from the
+   tree's device (`Seams.feeds`, which `GuiApp` installs on every tree it shows; a tree no window has shown gets a
+   device-free feed), four slots (`Player.DEVICE_SLOTS`). The `Player` copies a frame's level 0 into staging and tells
+   its source no mips are wanted (`Playable.mips`), so `Footage` converts into level 0 and skips `OpaqueMips`.
+
+   *Measured* on the video-player demo, the laptop of step 0, background runs driven by ottermate with JFR
+   (`settings=profile`, the first 36 s: warm-up included), against the heap feed on the same build and clips. The
+   clips are synthetic, a moving pattern encoded by the codec's own `Recorder` (SVT-AV1), 1920 × 1080, 40 s:
+
+   | Clip | Feed | Shown | Process CPU | GUI thread samples (upload / landing) | Decoder thread (mips) | Player thread |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | 1080p30 | heap | 30.0 fps | 1.24 cores | 221 (105 / 0) | 162 (133) | 106 |
+   | 1080p30 | device | 30.0 fps | 1.09 cores | 133 (0 / 4) | 54 (0) | 26 |
+   | 1080p60 | heap | 60.0 fps | 1.82 cores | 291 (164 / 0) | 264 (220) | 185 |
+   | 1080p60 | device | 60.0 fps | 1.55 cores | 180 (0 / 10) | 136 (0) | 51 |
+
+   The upload is gone from the GUI thread (its samples down about 40%), the mips from the decoder's, and three
+   quarters of the player's copy. What is left on the decoder thread is swscale's conversion to RGBA (49 of 54
+   samples at 30 fps, 126 of 136 at 60), which the second half moves to the GPU. Process CPU falls less, since
+   FFmpeg's own decoding threads are native and dominate. *Seen:* 1080p frames drawn right, and below their size with
+   the GPU's mips. *Not seen:* the 1080p Big Buck Bunny AVI on disk, which the demo reports as "a folder"
+   (`Videos.open`'s `Files.isDirectory`, for a regular file with two hard links; noted in the codec's TODO).
+
+   **Second half, to do:** planes. Per slot, staging holds the decoder's planes as `Video.planes()` gives them
+   (`yuv420p`, `nv12`, `p010`, `yuv420p10le`; anything else falls back to the first half), copied into plane images
+   (R8 or R16, and R8G8 or R16G16 for interleaved chroma); the landing then runs a render pass per slot whose
+   attachment is the slot's level 0, a full-screen triangle sampling the planes (IR, as `HelloTechnique` writes its
+   fragment), with the matrix, range and bit scale in push constants fixed for the feed, writing linear light into
+   the sRGB image; then the blit chain as now. `Footage` keeps planes in its cache instead of RGBA (a quarter of the
+   bytes with mips, three eighths without), the `Player` copies them, and the feed is made at the coded size, so a
+   2160p source is scaled by the GPU's mips rather than swscale. A device feed drawn on another device converts on
+   the CPU. *What it was:* **Video on it.** Planes from the codec's `Video.planes()` into staging, converted by the landing pass (B); the
    `Player` writing staging on its own thread; `DeviceImages` no longer uploading a playing feed. Rasterware and the
    codec's demo are the witnesses, measured against step 0.
 4. **Technique views.** The host in vexelray-gui (C, E), bindings in vexelray's `RenderTechnique` (open question 1),

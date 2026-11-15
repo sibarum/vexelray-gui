@@ -351,7 +351,8 @@ Each step lands on its own and leaves the suites green.
    writing. A decoder that cannot decode into memory it is given, or one that asks while no block is free, decodes
    into its own, and a kept frame is copied into a block once, in C. dav1d's AV1 was one until ffmpeg-wrapper built
    its Windows FFmpeg from source with a patch that has dav1d's picture allocator ask `get_buffer2`
-   (`native/patches/libdav1d-get-buffer.patch`); Linux's prebuilt FFmpeg still copies AV1 once. Rasterware makes a video's feed at
+   (`native/patches/libdav1d-get-buffer.patch`); Linux's build script does the same
+   on AlmaLinux 8 (glibc 2.28), written and not yet run. Rasterware makes a video's feed at
    its own size, so a 2160p source is not scaled by swscale and the GPU's mips do the shrinking. *Seen:* a 2160p and
    an AV1 1080p clip playing in Rasterware at their rate, with no frame copy in a profile, and the AV1 one with no
    copy in C either (`0 frames kept by a copy`); a 4:4:4 clip, which the GPU

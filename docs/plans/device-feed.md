@@ -340,10 +340,10 @@ Each step lands on its own and leaves the suites green.
      alike. `SampledTechniqueHost` takes values by name (`bind`).
    - **4b, the technique view** (vexelray-gui). *Built 2026-11-14:* `TechniqueView`, `Node.image(view)`, the host in
      `DeviceImages` and `SampledTechniqueHost.record` (`TechniqueViewTest`, captured; `TechniqueViewBindingTest`, a
-     feed bound; `TechniqueWindowTest`, a running window, with `TechniquePane` sizing the view from its box). Settled in
+     feed bound; `TechniqueWindowTest`, a running window, with `TechniquePane` sizing the view from its box; `TechniqueViewDepthTest`, depth). Settled in
      the building: targets are remade at the exact size, one ring slot a frame, rather than past
      a 1.35x change, so a resized view is never drawn stretched; numbers are a `TechniqueView.Params` made before the
-     view and handed to each technique, so a technique is made with what it reads. *Not yet:* depth in a view's targets; a
+     view and handed to each technique, so a technique is made with what it reads. *Not yet:* a
      presented frame read back (the window witness reads the window's own capture, since the harness's cloaked window
      delivers no tapped frame). *As planned:* a node whose pixels a technique records, its target the host's,
      made at the laid-out size and again past a 1.35x change, the old one retired behind the frames that sampled

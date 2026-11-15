@@ -105,6 +105,36 @@ class PaintMotionTest {
     }
 
     /**
+     * A child of a container that owns its children's motion is that container's to fade: Tabs dissolves its pages by
+     * writing their opacity on every frame, and a window fade started under the first writes drew the arriving page at
+     * the opacity it ended the last change on (1) before it snapped to the dissolve. Its grandchildren fade as usual.
+     */
+    @Test
+    void anOpacityUnderAContainerThatOwnsChildMotionIsNotReported() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            List<String> alphas = new ArrayList<>();
+            gui.paintMotion(new Recording() {
+                @Override
+                public void repainted(long node, Channel channel, Color from, Color to) {
+                    alphas.add(channel + " " + from.a() + "->" + to.a());
+                }
+            });
+            Node inner = gui.box().width(Length.dp(10)).height(Length.dp(10));
+            Node page = gui.box().width(Length.dp(40)).height(Length.dp(20)).children(inner);
+            gui.root().children(gui.column().childMotion(false).children(page));
+            Seams.of(gui).frame(400f, 300f, PaintMotionTest::noText);
+
+            page.opacity(0f);
+            Seams.of(gui).frame(400f, 300f, PaintMotionTest::noText);
+            assertTrue(alphas.isEmpty(), "the container times its own children's opacity: " + alphas);
+
+            inner.opacity(0.5f);
+            Seams.of(gui).frame(400f, 300f, PaintMotionTest::noText);
+            assertEquals(List.of("OPACITY 1.0->0.5"), alphas, "direct children only");
+        }
+    }
+
+    /**
      * Words replaced on a label on screen are told as new words coming up from nothing, after a rest that lets go of a
      * crossfade still under way; the old words are kept for the renderer. A field's words are the user's, and are not.
      */

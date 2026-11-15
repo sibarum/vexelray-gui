@@ -837,8 +837,11 @@ public final class Reconciler implements Mutation.Sink {
                 }
             }
             // An opacity is a look like a colour, and fades like one: as white at that alpha (Channel.OPACITY). Only
-            // on screen, so a node built at an opacity is drawn there from its first frame.
-            if (key == PropKey.OPACITY && n.layoutCtx != null && !n.paintCuts()) {
+            // on screen, so a node built at an opacity is drawn there from its first frame. Not under a container that
+            // owns its children's motion: their opacity is its transition (Tabs dissolving its pages frame by frame),
+            // and a fade started under its first writes drew the arriving page at the opacity it last ended on.
+            if (key == PropKey.OPACITY && n.layoutCtx != null && !n.paintCuts()
+                    && (n.parent == null || !n.parent.ownsChildMotion())) {
                 report(id, PaintMotion.Channel.OPACITY, alpha(before), alpha(value));
             }
             // An icon recoloured is a new field with another tint: its tint is its ink, and fades as a text colour does.

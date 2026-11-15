@@ -298,8 +298,9 @@ public enum PropKey {
      * A container that the window's motion leaves alone ({@code Node.childMotion(false)}): no motion source hears of its
      * children, so a child added here does not arrive ({@link dev.vexelray.gui.core.layout.EnterMotion}), one removed
      * does not leave ({@link dev.vexelray.gui.core.layout.ExitMotion}), and one laid out somewhere new does not slide
-     * ({@link dev.vexelray.gui.core.layout.LayoutMotion}). For children that are a <b>view over data</b> (a virtualised
-     * list's rows, added and dropped as the user scrolls), children the container <b>animates itself</b> ({@code Board}'s
+     * ({@link dev.vexelray.gui.core.layout.LayoutMotion}), and an opacity written to one is drawn at once, not faded
+     * ({@code PaintMotion.Channel.OPACITY}: it is the container's transition, as Tabs' dissolve is). For children
+     * that are a <b>view over data</b> (a virtualised list's rows, added and dropped as the user scrolls), children the container <b>animates itself</b> ({@code Board}'s
      * cards, {@code TreeView}'s rows as a subtree grows), and children that <b>track something drawn</b> (click regions
      * over a picture). It is what lets a whole window be enrolled in motion without each of those fighting it. Direct
      * children only; their own subtrees move as usual.

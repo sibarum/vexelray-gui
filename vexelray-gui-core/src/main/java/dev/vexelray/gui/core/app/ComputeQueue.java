@@ -82,9 +82,30 @@ public final class ComputeQueue {
         return family;
     }
 
+    /** Whether {@link #takeBack} has run: the device is closing, and nothing may be made on this queue again. */
+    private volatile boolean takenBack;
+
+    /**
+     * Take the queue back: the lender's, at shutdown, after its owner has stopped and closed what it made on it and
+     * before the device is closed (vexelray-framework's threading.md T6.6). From here every accessor refuses, by name, so
+     * a part that outlived its own close fails with a reason rather than on a device that is gone. Idempotent.
+     */
+    public void takeBack() {
+        takenBack = true;
+    }
+
+    /** Whether the queue has been taken back ({@link #takeBack}). */
+    public boolean takenBack() {
+        return takenBack;
+    }
+
     private void require() {
         if (why != null) {
             throw new IllegalStateException("no compute queue to lend: " + why);
+        }
+        if (takenBack) {
+            throw new IllegalStateException("the compute queue was taken back at shutdown, before its device closed: "
+                    + "whatever still asks for it outlived its owner's close (threading.md T6.6)");
         }
     }
 }

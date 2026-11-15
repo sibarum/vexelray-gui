@@ -276,6 +276,18 @@ public final class InputDispatcher {
     private boolean holding;
     /** What {@link #holdRest} held back, oldest first. GUI thread. */
     private final java.util.ArrayDeque<InputEvent> heldInput = new java.util.ArrayDeque<>();
+
+    /**
+     * The most key presses and typed characters one frame delivers; the rest wait for the next frame, held as
+     * {@link #holdRest} holds, so their order with everything else is kept. A widget publishes an edge per key at most
+     * (a terminal's {@code SENT}, a field's change), and a view hears it in its next frame through a mailbox of 64 by
+     * default, so a scripted burst of 150 keys in one frame halted MainFrame (its v0.2 FN-8). At 32 a frame no burst
+     * fills such a mailbox. A person never types 32 keys in a frame; a script, a paste-as-keys tool or a long-stalled
+     * frame does, and spends a few frames longer (vexelray-framework components.md, section 15, question 2).
+     */
+    public static final int KEYS_PER_FRAME = 32;
+    /** How many of {@link #KEYS_PER_FRAME} this frame has delivered. GUI thread. */
+    private int keysThisFrame;
     /** How {@link #focusedId} was last asked for: the focus ring's visibility rule reads it. */
     private FocusCause focusCause = FocusCause.PROGRAM;
     /** Whether the window holds OS focus, from tactroller's focus edges. The ring dims while it does not. */
@@ -1243,6 +1255,7 @@ public final class InputDispatcher {
         handOnHiddenFocus();
         // What the last frame held back behind a chord's message goes first, in the order it arrived, and ahead of
         // anything newer: by now whoever heard the message has acted on it (see holdRest).
+        keysThisFrame = 0;
         deliverHeld();
         pump.drain();
         pumpKeyRepeat();
@@ -1448,6 +1461,15 @@ public final class InputDispatcher {
         if (holding) {
             heldInput.addLast(e);
             return;
+        }
+        // Past this frame's share of keys, they and everything after them wait for the next (KEYS_PER_FRAME).
+        if (e instanceof InputEvent.KeyPressed || e instanceof InputEvent.CharTyped) {
+            if (keysThisFrame == KEYS_PER_FRAME) {
+                holding = true;
+                heldInput.addLast(e);
+                return;
+            }
+            keysThisFrame++;
         }
         // Sequence every edge, not just the ones that publish an observation: a consumer that only ever sees key
         // routes still needs the gaps between them to be countable.

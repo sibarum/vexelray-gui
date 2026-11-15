@@ -244,10 +244,15 @@ final class HeadlessGui implements AutoCloseable {
         return this;
     }
 
-    /** Type a string as CharTyped events (one frame dispatches them all). */
+    /**
+     * Type a string as CharTyped events, and step as many frames as it takes to deliver them: a frame delivers at most
+     * {@code InputDispatcher.KEYS_PER_FRAME} keys and holds the rest for the next, as {@code settle} waits out.
+     */
     HeadlessGui type(String s) {
         s.codePoints().forEach(cp -> bus.publish(gui.input(), new InputEvent.CharTyped(cp, 0)));
-        return frame();
+        int keys = (int) s.codePoints().count();
+        int per = dev.vexelray.gui.core.input.InputDispatcher.KEYS_PER_FRAME;
+        return frames(Math.max(1, (keys + per - 1) / per));
     }
 
     /** Publish a wheel scroll of {@code (dx, dy)} notches with the pointer at (x, y), then step a frame. */

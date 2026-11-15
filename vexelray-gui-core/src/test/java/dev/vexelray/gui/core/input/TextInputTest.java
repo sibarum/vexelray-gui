@@ -49,6 +49,39 @@ class TextInputTest {
         assertEquals("hi", typed.toString(), "typed text reaches the focused editable node");
     }
 
+    /**
+     * MainFrame's v0.2 FN-8: a scripted burst delivered in one frame made a widget publish an edge per key, more than a
+     * view's mailbox holds. A frame now delivers at most {@link InputDispatcher#KEYS_PER_FRAME}; the rest follow in the
+     * next frames, in order, and a frame with keys still waiting owes the next one.
+     */
+    @Test
+    void aBurstOfKeysIsSpreadOverFramesInOrder() {
+        Atchung bus = Atchung.create();
+        InputDispatcher d = new InputDispatcher(bus, "test", CLICKS);
+        RetainedNode field = textNode(1, "", 0, 100);
+        StringBuilder typed = new StringBuilder();
+        d.onChar(1, cp -> typed.appendCodePoint(cp));
+        d.focus(1);
+
+        StringBuilder burst = new StringBuilder();
+        for (int i = 0; i < 150; i++) {
+            char c = (char) ('a' + i % 26);
+            burst.append(c);
+            bus.publish(InputTopics.input("test"), new InputEvent.CharTyped(c, 0));
+        }
+        int per = InputDispatcher.KEYS_PER_FRAME;
+        assertEquals(true, d.dispatch(field), "keys still waiting owe the next frame");
+        assertEquals(per, typed.length(), "one frame's share");
+        int frames = 1;
+        while (typed.length() < 150 && frames < 100) {
+            d.dispatch(field);
+            frames++;
+            assertEquals(Math.min(150, per * frames), typed.length(), "a share a frame");
+        }
+        assertEquals(burst.toString(), typed.toString(), "every key, in order");
+        assertEquals((150 + per - 1) / per, frames);
+    }
+
     @Test
     void charTypedIgnoredWhenNotFocused() {
         Atchung bus = Atchung.create();

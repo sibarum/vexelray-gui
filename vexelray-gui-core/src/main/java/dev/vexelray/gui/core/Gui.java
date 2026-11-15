@@ -558,6 +558,8 @@ public final class Gui implements AutoCloseable {
     private volatile dev.vexelray.gui.core.spi.Clock clock;
     /** What says a named command's chords to a menu ({@code Seams.commands}): the keymap, once one is attached. */
     private volatile dev.vexelray.gui.core.input.Commands commands = dev.vexelray.gui.core.input.Commands.NONE;
+    /** Where device feeds are made on the device this tree is drawn on ({@code Seams.feeds}); null until shown. */
+    private volatile Feeds feeds;
 
     /** The thread frames run on, from the first frame; null before it. */
     private volatile Thread frameThread;
@@ -2370,6 +2372,17 @@ public final class Gui implements AutoCloseable {
         @Override
         public MenuPresenter menus() {
             return input.menuPresenter();
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams feeds(Feeds feeds) {
+            Gui.this.feeds = feeds;
+            return this;
+        }
+
+        @Override
+        public Feeds feeds() {
+            return Gui.this.feeds;
         }
 
         @Override

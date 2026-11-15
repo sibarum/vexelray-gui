@@ -1702,6 +1702,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     private void wireWake(Gui gui) {
         if (gui != null && wired.add(gui)) {
             Seams.of(gui).onWork(this::postWake);
+            Seams.of(gui).feeds(feeds);   // a widget that plays pictures makes its feed on this device
             gui.systemReducedMotion(systemReducedMotion);
             suiteGraphics(gui);
         }

@@ -177,6 +177,18 @@ public abstract class Seams {
     public abstract MenuPresenter menus();
 
     /**
+     * The host's: where device feeds are made on the device this tree is drawn on ({@code GuiApp.feeds()}), installed
+     * when the tree is first shown in a window (docs/plans/device-feed.md).
+     */
+    public abstract Seams feeds(dev.vexelray.gui.core.Feeds feeds);
+
+    /**
+     * Where a widget that plays pictures makes its feed on this tree's device, or {@code null} for a tree no window has
+     * shown (a headless capture, a test), which then makes a device-free {@code Feed.of}. Any thread.
+     */
+    public abstract dev.vexelray.gui.core.Feeds feeds();
+
+    /**
      * Install what says a named command's chords to a menu line that names one ({@link
      * dev.vexelray.gui.core.input.MenuItem#command}): {@code vexelray-gui-keymap}'s {@code Keymap} installs itself on
      * each tree it is attached to. {@code null} puts back {@link dev.vexelray.gui.core.input.Commands#NONE}.

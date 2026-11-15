@@ -2,6 +2,7 @@ package dev.vexelray.gui.core;
 
 import dev.supirvast.vulkan.VulkanDevice;
 import dev.vexelray.vulkan.present.FeedSlots;
+import dev.vexelray.vulkan.present.PlaneLayout;
 
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -47,9 +48,29 @@ public final class Feeds implements AutoCloseable {
         if (closed) {
             throw new IllegalStateException("the device these feeds were on is closed");
         }
-        Feed f = new Feed(new FeedSlots(device, width, height, slots, picture), retirement);
+        Feed f = new Feed(this, width, height, slots, picture, retirement);
         made.add(f);
         return f;
+    }
+
+    /**
+     * A feed's slots, made when it is staged ({@link Feed#stage}): RGBA8, or {@code planes} converted on the GPU with
+     * vexelray-canvas's {@code PlaneShader}, whose SPIR-V is lowered once for every feed.
+     */
+    FeedSlots slots(int width, int height, int slots, boolean picture, PlaneLayout planes) {
+        if (closed) {
+            throw new IllegalStateException("the device these feeds were on is closed");
+        }
+        if (planes == null) {
+            return new FeedSlots(device, width, height, slots, picture);
+        }
+        return new FeedSlots(device, width, height, slots, picture, planes, Shaders.VERTEX, Shaders.FRAGMENT);
+    }
+
+    /** The conversion's two stages, lowered the first time a feed is staged as planes. */
+    private static final class Shaders {
+        static final byte[] VERTEX = dev.vexelray.canvas.PlaneShader.vertexSpirv();
+        static final byte[] FRAGMENT = dev.vexelray.canvas.PlaneShader.fragmentSpirv();
     }
 
     /** The device the feeds are on. */
@@ -65,7 +86,13 @@ public final class Feeds implements AutoCloseable {
         for (Feed f : made) {
             if (f.closed()) {
                 made.remove(f);
-                out.add(f.deviceSlots());
+                FeedSlots s;
+                synchronized (f) {   // a stage under way finishes first; one after the close is refused
+                    s = f.deviceSlots();
+                }
+                if (s != null) {
+                    out.add(s);
+                }
             }
         }
     }
@@ -76,7 +103,13 @@ public final class Feeds implements AutoCloseable {
         closed = true;
         for (Feed f; (f = made.poll()) != null; ) {
             f.close();
-            f.deviceSlots().close();
+            FeedSlots s;
+            synchronized (f) {
+                s = f.deviceSlots();
+            }
+            if (s != null) {
+                s.close();
+            }
         }
     }
 }

@@ -10,10 +10,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import dev.vexelray.vulkan.present.PlaneLayout;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -142,16 +145,58 @@ class DeviceFeedTest {
         try (Rig rig = rigOrSkip()) {
             Feed kept = rig.feeds.picture(2, 2, 2);
             Feed closed = rig.feeds.of(2, 2, 2, false);
+            Feed neverStaged = rig.feeds.of(2, 2, 2, false);
+            closed.stage(null);
             closed.close();
+            neverStaged.close();
             List<AutoCloseable> out = new ArrayList<>();
             rig.feeds.sweep(out);
-            assertEquals(1, out.size());
+            assertEquals(1, out.size(), "a feed closed before it was staged has no slots to give back");
             assertSame(closed.deviceSlots(), out.get(0));
             out.clear();
             rig.feeds.sweep(out);
             assertTrue(out.isEmpty(), "swept once");
             closed.deviceSlots().close();
             assertFalse(kept.closed());
+            assertThrows(IllegalStateException.class, () -> neverStaged.stage(null), "closed: never staged now");
+        }
+    }
+
+    @Test
+    void itIsStagedOnceBeforeItsFirstSlotAndAsPlanesItsStagingIsThePlanesPacked() {
+        try (Rig rig = rigOrSkip()) {
+            Feed feed = rig.feeds.picture(4, 2, 3);
+            assertNull(feed.deviceSlots(), "nothing made until it is staged");
+            PlaneLayout layout = new PlaneLayout(PlaneLayout.Format.NV12, 709, false);
+            feed.stage(layout);
+            assertSame(layout, feed.planes());
+            assertEquals(4 * 2 + 2 * 1 * 2, feed.stagingBytes(), "luma, then Cb and Cr interleaved at half size");
+            assertThrows(IllegalStateException.class, () -> feed.stage(null), "staged once");
+            int slot = feed.take();
+            MemorySegment staging = feed.staging(slot);
+            assertEquals(feed.stagingBytes(), staging.byteSize());
+            // Mid grey: luma 126 and both chroma at their centre, which every matrix leaves grey.
+            for (int i = 0; i < 8; i++) {
+                staging.set(ValueLayout.JAVA_BYTE, i, (byte) 126);
+            }
+            for (int i = 8; i < 12; i++) {
+                staging.set(ValueLayout.JAVA_BYTE, i, (byte) 128);
+            }
+            feed.handOver(slot, 0L);
+            byte[] rgba = feed.chain(slot)[0];
+            assertEquals(4 * 2 * 4, rgba.length, "another device's copy is RGBA, converted on the CPU");
+            for (int i = 0; i < rgba.length; i += 4) {
+                assertEquals(127, rgba[i] & 0xFF, 1.0, "grey");
+                assertEquals(127, rgba[i + 1] & 0xFF, 1.0, "grey");
+                assertEquals(127, rgba[i + 2] & 0xFF, 1.0, "grey");
+            }
+            assertThrows(IllegalStateException.class, () -> feed.write(new byte[][] {new byte[32]}, 1L),
+                    "planes are written through staging");
+
+            Feed rgbaFeed = rig.feeds.picture(2, 2, 2);
+            rgbaFeed.take();
+            assertNull(rgbaFeed.planes(), "never told: staged as RGBA8 at its first take");
+            assertEquals(2 * 2 * 4L, rgbaFeed.stagingBytes());
         }
     }
 

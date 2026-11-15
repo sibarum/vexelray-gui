@@ -3,6 +3,7 @@ package dev.vexelray.gui.core;
 import dev.vexelray.target.ImageHandle;
 import dev.vexelray.vulkan.present.FeedSlots;
 import dev.vexelray.vulkan.present.MipChain;
+import dev.vexelray.vulkan.present.PlaneLayout;
 
 import java.lang.foreign.MemorySegment;
 
@@ -87,8 +88,13 @@ public final class Feed implements ImageHandle {
     private int chosen = -1;
     private volatile boolean closed;
 
-    /** A device feed's slots on the device, or null for a feed in the heap. */
-    private final FeedSlots device;
+    /**
+     * A device feed's slots on the device, made when it is first staged ({@link #stage}, or the first {@link #take});
+     * null before that, and always for a feed in the heap.
+     */
+    private volatile FeedSlots device;
+    /** Where a device feed's slots are made; null for a feed in the heap. */
+    private final Feeds maker;
     /** What a device feed's given-up slot waits on; null for a feed in the heap. */
     private final Retirement retirement;
     /** The serial each retiring slot waits for ({@link Retirement#reached}). */
@@ -104,12 +110,12 @@ public final class Feed implements ImageHandle {
         this(width, height, slots, picture, null, null);
     }
 
-    /** A device feed over {@code device}'s slots, made by {@link Feeds}. */
-    Feed(FeedSlots device, Retirement retirement) {
-        this(device.width(), device.height(), device.slots(), device.picture(), device, retirement);
+    /** A device feed of this shape, made by {@code maker}; its slots are made when it is first staged. */
+    Feed(Feeds maker, int width, int height, int slots, boolean picture, Retirement retirement) {
+        this(width, height, slots, picture, retirement, maker);
     }
 
-    private Feed(int width, int height, int slots, boolean picture, FeedSlots device, Retirement retirement) {
+    private Feed(int width, int height, int slots, boolean picture, Retirement retirement, Feeds maker) {
         if (width <= 0 || height <= 0) {
             throw new IllegalArgumentException("a feed has a size: " + width + " x " + height);
         }
@@ -125,7 +131,7 @@ public final class Feed implements ImageHandle {
         this.stamps = new AtomicLongArray(slots);
         this.generations = new AtomicLongArray(slots);
         this.chains = new byte[slots][][];
-        this.device = device;
+        this.maker = maker;
         this.retirement = retirement;
         this.retireAt = new AtomicLongArray(slots);
         this.landed = new long[slots];
@@ -184,7 +190,10 @@ public final class Feed implements ImageHandle {
         if (closed) {
             return -1;
         }
-        if (device != null) {
+        if (maker != null) {
+            if (device == null) {
+                stage(null);   // never said: RGBA8, as a picture is staged
+            }
             long reached = retirement.reached();
             for (int i = 0; i < slots; i++) {
                 if (state.compareAndSet(i, FREE, TAKEN)) {
@@ -214,7 +223,7 @@ public final class Feed implements ImageHandle {
 
     /** Level {@code level} of a slot the caller {@linkplain #take took}, to write into. A feed in the heap only. */
     public byte[] level(int slot, int level) {
-        if (device != null) {
+        if (maker != null) {
             throw new IllegalStateException("a device feed is written through staging(slot), level 0 only; " + this);
         }
         requireState(slot, TAKEN, "write into");
@@ -223,16 +232,51 @@ public final class Feed implements ImageHandle {
 
     /** Whether this feed's slots are on a device ({@link Feeds}), written through {@link #staging}. */
     public boolean onDevice() {
-        return device != null;
+        return maker != null;
+    }
+
+    /**
+     * The producer's, on a device feed, once and before its first {@link #take}: how its slots are staged. A decoder's
+     * {@code planes}, converted to RGB on the GPU where the slot lands ({@link PlaneLayout}), or null for RGBA8, which is
+     * what a feed never told is staged as. The slots are made here, on the caller's thread: allocating on a device is
+     * not a queue's business. Staged again, or after a slot was taken, is refused.
+     */
+    public synchronized void stage(PlaneLayout planes) {
+        if (maker == null) {
+            throw new IllegalStateException("a feed in the heap is staged as RGBA8 levels; " + this);
+        }
+        if (device != null) {
+            throw new IllegalStateException("a device feed is staged once, before its first slot is taken; " + this);
+        }
+        if (closed) {
+            throw new IllegalStateException("closed before it was staged: " + this);
+        }
+        device = maker.slots(width, height, slots, picture, planes);
+    }
+
+    /** How a device feed is staged: its planes, or null for RGBA8 (and for a feed in the heap, or one not staged yet). */
+    public PlaneLayout planes() {
+        FeedSlots d = device;
+        return d == null ? null : d.planes();
+    }
+
+    /** The bytes of one slot's staging on a device feed: the planes packed, or level 0's RGBA8. */
+    public long stagingBytes() {
+        FeedSlots d = device;
+        if (d == null) {
+            throw new IllegalStateException("not staged yet: " + this);
+        }
+        return d.stagingBytes();
     }
 
     /**
      * The staging of a slot the caller {@linkplain #take took}, on a device feed: {@link #width} x {@link #height} RGBA8
-     * texels, row after row with no padding, to write on the producer's own thread. Level 0 only: the GPU makes the
-     * rest. Mapped device memory, so write it once, front to back, rather than reading it back.
+     * texels, row after row with no padding, or, staged as planes, the planes packed one after another
+     * ({@link PlaneLayout#planeOffset}), to write on the producer's own thread. Level 0 only: the GPU makes the rest.
+     * Mapped device memory, so write it once, front to back, rather than reading it back.
      */
     public MemorySegment staging(int slot) {
-        if (device == null) {
+        if (maker == null) {
             throw new IllegalStateException("a feed in the heap is written through level(slot, level); " + this);
         }
         requireState(slot, TAKEN, "write into");
@@ -265,7 +309,10 @@ public final class Feed implements ImageHandle {
      * free. {@code chain} has {@link #levels} levels of {@link #levelBytes} each, as {@code MipChain.of} makes them.
      */
     public boolean write(byte[][] chain, long stamp) {
-        if (device != null) {
+        if (maker != null) {
+            if (device != null && device.planes() != null) {
+                throw new IllegalStateException("a feed staged as planes is written through staging(slot); " + this);
+            }
             // A device feed's lower levels are the GPU's: level 0 is all it takes, from a chain or alone.
             if (chain.length != levels && chain.length != 1) {
                 throw new IllegalArgumentException("a device feed takes level 0, alone or with " + (levels - 1)
@@ -482,7 +529,7 @@ public final class Feed implements ImageHandle {
      * the frames that may have sampled it ({@link Retirement}). One never landed was never sampled, and is free at once.
      */
     private void giveUp(int slot) {
-        if (device != null && landed[slot] == generations.get(slot)) {
+        if (maker != null && landed[slot] == generations.get(slot)) {
             retireAt.set(slot, retirement.ask());
             state.compareAndSet(slot, HANDED, RETIRING);
         } else {
@@ -522,7 +569,10 @@ public final class Feed implements ImageHandle {
     public byte[][] chain(int slot) {
         requireState(slot, HANDED, "upload");
         if (device != null) {
-            byte[] level0 = device.staging(slot).toArray(java.lang.foreign.ValueLayout.JAVA_BYTE);
+            PlaneLayout planes = device.planes();
+            byte[] level0 = planes == null
+                    ? device.staging(slot).toArray(java.lang.foreign.ValueLayout.JAVA_BYTE)
+                    : planes.toRgba(device.staging(slot), width, height);
             return picture ? MipChain.of(level0, width, height) : new byte[][] {level0};
         }
         return chains[slot];
@@ -569,7 +619,7 @@ public final class Feed implements ImageHandle {
     @Override
     public String toString() {
         return "Feed[" + width + "x" + height + ", " + slots + (slots == 1 ? " slot" : " slots")
-                + (picture ? ", picture" : "") + (device != null ? ", on the device" : "")
+                + (picture ? ", picture" : "") + (maker != null ? ", on the device" : "")
                 + (closed ? ", closed" : "") + "]";
     }
 }

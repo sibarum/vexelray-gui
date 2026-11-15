@@ -49,6 +49,7 @@ thread.
 | **The look** | `onTheme`: each theme swap, after every node is reported. Only for what a widget worked out *from* the theme and keeps (a layered icon's variant, a colour baked into a shader style); anything that names a `Role` is drawn in the new theme with nothing run | W |
 | **Menus and commands** | `onContextMenu`, `openMenu`; `menus(presenter)` and `commands(commands)` install what draws menus and names chords (`ContextMenu`, `Keymap` install themselves) | W |
 | **The frame** | `ask`, `unask`: a part's asked half (frame-contract.md). `clock()`: the tree's clock, read | W, H |
+| **Pictures** | `feeds()`: where a widget that plays pictures makes its feed, on the device the tree is drawn on (null for a tree no window has shown, which makes a device-free one); `feeds(feeds)` installs it (device-feed.md) | W; H installs |
 | **Read models** | `drag()`, `modifiers()`, `resizing()` (the edge a window resize is under way from, for a grip), `viewport()`, `zoom()`, `zoomSizesWindow()`, `dpi()`, `layout()`, `semantics()`: the GUI's own state, as bus `State`s a widget restyles from | W |
 | **Host sinks** | `onUndo`, `onCursorChange`, `onPointerLock`, `onPointerWarp` / `pointerWarp`, `resizing(edge)` (from the window, each frame), `onWork` (the wake: required by any loop that sleeps) | H |
 | **The loop** | `clock(Clock)` installs the tree's clock; `frame(w, h, measurer)` runs one frame; `windowFloor()` | H; `frame` is also how a test runs frames headless |

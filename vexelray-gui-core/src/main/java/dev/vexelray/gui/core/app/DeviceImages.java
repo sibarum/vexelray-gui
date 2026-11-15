@@ -141,6 +141,12 @@ final class DeviceImages implements AutoCloseable {
             return placeholder;
         }
         FeedSlots onDevice = feed.deviceSlots();
+        if (feed.onDevice() && onDevice == null) {
+            if (wake != null) {
+                feed.wake(wake);   // its first hand-over asks for the frame that shows it
+            }
+            return placeholder;   // not staged yet, so nothing handed over: nothing to draw
+        }
         if (onDevice != null && onDevice.image(0).device() == device) {
             return landed(feed, onDevice);
         }

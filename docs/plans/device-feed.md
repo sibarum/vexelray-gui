@@ -1,7 +1,7 @@
 # The device feed: pictures made on the GPU, shown without a copy
 
 Status: **Proposed 2026-11-12.** Step 0 measured; step 1 argued; every open question but 5 and 6 settled (B revised
-2026-11-14); step 2 next. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
+2026-11-14); step 2 built; step 3 next. It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
 simulator through a feed) and widens it: no 0.2 application draws anything it made on the GPU yet, and two are waiting
 on it. The ask first, then what the code does today, the design, how each guarantee is held, what moves onto it, the
 questions it leaves open, and the order of work.
@@ -282,7 +282,12 @@ Each step lands on its own and leaves the suites green.
 1. ~~**Argue it in vexelray-framework's `threading.md`.**~~ **Done 2026-11-14.** T7.3 names the device feed; T7.6 says
    where a technique's `record` stands (open question 2); T6.6 is the lent queue as a declared service, and its place
    in the shutdown order. All three are owed until steps 2 and 4 build what they describe.
-2. **The device feed in vexelray-gui**, staged RGBA8 pictures first: a slot's staging mapped for the producer, landed
+2. **Built 2026-11-14**, staged RGBA8: vexelray's `FeedSlots` (staging, slot images, `land` with mips by blit; GPU
+   tests in `FeedSlotsTest`), vexelray-gui's `Feeds`, `Retirement` and `Feed`'s device mode (`DeviceFeedTest`), the
+   landing in each frame's pre-pass (`DeviceImages.takeLandings`, before the SDG groups), and `Shell.feeds()` as a root
+   from `WINDOW`. A device feed drawn on another device (the headless capture's own) is uploaded from its staging.
+   *Not yet seen:* a device feed drawn in a running window; its first witness is step 3. *What it was:* **The device
+   feed in vexelray-gui**, staged RGBA8 pictures first: a slot's staging mapped for the producer, landed
    by the frame that first shows it (copy and mips), freed behind a `QueueMark`, chosen by the asked half as now; made
    from `Feeds`. Its tests run on the GPU, after `FeedTest`'s pattern. The device-written hand-over (timeline values,
    buffers) comes with step 4, its first user.

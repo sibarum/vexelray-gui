@@ -769,15 +769,15 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
      * held for the GPU is not counted: the presenter wakes the loop for it ({@link GuiWindow#drawDue}).
      */
     /**
-     * How long until the earliest asked half on any open window is due (Gui#nanosUntilDue), Long.MAX_VALUE when every
+     * How long until the earliest asked half on any open window is due (Seams#nanosUntilDue), Long.MAX_VALUE when every
      * one is at rest: the frame contract's park, so a part due later wakes the loop then and not before.
      */
     private long untilAskedDue() {
-        long until = main.gui == null ? Long.MAX_VALUE : main.gui.nanosUntilDue();
+        long until = main.gui == null ? Long.MAX_VALUE : Seams.of(main.gui).nanosUntilDue();
         for (int i = 0; i < open.size(); i++) {
             Gui g = open.get(i).window.gui;
             if (g != null) {
-                until = Math.min(until, g.nanosUntilDue());
+                until = Math.min(until, Seams.of(g).nanosUntilDue());
             }
         }
         return until;
@@ -1705,7 +1705,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         if (gui != null && wired.add(gui)) {
             Seams.of(gui).onWork(this::postWake);
             Seams.of(gui).feeds(feeds);   // a widget that plays pictures makes its feed on this device
-            gui.systemReducedMotion(systemReducedMotion);
+            Seams.of(gui).systemReducedMotion(systemReducedMotion);
             suiteGraphics(gui);
         }
     }
@@ -1713,7 +1713,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     /** {@code gui}'s suite-wide graphics: simplified if the user switched to it this session, else what they saved. */
     private void suiteGraphics(Gui gui) {
         if (simplifiedForSession) {
-            gui.suiteGraphics(true, true);
+            Seams.of(gui).suiteGraphics(true, true);
         } else {
             suite.applyTo(gui);
         }
@@ -2297,11 +2297,11 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
      */
     private static void settle(Gui gui, int width, int height, TextFaces faces) {
         for (int round = 0; round < SETTLE_ROUNDS; round++) {
-            dev.vexelray.gui.core.AnimationClock clock = gui.animationClock();
+            dev.vexelray.gui.core.AnimationClock clock = Seams.of(gui).animationClock();
             // The tree's own asked halves (fades, slides, a view's declared draw) run on its clock too, and are due
             // until they arrive: the clock is stepped for them as for anything scheduled on it.
-            boolean animating = clock != null && (!clock.quiet() || gui.nanosUntilDue() != Long.MAX_VALUE);
-            if (!animating && !gui.frameOwed()) {
+            boolean animating = clock != null && (!clock.quiet() || Seams.of(gui).nanosUntilDue() != Long.MAX_VALUE);
+            if (!animating && !Seams.of(gui).frameOwed()) {
                 return;
             }
             if (animating) {
@@ -2309,7 +2309,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
             }
             Seams.of(gui).frame(width, height, faces);
         }
-        LOG.warn("capture: not at rest after " + SETTLE_ROUNDS + " rounds (" + gui.whatIsOwed()
+        LOG.warn("capture: not at rest after " + SETTLE_ROUNDS + " rounds (" + Seams.of(gui).whatIsOwed()
                 + "); capturing as it stands");
     }
 

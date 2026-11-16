@@ -53,17 +53,17 @@ class DragHoldTest {
             frame(gui);
             assumeTrue(System.nanoTime() - pressed < 60_000_000L,
                     "the frame came after most of the hold had passed; nothing to observe on a machine this busy");
-            assertNull(gui.dragSession(), "far enough, not yet held long enough");
+            assertNull(Seams.of(gui).dragSession(), "far enough, not yet held long enough");
 
             // As a parking loop runs: a frame while one is owed, and none otherwise. Nothing further is published.
             long deadline = pressed + 1_000_000_000L;
-            while (gui.frameOwed() && System.nanoTime() < deadline) {
+            while (Seams.of(gui).frameOwed() && System.nanoTime() < deadline) {
                 frame(gui);
                 Thread.sleep(4);
             }
 
-            assertNotNull(gui.dragSession(), "the loop kept framing until a tick started the drag, button still down");
-            assertFalse(gui.frameOwed(), "and once it had begun, holding still owed nothing more");
+            assertNotNull(Seams.of(gui).dragSession(), "the loop kept framing until a tick started the drag, button still down");
+            assertFalse(Seams.of(gui).frameOwed(), "and once it had begun, holding still owed nothing more");
         }
     }
 }

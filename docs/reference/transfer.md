@@ -470,7 +470,7 @@ the card came loose, the card flies home, and the pointer rides home on it at th
 card's own travel, a step per frame, so the card arrives in a slot that has stopped moving and the pointer ends
 where the drag began, over the card, which is focused.
 
-The pointer is moved through `Gui.ridePointer`, which the host backs with `Gui.onPointerWarp` (tactroller's new
+The pointer is moved through `Seams.ridePointer`, which the host backs with `Seams.onPointerWarp` (tactroller's new
 `warpPointer`). **The hand wins**: a ride checks each step against where the pointer actually is, and once the user
 has moved it themselves, every later step is refused and the card goes home alone. Moving a pointer the user has
 started moving would be the worst kind of jump — one that fights them.

@@ -1,5 +1,6 @@
 package dev.vexelray.gui.keymap;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.input.Shortcut;
 import dev.vexelray.gui.widget.Button;
@@ -65,7 +66,7 @@ class KeymapEditorTest {
             h.chord(Key.K, Key.LEFT_CONTROL);
 
             assertEquals(List.of(CTRL_S, CTRL_K), f.save().chords());
-            assertEquals(f.editor().chip(f.save(), 1).id(), h.gui.focusState().nodeId(),
+            assertEquals(f.editor().chip(f.save(), 1).id(), Seams.of(h.gui).focusState().nodeId(),
                     "focus is on the new Ctrl+K chip, ready for the next key");
         }
     }

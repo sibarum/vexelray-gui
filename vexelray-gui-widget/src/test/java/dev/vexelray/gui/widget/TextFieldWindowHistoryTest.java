@@ -50,7 +50,7 @@ class TextFieldWindowHistoryTest {
         }
 
         long focused() {
-            return h.gui.focusState().nodeId();
+            return Seams.of(h.gui).focusState().nodeId();
         }
 
         @Override

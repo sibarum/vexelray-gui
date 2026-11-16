@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.NodeEvent;
 import dev.vexelray.gui.core.input.InteractionState;
@@ -27,7 +28,7 @@ class ClickableShadeTest {
             var r = box.layout().rect();
             float x = r.x() + r.w() / 2f;
             float y = r.y() + r.h() / 2f;
-            var theme = h.gui.drawnTheme();
+            var theme = Seams.of(h.gui).drawnTheme();
             assertEquals(theme.color(Role.WELL), h.retained(box).background(theme), "at rest, as it was painted");
 
             h.hover(x, y);
@@ -51,7 +52,7 @@ class ClickableShadeTest {
             h.gui.root().children(box);
             h.frame();
             var r = box.layout().rect();
-            var theme = h.gui.drawnTheme();
+            var theme = Seams.of(h.gui).drawnTheme();
 
             h.hover(r.x() + r.w() / 2f, r.y() + r.h() / 2f);
             assertEquals(theme.color(Role.WELL), h.retained(box).background(theme), "its look is its own to change");

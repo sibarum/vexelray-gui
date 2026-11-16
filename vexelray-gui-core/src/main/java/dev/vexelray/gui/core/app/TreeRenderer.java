@@ -325,10 +325,10 @@ public final class TreeRenderer {
      */
     public static void emit(RetainedNode node, Canvas canvas, TextFaces faces, Gui gui) {
         Viewport v = Seams.of(gui).viewport().value();
-        LayoutContext ctx = new LayoutContext(gui.rootEmPx(), Seams.of(gui).zoom().value(), Seams.of(gui).dpi().value(),
+        LayoutContext ctx = new LayoutContext(Seams.of(gui).rootEmPx(), Seams.of(gui).zoom().value(), Seams.of(gui).dpi().value(),
                 v == null ? 0f : v.width(), v == null ? 0f : v.height());
-        emit(node, canvas, faces, gui.drawnTheme(), gui.focusState(), ctx, gui.paintMotion(),
-                gui.flatShading(), gui.drawnThemeBefore());
+        emit(node, canvas, faces, Seams.of(gui).drawnTheme(), Seams.of(gui).focusState(), ctx, gui.paintMotion(),
+                gui.flatShading(), Seams.of(gui).drawnThemeBefore());
     }
 
     /**

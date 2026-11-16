@@ -478,7 +478,7 @@ public final class TextField implements AutoCloseable {
         if (mine != null) {
             return mine;
         }
-        History bound = gui.historyFor(node);
+        History bound = Seams.of(gui).historyFor(node);
         return bound != null ? bound : fallback;
     }
 
@@ -1692,7 +1692,7 @@ public final class TextField implements AutoCloseable {
         if (mine != null && has.test(mine)) {
             return mine;
         }
-        History above = gui.historyFor(node);
+        History above = Seams.of(gui).historyFor(node);
         return above != null ? above : mine != null ? mine : fallback;
     }
 

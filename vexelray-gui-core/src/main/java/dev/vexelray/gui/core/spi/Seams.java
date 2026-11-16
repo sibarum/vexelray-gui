@@ -416,7 +416,7 @@ public abstract class Seams {
 
     /**
      * Install where the pointer is put when this tree asks to carry it — the host's half of
-     * {@link Gui#ridePointer}. The same seam as {@link #onPointerLock}: core can say where it wants the pointer and
+     * {@link #ridePointer}. The same seam as {@link #onPointerLock}: core can say where it wants the pointer and
      * cannot reach an OS to put it there. Until one is installed, a ride moves nothing.
      */
     public abstract Seams onPointerWarp(dev.vexelray.gui.core.input.PointerWarp warp);
@@ -565,4 +565,174 @@ public abstract class Seams {
      * window after each frame, as it does the hit regions.
      */
     public abstract dev.vexelray.gui.core.layout.WindowFloor windowFloor();
+
+    // --- moved off Gui, 2026-11-16: public there only for this repo's host and widgets, and no application called them
+    //     (docs/reference/stability.md). Each is the old method, with its old contract; only where it is reached moved.
+
+    /**
+     * Whether the frame just run has something new to show, and clear it: the host's question between {@link #frame}
+     * and drawing. A host that does not ask simply draws every frame.
+     *
+     * <p>GUI thread, after {@link #frame}. Not cleared by {@code frame} itself: a frame that runs and is not drawn (a
+     * minimized window still drains) leaves the change owed to the next one that is.
+     */
+    public abstract boolean takeDrawNeeded();
+
+    /**
+     * The causes of the tree's edits that changed what is drawn since the last call, and clear them, as the
+     * reconciler's {@code takeDrawnCauses} says them: for the host's row of the draw that shows them. GUI thread, as it
+     * draws.
+     */
+    public abstract String takeDrawnCauses();
+
+    /**
+     * The theme the tree is drawn in: the last one {@link Gui#theme(dev.vexelray.gui.core.style.Theme)} asked for whose
+     * edit the tree has applied. The renderer's, so that a swap is drawn in the same frame its fades start; everything
+     * else asks {@link Gui#theme()}.
+     */
+    public abstract dev.vexelray.gui.core.style.Theme drawnTheme();
+
+    /**
+     * The theme the tree was drawn in before its last swap, or null before any: what a named colour that no node's
+     * channel holds (a span's, a picture mark's, a tint) fades from, as far as {@code PaintMotion.Channel.THEME} says.
+     * The renderer's, beside {@link #drawnTheme()}.
+     */
+    public abstract dev.vexelray.gui.core.style.Theme drawnThemeBefore();
+
+    /**
+     * {@link Gui#resizeBorder} in pixels, as of the last {@link #frame}: resolved there so it answers for the same zoom
+     * and density that frame was laid out at. {@code 0} means "the platform's own". The host's, for the window's hit
+     * test.
+     */
+    public abstract int resizeBorderPx();
+
+    /**
+     * Set the display density (see {@link #dpi()}), clamped to the range {@code Metrics} declares. The host's.
+     *
+     * <p><b>Feed this from the real surface scale, and lay out in the same space input arrives in.</b> The framework
+     * lays out in whatever viewport {@link #frame} is handed and hit-tests input against those rects, so the two must
+     * be the same coordinate space. On a Retina-class display, points and pixels differ by this factor: lay out in
+     * framebuffer pixels and deliver input in {@code CLIENT} (point) space and every hit test is out by it. On a 1:1
+     * display the two spaces coincide, which is exactly why the mismatch survives development on such a machine and
+     * surfaces on the first dense one.
+     */
+    public abstract Seams dpi(float scale);
+
+    /**
+     * The root em in pixels before zoom and DPI: the flat basis every {@link Length#em} resolves against
+     * ({@code em = v · rootEmPx · zoom · dpi}, §6). A constant today, and exposed rather than the whole
+     * {@code LayoutContext}, which is viewport-dependent and would couple a caller to a layout type. Not a
+     * {@code State}, unlike {@link #zoom()} and {@link #dpi()}, because nothing can change it; if it ever becomes
+     * settable it becomes one like the other two.
+     *
+     * <p><b>Who needs it:</b> a widget that must solve in pixels before handing coordinates back as {@code Length}s.
+     * {@code vexelray-gui-typeset} is the case that asked for it: its tone map has a physical legibility floor, so it
+     * cannot work in em and defer (docs/reference/typeset.md §4.3).
+     */
+    public abstract float rootEmPx();
+
+    /**
+     * Whether the loop still owes this tree anything: a wake no frame has taken, a frame that has taken one and not yet
+     * published, a handler that frame dispatched and that has not returned, or the tree's first frame, which a new tree
+     * is owed from the start.
+     *
+     * <p>The read side of the wake, for anything that needs to know whether the tree has settled: chiefly the automation
+     * driver's {@code settle}, which waits for a mutation to be reflected before it reads or clicks again
+     * (docs/reference/automation.md §5). It is one count rather than the wake flag because the flag is cleared at the
+     * top of the frame, and a reader that asked it between there and the publish was told nothing was owed.
+     *
+     * <p><b>What it does not say.</b> Work the application starts for itself, on a thread or a clock of its own, is not
+     * the loop's debt, and this reports false while it is in flight. So this answers "has the loop caught up with what
+     * it has been told, and with the handlers that told it more", exactly, and never "is the application finished
+     * thinking".
+     */
+    public abstract boolean frameOwed();
+
+    /**
+     * Block until {@link #frameOwed} is false, bounded: {@code true} once it is, {@code false} if it still is when
+     * {@code timeout} runs out. Woken by the payment that clears the debt rather than by a publish, since a frame that
+     * changed nothing publishes nothing and a wait on the next commit would run to its timeout.
+     */
+    public abstract boolean awaitNothingOwed(long timeout, java.util.concurrent.TimeUnit unit)
+            throws InterruptedException;
+
+    /** What {@link #frameOwed} is owed, as a phrase a refusal can quote: {@code "frame still owed"}, {@code "a handler still running"}. */
+    public abstract String whatIsOwed();
+
+    /**
+     * How long the loop may park before this tree's asked halves are next due: zero when one wants the next frame,
+     * {@link Long#MAX_VALUE} when every one is at rest. A host takes the least of this and its own deadlines, so a part
+     * that changes every second costs one frame a second and a still one none (frame-contract.md B).
+     */
+    public abstract long nanosUntilDue();
+
+    /**
+     * Register the clock this tree's animations run on, for a run with no frame loop to tick it: see
+     * {@link dev.vexelray.gui.core.AnimationClock}. The clock's own module calls this when it is attached; last call
+     * wins.
+     */
+    public abstract Seams animationClock(dev.vexelray.gui.core.AnimationClock clock);
+
+    /** The registered animation clock, or {@code null} when nothing animates on one. */
+    public abstract dev.vexelray.gui.core.AnimationClock animationClock();
+
+    /**
+     * What the operating system says about reduced motion (Windows' "Animation effects" off, macOS's "Reduce motion", a
+     * Linux desktop's animations disabled) as {@code NativePlatform#reducedMotion} reports it; {@code null} where it
+     * cannot say. The default {@link Gui#reducedMotion()} has until the code or the user's settings ask, because a user
+     * who needs motion reduced has already said so once, to the OS.
+     *
+     * <p>The host's: {@code GuiApp} tells every tree it presents; a tree with no window (a test, a headless capture) is
+     * never told, and keeps motion. Safe from any thread; takes effect from the next frame.
+     */
+    public abstract Seams systemReducedMotion(Boolean reduced);
+
+    /**
+     * What the user chose for every VexelRay application ({@code null} for a choice they have not made), over the OS's
+     * word and under anything this application's code or settings ask. The host's: {@code GuiApp} reads it from the
+     * suite's store ({@code SuiteGraphics}) and tells every tree it presents; it is also how simplified graphics is
+     * switched on when a struggling machine is offered it, without touching what the application itself asked.
+     */
+    public abstract Seams suiteGraphics(Boolean flat, Boolean reduced);
+
+    /**
+     * How many times the frame has walked the tree to displace it ({@link dev.vexelray.gui.core.layout.LayoutMotion}).
+     * For tests: the motion sources it measures live in other modules, and their tests are the ones that can say
+     * whether a still tree walks nothing.
+     */
+    public abstract long displaceWalks();
+
+    /**
+     * Where keyboard focus is right now, how it got there, and whether the window is in front: the value the renderer
+     * draws the focus ring from (see {@link dev.vexelray.gui.core.style.FocusRing}), and what a widget that must know
+     * whether it was reached by keyboard reads.
+     */
+    public abstract dev.vexelray.gui.core.input.FocusState focusState();
+
+    /**
+     * The history {@code node}'s edits belong in: the one bound ({@link Gui#history(Node, dev.vexelray.gui.core.edit.History,
+     * ClaimScope)}) on the nearest ancestor-or-self, else the window's ({@link Gui#history(dev.vexelray.gui.core.edit.History)}),
+     * else null. A widget records here rather than keeping a stack of its own, so that what the user typed in a field is
+     * undone with everything else they did in the window, and by the same Ctrl+Z (docs/plans/undo.md §5).
+     *
+     * <p>Safe from any thread: the ancestry is read from the published semantic snapshot, never the live tree, so a node
+     * built since the last frame resolves to the window's history until it has been laid out once.
+     */
+    public abstract dev.vexelray.gui.core.edit.History historyFor(Node node);
+
+    /** Drop {@code node}'s {@link #claimAny wildcard claim}; its claims on named chords stay. */
+    public abstract Seams releaseClaimAny(Node node);
+
+    /**
+     * Begin carrying the pointer along with an animation, until the hand takes it back: see
+     * {@link dev.vexelray.gui.core.input.PointerRide}. A widget's (a board carrying a card), with the host's half in
+     * {@link #onPointerWarp}. Safe from any thread.
+     */
+    public abstract dev.vexelray.gui.core.input.PointerRide ridePointer();
+
+    /**
+     * The drag in flight over this tree, or null: the session itself, where {@link #drag()} is its published state.
+     * For a renderer drawing the ghost and the drop indicator, and a test that must know a press became a drag.
+     */
+    public abstract dev.vexelray.gui.core.drop.DragSession dragSession();
 }

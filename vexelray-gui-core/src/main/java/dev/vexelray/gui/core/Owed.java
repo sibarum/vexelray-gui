@@ -5,7 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * What the frame loop still owes this tree, as one count — the read side of the wake, for
- * {@link Gui#frameOwed()} and the automation driver's {@code settle}.
+ * {@link dev.vexelray.gui.core.spi.Seams#frameOwed()} and the automation driver's {@code settle}.
  *
  * <p><b>One count, not two flags.</b> Work travels through two stages: a <em>wake</em> (something was published
  * and no frame has started on it) and a <em>frame</em> that took that wake (dispatch input and run its handlers,

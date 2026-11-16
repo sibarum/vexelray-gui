@@ -175,7 +175,7 @@ Two consequences worth stating, because both are non-obvious:
 backed out, which is worth recording because each half of it fails in a differently misleading way:
 
 - The engine's window and `Canvas` are in **logical** coordinates, so the OS is already scaling their output on a
-  scaled display. Feeding `contentScale()` into `Gui.dpi` therefore scales the content a *second* time — 1.56× on
+  scaled display. Feeding `contentScale()` into `Seams.dpi` therefore scales the content a *second* time — 1.56× on
   a 125% display — which reads as "everything is too big" rather than as a units bug.
 - `CoordinateSpace.FRAMEBUFFER` is `CLIENT × contentScale`, so against a logical canvas it puts every press
   down and to the right of the cursor by the scale factor. `CLIENT` is correct while the canvas is logical.
@@ -188,7 +188,7 @@ before that. Note that DPI awareness is declared by **packaging** — a manifest
 on Windows, `NSHighResolutionCapable` on macOS — and the engine owns window creation, so this is not something an
 application can opt into from its own code.
 
-The framework half is done and tested regardless (`Gui.dpi`, `Length.dp`, `DpiTest`): the arithmetic is exercised
+The framework half is done and tested regardless (`Seams.dpi`, `Length.dp`, `DpiTest`): the arithmetic is exercised
 headlessly at density 2, so E4 is a wiring task when it lands, not a design one.
 
 `postWake()` is the one OS primitive the threading model needs (§5): a worker publishing a mutation

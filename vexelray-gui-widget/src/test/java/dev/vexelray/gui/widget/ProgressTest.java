@@ -107,7 +107,7 @@ class ProgressTest {
             float w = p.node().layout().rect().w();
             float first = fill(h, p).drawnX;
             assertEquals(-w * Progress.SWEEP, first, 0.5f, "the crossing starts unseen, off the left");
-            assertTrue(h.gui.nanosUntilDue() <= Progress.PACE_NANOS, "and asks to be drawn again");
+            assertTrue(Seams.of(h.gui).nanosUntilDue() <= Progress.PACE_NANOS, "and asks to be drawn again");
             float last = first;
             boolean moved = false;
             for (int i = 1; i <= 10; i++) {
@@ -138,7 +138,7 @@ class ProgressTest {
             assertEquals(0f, fill(h, p).drawnX);
             assertEquals(1f, fill(h, p).drawnScale);
             assertEquals(0.6f, drawnEnd(h, p), 1e-3f);
-            assertEquals(Long.MAX_VALUE, h.gui.nanosUntilDue(), "a determinate bar at rest asks for nothing");
+            assertEquals(Long.MAX_VALUE, Seams.of(h.gui).nanosUntilDue(), "a determinate bar at rest asks for nothing");
         }
     }
 
@@ -156,7 +156,7 @@ class ProgressTest {
             assertEquals(1f / Progress.SWEEP, f.drawnScale, 1e-4f, "scaled to the whole track");
             assertEquals((w - w * Progress.SWEEP) / 2f, f.drawnX, 0.5f, "about its centre");
             assertEquals(Progress.WASH, f.drawnOpacity, 1e-4f);
-            assertEquals(Long.MAX_VALUE, h.gui.nanosUntilDue(), "and asks for no frame");
+            assertEquals(Long.MAX_VALUE, Seams.of(h.gui).nanosUntilDue(), "and asks for no frame");
             float x = f.drawnX;
             clock.now += Progress.PERIOD_NANOS / 3;
             h.frame();
@@ -199,7 +199,7 @@ class ProgressTest {
             assertTrue(glint(h, p).visible(), "shown while running");
             assertEquals(0.5f * w - w * Progress.GLINT, glint(h, p).drawnX, 0.5f,
                     "starts just before the part done shows");
-            assertTrue(h.gui.nanosUntilDue() <= Progress.PACE_NANOS);
+            assertTrue(Seams.of(h.gui).nanosUntilDue() <= Progress.PACE_NANOS);
             clock.now += Progress.GLINT_CROSS_NANOS / 2;
             h.frame();
             float mid = glint(h, p).drawnX;
@@ -207,14 +207,14 @@ class ProgressTest {
             clock.now += Progress.GLINT_CROSS_NANOS / 2 + 1;
             h.frame().frame();
             assertEquals(w, glint(h, p).drawnX, 0.5f, "resting past the end");
-            long due = h.gui.nanosUntilDue();
+            long due = Seams.of(h.gui).nanosUntilDue();
             assertTrue(due > Progress.GLINT_REST_NANOS / 2 && due <= Progress.GLINT_REST_NANOS,
                     "and asks nothing until the next crossing: " + due);
             p.state(Progress.State.IDLE);
             clock.now += 1_000_000_000L;
             h.frame().frame();
             assertFalse(glint(h, p).visible());
-            assertEquals(Long.MAX_VALUE, h.gui.nanosUntilDue(), "idle asks for nothing");
+            assertEquals(Long.MAX_VALUE, Seams.of(h.gui).nanosUntilDue(), "idle asks for nothing");
         }
     }
 
@@ -230,11 +230,11 @@ class ProgressTest {
             h.frame().frame();
             assertEquals(1f / Progress.SWEEP, fill(h, p).drawnScale, 1e-4f);
             assertEquals(Progress.WASH, fill(h, p).drawnOpacity, 1e-4f);
-            assertEquals(Long.MAX_VALUE, h.gui.nanosUntilDue());
+            assertEquals(Long.MAX_VALUE, Seams.of(h.gui).nanosUntilDue());
             p.state(Progress.State.RUNNING);
             h.frame();
             assertEquals(1f, fill(h, p).drawnScale, "running again, it sweeps");
-            assertTrue(h.gui.nanosUntilDue() <= Progress.PACE_NANOS);
+            assertTrue(Seams.of(h.gui).nanosUntilDue() <= Progress.PACE_NANOS);
         }
     }
 
@@ -250,7 +250,7 @@ class ProgressTest {
             clock.now += 1_000_000_000L;
             h.frame().frame();
             assertEquals(p.node().layout().rect().w(), glint(h, p).drawnX, 0.5f, "parked past the end");
-            assertEquals(Long.MAX_VALUE, h.gui.nanosUntilDue());
+            assertEquals(Long.MAX_VALUE, Seams.of(h.gui).nanosUntilDue());
         }
     }
 
@@ -261,10 +261,10 @@ class ProgressTest {
             Progress p = mount(h);
             p.indeterminate();
             h.frame().frame();
-            assertTrue(h.gui.nanosUntilDue() <= Progress.PACE_NANOS);
+            assertTrue(Seams.of(h.gui).nanosUntilDue() <= Progress.PACE_NANOS);
             h.gui.root().arrange();
             h.frame().frame();
-            assertEquals(Long.MAX_VALUE, h.gui.nanosUntilDue());
+            assertEquals(Long.MAX_VALUE, Seams.of(h.gui).nanosUntilDue());
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.drop.Drop;
 import dev.vexelray.gui.core.input.InputTopics;
 import dev.vexelray.gui.core.layout.Rect;
@@ -145,7 +146,7 @@ class TreeReorderTest {
             press(h, 40f, midOf(tree, "notes.txt"));
             move(h, 40f, docs.y() + docs.h() - 1f);   // the bottom seam of "docs": where notes.txt already is
             h.frame();
-            assertFalse(h.gui.dragSession().drop().accepts(), "notes.txt is already after docs");
+            assertFalse(Seams.of(h.gui).dragSession().drop().accepts(), "notes.txt is already after docs");
 
             h.bus.publish(h.gui.input(), new InputEvent.KeyPressed(Key.ESCAPE, 0));
             h.frame();
@@ -167,7 +168,7 @@ class TreeReorderTest {
             press(h, 40f, midOf(tree, "src"));
             move(h, 40f, midOf(tree, "test"));   // beside test, which is inside src
             h.frame();
-            assertFalse(h.gui.dragSession().drop().accepts(), "src cannot hold itself");
+            assertFalse(Seams.of(h.gui).dragSession().drop().accepts(), "src cannot hold itself");
 
             h.bus.publish(h.gui.input(), new InputEvent.KeyPressed(Key.ESCAPE, 0));
             h.frame();
@@ -263,13 +264,13 @@ class TreeReorderTest {
             press(h, 40f, midOf(tree, "notes.txt"));
             move(h, 40f, top);
             h.frame();
-            assertNotNull(h.gui.dragSession(), "the drag is in flight");
+            assertNotNull(Seams.of(h.gui).dragSession(), "the drag is in flight");
 
             List<Integer> dead = new ArrayList<>();
             for (int y = top; y < bottom; y++) {
                 h.bus.publish(h.gui.input(), new InputEvent.PointerMoved(40, y, 0, 1, 0));
                 h.frame();
-                Drop drop = h.gui.dragSession().drop();
+                Drop drop = Seams.of(h.gui).dragSession().drop();
                 if (!drop.accepts() && !whereItIs(tree, y)) {
                     dead.add(y);
                 }
@@ -325,7 +326,7 @@ class TreeReorderTest {
             move(h, 40f, midOf(tree, "src") + 2f);
             h.frame();
             // Dragging "src" onto its own row: the reorder refuses, and it says so now.
-            assertFalse(h.gui.dragSession().drop().accepts());
+            assertFalse(Seams.of(h.gui).dragSession().drop().accepts());
 
             release(h, 40f, midOf(tree, "src"));
             click(h, 40f, midOf(tree, "src"));
@@ -370,14 +371,14 @@ class TreeReorderTest {
             press(h, 40f, midOf(tree, "notes.txt"));
             move(h, 40f, midOf(tree, "src"));
             h.frame();
-            assertNotNull(h.gui.dragSession());
+            assertNotNull(Seams.of(h.gui).dragSession());
 
             h.bus.publish(h.gui.input(), new InputEvent.KeyPressed(Key.ESCAPE, 0));
             h.frame();
             release(h, 40f, midOf(tree, "src"));
             h.frame();
 
-            assertNull(h.gui.dragSession());
+            assertNull(Seams.of(h.gui).dragSession());
             assertEquals(List.of(), moves);
             tree.close();
         }
@@ -400,8 +401,8 @@ class TreeReorderTest {
             h.frame();
             h.frame();
 
-            assertNotNull(h.gui.dragSession(), "still mid-drag");
-            assertFalse(h.gui.frameOwed(), "nothing changed, so nothing was written, so nothing is owed");
+            assertNotNull(Seams.of(h.gui).dragSession(), "still mid-drag");
+            assertFalse(Seams.of(h.gui).frameOwed(), "nothing changed, so nothing was written, so nothing is owed");
             tree.close();
         }
     }
@@ -418,7 +419,7 @@ class TreeReorderTest {
             move(h, 40f, midOf(tree, "src"));
             h.frame();
 
-            assertNull(h.gui.dragSession(), "no drag source was registered");
+            assertNull(Seams.of(h.gui).dragSession(), "no drag source was registered");
             tree.close();
         }
     }

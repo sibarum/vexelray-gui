@@ -9,7 +9,7 @@ import java.time.Duration;
  * never sees it. A headless capture has no such loop, so an animation started while the tree was being built —
  * or by a handler that landed while it was being captured — would stay wherever it was when the picture was
  * taken, and where that is depends on thread timing. Registering the clock here (see
- * {@link Gui#animationClock(AnimationClock)}) is what lets {@code GuiApp.capture} carry it to rest instead.
+ * {@link dev.vexelray.gui.core.spi.Seams#animationClock(AnimationClock)}) is what lets {@code GuiApp.capture} carry it to rest instead.
  *
  * <p>Nothing on the interactive path reads this. It is the clock's own module that registers it — an
  * application wires nothing — and only a run that steps time itself asks.

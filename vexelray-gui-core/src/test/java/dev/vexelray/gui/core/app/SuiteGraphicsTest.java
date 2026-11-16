@@ -1,5 +1,6 @@
 package dev.vexelray.gui.core.app;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Gui;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,7 +50,7 @@ class SuiteGraphicsTest {
         Path file = dir.resolve("settings.properties");
         Settings.at(file).putBoolean(Gui.SIMPLIFIED_GRAPHICS, true).save();
         try (Gui gui = new Gui(Atchung.create())) {
-            gui.systemReducedMotion(false);
+            Seams.of(gui).systemReducedMotion(false);
             SuiteGraphics.at(file).applyTo(gui);
             assertTrue(gui.simplifiedGraphics(), "the user's suite-wide choice over the OS's word");
             gui.flatShading(false);

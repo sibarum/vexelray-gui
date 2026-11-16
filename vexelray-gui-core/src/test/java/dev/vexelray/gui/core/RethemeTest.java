@@ -69,16 +69,16 @@ class RethemeTest {
                     .background(Role.PANEL).border(Length.dp(1), Role.LINE).lit(Finish.LIT);
             gui.root().children(n);
             RetainedNode node = Seams.of(gui).frame(400f, 300f, RethemeTest::noText).children.get(0);
-            assertEquals(Theme.DARK.color(Role.PANEL), node.background(gui.drawnTheme()));
-            assertTrue(node.lit(gui.drawnTheme()), "the dark theme lights its surfaces");
+            assertEquals(Theme.DARK.color(Role.PANEL), node.background(Seams.of(gui).drawnTheme()));
+            assertTrue(node.lit(Seams.of(gui).drawnTheme()), "the dark theme lights its surfaces");
 
             gui.theme(Theme.LIGHT);
-            assertSame(Theme.DARK, gui.drawnTheme(), "the swap is an edit, drawn with the frame that applies it");
+            assertSame(Theme.DARK, Seams.of(gui).drawnTheme(), "the swap is an edit, drawn with the frame that applies it");
             Seams.of(gui).frame(400f, 300f, RethemeTest::noText);
-            assertSame(Theme.LIGHT, gui.drawnTheme());
-            assertEquals(Theme.LIGHT.color(Role.PANEL), node.background(gui.drawnTheme()));
-            assertEquals(Theme.LIGHT.color(Role.LINE), node.borderColor(gui.drawnTheme()));
-            assertFalse(node.lit(gui.drawnTheme()), "and the light one does not, with nothing rewritten");
+            assertSame(Theme.LIGHT, Seams.of(gui).drawnTheme());
+            assertEquals(Theme.LIGHT.color(Role.PANEL), node.background(Seams.of(gui).drawnTheme()));
+            assertEquals(Theme.LIGHT.color(Role.LINE), node.borderColor(Seams.of(gui).drawnTheme()));
+            assertFalse(node.lit(Seams.of(gui).drawnTheme()), "and the light one does not, with nothing rewritten");
         }
     }
 
@@ -91,7 +91,7 @@ class RethemeTest {
             RetainedNode node = Seams.of(gui).frame(400f, 300f, RethemeTest::noText).children.get(0);
             gui.theme(Theme.LIGHT);
             Seams.of(gui).frame(400f, 300f, RethemeTest::noText);
-            assertEquals(Theme.LIGHT.color(Role.ACTION, InteractionState.HOVER), node.background(gui.drawnTheme()));
+            assertEquals(Theme.LIGHT.color(Role.ACTION, InteractionState.HOVER), node.background(Seams.of(gui).drawnTheme()));
         }
     }
 
@@ -131,10 +131,10 @@ class RethemeTest {
             Node n = gui.box().width(Length.dp(40)).height(Length.dp(20)).background(Role.ACTION.at(InteractionState.HOVER));
             gui.root().children(n);
             Seams.of(gui).frame(400f, 300f, RethemeTest::noText);
-            gui.takeDrawNeeded();
+            Seams.of(gui).takeDrawNeeded();
             n.background(Role.ACTION.at(InteractionState.HOVER));
             Seams.of(gui).frame(400f, 300f, RethemeTest::noText);
-            assertFalse(gui.takeDrawNeeded(), "a state handler firing again with the same state costs no frame");
+            assertFalse(Seams.of(gui).takeDrawNeeded(), "a state handler firing again with the same state costs no frame");
         }
     }
 }

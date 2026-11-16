@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.layout.Rect;
 import dev.vexelray.gui.core.model.RetainedNode;
@@ -69,13 +70,13 @@ class ButtonBadgeTest {
             Button chip = new Button(h.gui, "Always").toggle(true).badge("3");
             h.gui.root().children(chip.node());
             h.frame();
-            var off = badgeOf(h, chip).background(h.gui.drawnTheme());
+            var off = badgeOf(h, chip).background(Seams.of(h.gui).drawnTheme());
 
             chip.show(true);
             h.frame();
-            var on = badgeOf(h, chip).background(h.gui.drawnTheme());
+            var on = badgeOf(h, chip).background(Seams.of(h.gui).drawnTheme());
             assertNotEquals(off, on, "picking the chip recolours its badge");
-            assertEquals(h.gui.drawnTheme().color(Role.ACCENT), on, "to the accent");
+            assertEquals(Seams.of(h.gui).drawnTheme().color(Role.ACCENT), on, "to the accent");
         }
     }
 

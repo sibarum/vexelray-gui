@@ -1024,7 +1024,7 @@ public final class Automation implements Commands {
      * Wait until the loop has caught up with everything published so far.
      *
      * <p>Off what the loop owes, not off a sleep — automation flakiness is overwhelmingly "did I wait long
-     * enough?", and that failure mode is absent when there is a count to wait for. {@link Gui#frameOwed} counts
+     * enough?", and that failure mode is absent when there is a count to wait for. {@link Seams#frameOwed} counts
      * the wake, the frame that took it until it has published, and every handler that frame dispatched until it
      * has returned — so the click's own handler, which posts its mutation after the frame that dispatched it,
      * is waited for too. It used to read the wake flag alone, which the frame clears at its top, and answered
@@ -1038,7 +1038,7 @@ public final class Automation implements Commands {
      * this wait rather than refusing: motion owes a frame at every step, so motion longer than the bound keeps it owed.
      *
      * <p><b>What it cannot see</b> is work the application started for itself — on {@code Gui.async}, on a
-     * thread of its own — which is not the loop's debt ({@link Gui#frameOwed()} says so from the other side).
+     * thread of its own — which is not the loop's debt ({@link Seams#frameOwed()} says so from the other side).
      * This is therefore exact about the frame loop, its handlers and the clock, and blind to application work
      * still in flight. An agent that needs the second has to wait on something the application names.
      */
@@ -1095,7 +1095,7 @@ public final class Automation implements Commands {
         // nothing, so a wait for a commit ran to its timeout and then answered from whatever it found; and the
         // debt counts what a commit cannot — the frame still dispatching, the handler still on its worker.
         try {
-            if (gui.awaitNothingOwed(SETTLE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (Seams.of(gui).awaitNothingOwed(SETTLE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
                 return null;
             }
         } catch (InterruptedException e) {
@@ -1104,7 +1104,7 @@ public final class Automation implements Commands {
         }
         // Said rather than swallowed. A settle that times out silently and returns is how an agent comes to
         // report a confident wrong answer about a UI that never actually updated.
-        return "err did not settle within " + SETTLE_TIMEOUT_MS + "ms (" + gui.whatIsOwed() + ")";
+        return "err did not settle within " + SETTLE_TIMEOUT_MS + "ms (" + Seams.of(gui).whatIsOwed() + ")";
     }
 
     /**
@@ -1234,7 +1234,7 @@ public final class Automation implements Commands {
         float dpi = Seams.of(gui).dpi().value();
         WindowControls controls = this.controls.get();
         return "ok " + controls.width() + "x" + controls.height() + " zoom=" + number(zoom) + " dpi=" + number(dpi)
-                + " em=" + number(gui.rootEmPx() * zoom * dpi) + "px";
+                + " em=" + number(Seams.of(gui).rootEmPx() * zoom * dpi) + "px";
     }
 
     /**
@@ -1268,7 +1268,7 @@ public final class Automation implements Commands {
             return "ok dpi=" + number(Seams.of(gui).dpi().value());
         }
         float asked = factor(rest, "dpi");
-        gui.dpi(asked);
+        Seams.of(gui).dpi(asked);
         String failed = relayout();
         float got = Seams.of(gui).dpi().value();
         return failed != null ? failed : "ok dpi=" + number(got) + clampNote(asked, got, "dpi");
@@ -1326,7 +1326,7 @@ public final class Automation implements Commands {
             return "err resize needs a width and a height, like 1024x768 or 46em 30em";
         }
         String[] parts = {m.group(1), m.group(2)};
-        float em = gui.rootEmPx() * Seams.of(gui).zoom().value() * Seams.of(gui).dpi().value();
+        float em = Seams.of(gui).rootEmPx() * Seams.of(gui).zoom().value() * Seams.of(gui).dpi().value();
         int w = pixels(parts[0], em);
         int h = pixels(parts[1], em);
         controls.resize(w, h);

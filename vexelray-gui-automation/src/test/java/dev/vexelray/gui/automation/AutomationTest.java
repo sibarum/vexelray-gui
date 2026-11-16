@@ -187,21 +187,21 @@ class AutomationTest {
             driver.command("move 20,90");
             // The press is stamped with the real clock, so the recogniser's hold is wall-clock time: frames are
             // stepped until it has passed, as a loop would step them while a hand held still.
-            for (int i = 0; i < 100 && gui.dragSession() == null; i++) {
+            for (int i = 0; i < 100 && Seams.of(gui).dragSession() == null; i++) {
                 Seams.of(gui).frame(W, H, NO_TEXT);
                 java.util.concurrent.locks.LockSupport.parkNanos(5_000_000L);
             }
-            assertTrue(gui.dragSession() != null, "pressed and travelled: a drag, still in the hand");
+            assertTrue(Seams.of(gui).dragSession() != null, "pressed and travelled: a drag, still in the hand");
             Seams.of(gui).frame(W, H, NO_TEXT);
-            assertTrue(gui.dragSession() != null, "and still, a frame later — nothing let go of it");
+            assertTrue(Seams.of(gui).dragSession() != null, "and still, a frame later — nothing let go of it");
 
             assertTrue(driver.command("up").startsWith("ok 20,90"));
             Seams.of(gui).frame(W, H, NO_TEXT);
-            assertTrue(gui.dragSession() != null && gui.dragSession().latched(),
+            assertTrue(Seams.of(gui).dragSession() != null && Seams.of(gui).dragSession().latched(),
                     "let go: and a drag that is let go stays with the pointer, latched, until a click");
             driver.command("click 20,90");
             Seams.of(gui).frame(W, H, NO_TEXT);
-            assertTrue(gui.dragSession() == null, "put down");
+            assertTrue(Seams.of(gui).dragSession() == null, "put down");
         }
     }
 
@@ -219,7 +219,7 @@ class AutomationTest {
 
             assertTrue(out.startsWith("ok 20,150"), out);
             assertEquals(List.of("r@150"), dropped, "put down once, where the drag let go");
-            assertTrue(gui.dragSession() == null, "and nothing is left in hand");
+            assertTrue(Seams.of(gui).dragSession() == null, "and nothing is left in hand");
         }
     }
 
@@ -235,7 +235,7 @@ class AutomationTest {
 
             assertTrue(out.startsWith("ok 20,150"), out);
             assertEquals(List.of("r@150"), dropped, "put down once, by the release");
-            assertTrue(gui.dragSession() == null);
+            assertTrue(Seams.of(gui).dragSession() == null);
         }
     }
 
@@ -347,7 +347,7 @@ class AutomationTest {
         try (Gui gui = deterministic()) {
             gui.root().children(gui.box().size(Length.dp(10), Length.dp(10)));
             Seams.of(gui).frame(W, H, NO_TEXT);
-            assertFalse(gui.frameOwed(), "the precondition: the loop has nothing outstanding");
+            assertFalse(Seams.of(gui).frameOwed(), "the precondition: the loop has nothing outstanding");
 
             long quietAt = System.nanoTime() + 150_000_000L;
             Automation driver = new Automation(gui, null, () -> System.nanoTime() >= quietAt);
@@ -370,7 +370,7 @@ class AutomationTest {
             gui.root().children(label);
             Seams.of(gui).frame(W, H, NO_TEXT);
             label.text("moving");
-            assertTrue(gui.frameOwed(), "the precondition: the loop owes a frame");
+            assertTrue(Seams.of(gui).frameOwed(), "the precondition: the loop owes a frame");
 
             long quietAt = System.nanoTime() + 2_400_000_000L;
             Automation driver = new Automation(gui, null, () -> System.nanoTime() >= quietAt);
@@ -430,9 +430,9 @@ class AutomationTest {
             gui.root().children(gui.box().size(Length.dp(10), Length.dp(10)));
             // Before frame #1 there is no tree to read, and `ok v0` followed by `(no tree yet)` is the answer an
             // agent connecting at startup used to get (docs/plans/background-runs.md).
-            assertTrue(gui.frameOwed(), "a tree is owed its first frame");
+            assertTrue(Seams.of(gui).frameOwed(), "a tree is owed its first frame");
             Seams.of(gui).frame(W, H, NO_TEXT);
-            assertFalse(gui.frameOwed());
+            assertFalse(Seams.of(gui).frameOwed());
         }
     }
 
@@ -543,7 +543,7 @@ class AutomationTest {
             Seams.of(gui).frame(W, H, NO_TEXT);
 
             // A cancelled drag flying home: the application carries the pointer it sees, which is the driver's.
-            dev.vexelray.gui.core.input.PointerRide ride = gui.ridePointer();
+            dev.vexelray.gui.core.input.PointerRide ride = Seams.of(gui).ridePointer();
             assertTrue(ride.to(104, 102), "the pointer is where the ride started it, so the step is accepted");
             ride.end();
             Seams.of(gui).frame(W, H, NO_TEXT);

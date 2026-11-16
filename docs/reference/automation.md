@@ -747,7 +747,7 @@ view) and then rechecked once the frame carrying that scroll has been published;
 refused, naming which kind of unreachable it was — `is not visible`, `has no laid-out box`, `is scrolled out of
 view`. A row half out of the window is neither: it is clicked on the half that is there.
 
-**What `settle` does and does not promise.** It waits until the loop owes nothing (`Gui.frameOwed`): the wake,
+**What `settle` does and does not promise.** It waits until the loop owes nothing (`Seams.frameOwed`): the wake,
 the frame that took it until that frame has published, and every handler the frame dispatched until it has
 returned, so a click's own handler, which posts its mutation after the frame that dispatched it, is waited for
 too. It is woken by the debt being paid, not by a layout commit, because a frame that changed nothing publishes

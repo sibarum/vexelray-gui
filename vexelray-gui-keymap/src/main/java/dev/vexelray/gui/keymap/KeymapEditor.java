@@ -422,7 +422,7 @@ public final class KeymapEditor implements AutoCloseable {
     /** Stop recording. The capture node goes with the next render, and its claim with it. */
     private void disarm() {
         if (capture != null) {
-            gui.releaseClaimAny(capture);
+            Seams.of(gui).releaseClaimAny(capture);
         }
         recording = null;
     }

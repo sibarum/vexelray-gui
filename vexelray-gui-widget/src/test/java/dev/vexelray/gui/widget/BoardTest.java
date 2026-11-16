@@ -351,7 +351,7 @@ class BoardTest {
             move(h, 100, 80);
             h.frame();
 
-            assertFalse(h.gui.dragSession().drop().accepts(), "over its own gap, a card would only go home");
+            assertFalse(Seams.of(h.gui).dragSession().drop().accepts(), "over its own gap, a card would only go home");
         }
     }
 
@@ -369,7 +369,7 @@ class BoardTest {
             for (int y = 15; y < 590; y++) {
                 move(h, 100, y);
                 h.frame();
-                Drop drop = h.gui.dragSession().drop();
+                Drop drop = Seams.of(h.gui).dragSession().drop();
                 float slot = drop.accepts() ? drop.indicator().y() : 0f;   // home is the top slot here
                 assertTrue(slot >= lastSlot, "slots only advance as the card goes down: " + y);
                 assertTrue(slot - Math.max(lastSlot, 0f) <= CARD + 0.01f, "and one at a time: " + y);
@@ -655,7 +655,7 @@ class BoardTest {
             h.frame();
             h.frame();
 
-            assertFalse(h.gui.frameOwed(), "nothing changed, so nothing was written, so nothing is owed");
+            assertFalse(Seams.of(h.gui).frameOwed(), "nothing changed, so nothing was written, so nothing is owed");
         }
     }
 
@@ -671,7 +671,7 @@ class BoardTest {
             h.frame();
             h.frame();
 
-            assertFalse(h.gui.frameOwed());
+            assertFalse(Seams.of(h.gui).frameOwed());
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.canvas.Color;
 import sibarum.tactroller.api.Key;
 import dev.vexelray.gui.core.input.InputTopics;
@@ -250,8 +251,8 @@ class ColorPickerTest {
             shared.use(Color.rgb(0x00FF00));
             h.frame();
 
-            assertEquals(Color.rgb(0x00FF00), swatchOf(h, a, 0).background(h.gui.drawnTheme()));
-            assertEquals(Color.rgb(0x00FF00), swatchOf(h, b, 0).background(h.gui.drawnTheme()));
+            assertEquals(Color.rgb(0x00FF00), swatchOf(h, a, 0).background(Seams.of(h.gui).drawnTheme()));
+            assertEquals(Color.rgb(0x00FF00), swatchOf(h, b, 0).background(Seams.of(h.gui).drawnTheme()));
         }
     }
 

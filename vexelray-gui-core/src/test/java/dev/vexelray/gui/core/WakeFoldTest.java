@@ -96,7 +96,7 @@ class WakeFoldTest {
             Seams.of(gui).onWork(wakes::incrementAndGet);
             assertEquals(1, wakes.get(),
                     "the wake nobody heard is delivered to the listener that is wired: it has not been told");
-            assertTrue(gui.frameOwed(), "and the frame it stands for is still owed, so nothing reads as settled");
+            assertTrue(Seams.of(gui).frameOwed(), "and the frame it stands for is still owed, so nothing reads as settled");
 
             box.width(Length.rem(4));
             assertEquals(1, wakes.get(), "the frame is already owed, and saying so twice does not owe two");

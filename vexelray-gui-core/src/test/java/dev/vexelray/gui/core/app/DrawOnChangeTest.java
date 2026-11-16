@@ -43,7 +43,7 @@ class DrawOnChangeTest {
     /** Run one frame and answer whether it has anything new to show. */
     private static boolean frameDraws(Gui gui) {
         Seams.of(gui).frame(W, H, DrawOnChangeTest::noText);
-        return gui.takeDrawNeeded();
+        return Seams.of(gui).takeDrawNeeded();
     }
 
     @Test
@@ -93,7 +93,7 @@ class DrawOnChangeTest {
             gui.root().children(gui.box().width(Length.FILL).height(Length.FILL));
             frameDraws(gui);
             Seams.of(gui).frame(W + 50f, H, DrawOnChangeTest::noText);
-            assertTrue(gui.takeDrawNeeded(), "a resize relays out, and a relayout is owed a draw");
+            assertTrue(Seams.of(gui).takeDrawNeeded(), "a resize relays out, and a relayout is owed a draw");
         }
     }
 
@@ -130,7 +130,7 @@ class DrawOnChangeTest {
             box.background(gui.theme().color(Role.DANGER));
             Seams.of(gui).frame(W, H, DrawOnChangeTest::noText);   // run, but the host did not ask (a minimized window)
             Seams.of(gui).frame(W, H, DrawOnChangeTest::noText);
-            assertTrue(gui.takeDrawNeeded(), "the change is still owed to the first frame that is drawn");
+            assertTrue(Seams.of(gui).takeDrawNeeded(), "the change is still owed to the first frame that is drawn");
         }
     }
 
@@ -215,7 +215,7 @@ class DrawOnChangeTest {
                         posted[0] = false;
                     }
                     RetainedNode root = Seams.of(gui).frame(W, H, DrawOnChangeTest::noText);
-                    if (gui.takeDrawNeeded() && root != null && !root.children.isEmpty()) {
+                    if (Seams.of(gui).takeDrawNeeded() && root != null && !root.children.isEmpty()) {
                         drawn.set(root.children.get(0).spans());
                     }
                 }

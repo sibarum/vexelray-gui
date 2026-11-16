@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.edit.Change;
@@ -77,7 +78,7 @@ final class ValueUndo<T> {
         if (!enabled || Objects.equals(before, after)) {
             return;
         }
-        History history = gui.historyFor(node);
+        History history = Seams.of(gui).historyFor(node);
         if (history != null) {
             if (alone) {
                 history.barrier();

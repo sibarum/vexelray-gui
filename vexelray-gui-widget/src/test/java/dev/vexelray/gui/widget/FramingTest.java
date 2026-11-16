@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.Length;
@@ -19,8 +20,8 @@ class FramingTest {
 
     private static void assertFlush(HeadlessGui h, Node node, String what) {
         RetainedNode n = h.retained(node);
-        Color fill = n.background(h.gui.drawnTheme());
-        Color edge = n.borderColor(h.gui.drawnTheme());
+        Color fill = n.background(Seams.of(h.gui).drawnTheme());
+        Color edge = n.borderColor(Seams.of(h.gui).drawnTheme());
         assertTrue(fill.a() <= 0f, what + "'s well is painted: " + fill);
         assertTrue(edge.a() <= 0f, what + "'s hairline is painted: " + edge);
     }
@@ -32,15 +33,15 @@ class FramingTest {
             TextField flush = new TextField(h.gui, "on the card").frame(Framing.FLUSH);
             h.gui.root().children(well.node(), flush.node());
             h.frame();
-            assertTrue(h.retained(well.node()).background(h.gui.drawnTheme()).a() > 0f, "a field is in a well");
+            assertTrue(h.retained(well.node()).background(Seams.of(h.gui).drawnTheme()).a() > 0f, "a field is in a well");
             assertFlush(h, flush.node(), "a flush field");
             assertEquals(h.retained(well.node()).borderWidth(), h.retained(flush.node()).borderWidth());
             assertEquals(well.node().layout().rect().h(), flush.node().layout().rect().h());
 
             flush.frame(Framing.WELL);
             h.frame();
-            assertEquals(h.retained(well.node()).background(h.gui.drawnTheme()),
-                    h.retained(flush.node()).background(h.gui.drawnTheme()), "and back in a well");
+            assertEquals(h.retained(well.node()).background(Seams.of(h.gui).drawnTheme()),
+                    h.retained(flush.node()).background(Seams.of(h.gui).drawnTheme()), "and back in a well");
         }
     }
 

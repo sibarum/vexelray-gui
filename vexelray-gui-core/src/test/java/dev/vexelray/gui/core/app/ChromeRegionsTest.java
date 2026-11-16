@@ -174,9 +174,9 @@ class ChromeRegionsTest {
                     .windowRegion(WindowRegion.DRAG));
 
             RetainedNode root = Seams.of(gui).frame(400f, 300f, ChromeRegionsTest::noText);
-            HitRegions regions = ChromeRegions.of(root, gui.resizeBorderPx());
+            HitRegions regions = ChromeRegions.of(root, Seams.of(gui).resizeBorderPx());
 
-            assertEquals(16, gui.resizeBorderPx(), "dp resolves 1:1 at density 1");
+            assertEquals(16, Seams.of(gui).resizeBorderPx(), "dp resolves 1:1 at density 1");
             assertEquals(16, regions.resizeBorder());
             // And the rule it is worth having: the gutter resizes, the bar above it still drags.
             assertEquals(HitRegions.Zone.LEFT, regions.zone(8, 200, 400, 300, false, 16, 4));
@@ -192,7 +192,7 @@ class ChromeRegionsTest {
             gui.root().children(gui.box().width(Length.FILL).height(Length.dp(32)));
 
             HitRegions regions = ChromeRegions.of(Seams.of(gui).frame(400f, 300f, ChromeRegionsTest::noText),
-                    gui.resizeBorderPx());
+                    Seams.of(gui).resizeBorderPx());
 
             assertEquals(12, regions.resizeBorder());
             assertTrue(regions.caption().isEmpty());
@@ -204,9 +204,9 @@ class ChromeRegionsTest {
         try (Gui gui = new Gui(Atchung.create())) {
             gui.root().children(gui.box().width(Length.FILL).height(Length.dp(32)));
 
-            assertEquals(0, gui.resizeBorderPx());
+            assertEquals(0, Seams.of(gui).resizeBorderPx());
             assertSame(HitRegions.NONE,
-                    ChromeRegions.of(Seams.of(gui).frame(400f, 300f, ChromeRegionsTest::noText), gui.resizeBorderPx()));
+                    ChromeRegions.of(Seams.of(gui).frame(400f, 300f, ChromeRegionsTest::noText), Seams.of(gui).resizeBorderPx()));
         }
     }
 }

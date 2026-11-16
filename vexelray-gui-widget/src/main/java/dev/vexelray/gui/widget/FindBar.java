@@ -244,7 +244,7 @@ final class FindBar implements AutoCloseable {
      * one move, and a move that has since been overtaken, all ask the same question and get the same answer.
      */
     private void left() {
-        long now = gui.focusState().nodeId();
+        long now = Seams.of(gui).focusState().nodeId();
         if (shown && now != owner.id() && now != field.node().id()) {
             hide();
         }

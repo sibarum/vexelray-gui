@@ -106,7 +106,7 @@ class GraphicsChoicesTest {
     @Test
     void theOsSaysWhatReducedMotionIsUntilSomethingAsks(@TempDir Path dir) {
         try (Gui gui = gui()) {
-            gui.systemReducedMotion(true);
+            Seams.of(gui).systemReducedMotion(true);
             assertTrue(gui.reducedMotion(), "the user told the OS, and that is the default");
             assertFalse(gui.flatShading(), "the OS has no word on shading");
 
@@ -115,16 +115,16 @@ class GraphicsChoicesTest {
 
             gui.reducedMotion(false);
             assertFalse(gui.reducedMotion(), "the code asking says more than the OS");
-            gui.systemReducedMotion(true);
+            Seams.of(gui).systemReducedMotion(true);
             assertFalse(gui.reducedMotion(), "and once asked, the OS is only a default no longer in use");
         }
         try (Gui gui = gui()) {
-            gui.systemReducedMotion(true)
-                    .graphics(Settings.at(dir.resolve("s.properties")).putBoolean(Gui.REDUCED_MOTION, false));
+            Seams.of(gui).systemReducedMotion(true);
+            gui.graphics(Settings.at(dir.resolve("s.properties")).putBoolean(Gui.REDUCED_MOTION, false));
             assertFalse(gui.reducedMotion(), "the user's own setting says more than the OS");
         }
         try (Gui gui = gui()) {
-            gui.systemReducedMotion(null);
+            Seams.of(gui).systemReducedMotion(null);
             assertFalse(gui.reducedMotion(), "an OS that cannot say leaves motion on");
         }
     }
@@ -134,7 +134,8 @@ class GraphicsChoicesTest {
         withProperties(() -> {
             System.setProperty(Gui.REDUCED_MOTION_PROPERTY, "false");
             try (Gui gui = gui()) {
-                assertFalse(gui.systemReducedMotion(true).reducedMotion());
+                Seams.of(gui).systemReducedMotion(true);
+                assertFalse(gui.reducedMotion());
             }
         });
     }
@@ -151,12 +152,12 @@ class GraphicsChoicesTest {
 
             gui.focus(a);
             Seams.of(gui).frame(400f, 100f, GraphicsChoicesTest::noText);
-            assertEquals(1f, gui.focusState().shown(), "no fade: the ring is whole the frame focus arrives");
+            assertEquals(1f, Seams.of(gui).focusState().shown(), "no fade: the ring is whole the frame focus arrives");
 
             gui.reducedMotion(false).flatShading(true);   // the fade the application asked for comes back
             gui.focus(b);
             Seams.of(gui).frame(400f, 100f, GraphicsChoicesTest::noText);
-            assertTrue(gui.focusState().shown() < 1f, "flat shading does not stop the fade: " + gui.focusState());
+            assertTrue(Seams.of(gui).focusState().shown() < 1f, "flat shading does not stop the fade: " + Seams.of(gui).focusState());
         }
     }
 

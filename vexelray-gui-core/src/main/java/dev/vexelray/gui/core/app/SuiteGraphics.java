@@ -1,5 +1,6 @@
 package dev.vexelray.gui.core.app;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Gui;
 
 import java.nio.file.Path;
@@ -9,7 +10,7 @@ import java.nio.file.Path;
  * {@code ~/.vexelray/settings.properties} ({@link AppHome#of AppHome.of("vexelray")}, which {@code -Dvexelray.home}
  * moves). The same keys a tree reads from an application's own settings ({@link Gui#graphics}), so a user who copies
  * a line from one file to the other gets what they expect; read here, they are the suite's voice
- * ({@link Gui#suiteGraphics}), which an application's own code or settings still speak over.
+ * ({@link Seams#suiteGraphics}), which an application's own code or settings still speak over.
  *
  * <p>Written by the slow-frames offer ({@link SlowFrames}): when simplified graphics made a struggling machine fast
  * enough, it is saved here, so the next application launched on this machine starts with it, and when the user says
@@ -73,7 +74,7 @@ public final class SuiteGraphics {
 
     /** Tell {@code gui} what the user chose for every application. */
     public void applyTo(Gui gui) {
-        gui.suiteGraphics(flatShading, reducedMotion);
+        Seams.of(gui).suiteGraphics(flatShading, reducedMotion);
     }
 
     /** Save simplified graphics as the user's choice for every application. */

@@ -57,7 +57,7 @@ class TitleBarFloorTest {
     void theFloorFollowsDensity() {
         try (HeadlessGui h = new HeadlessGui()) {
             h.gui.root().children(new TitleBar(h.gui, WindowControls.NONE, "Test").node());
-            h.gui.dpi(2f);
+            Seams.of(h.gui).dpi(2f);
             h.frame().frame();
             assertEquals(new WindowFloor(2 * BAR_FLOOR_W, 2 * BAR_H), floor(h), "the bar is in dp, so is its floor");
         }

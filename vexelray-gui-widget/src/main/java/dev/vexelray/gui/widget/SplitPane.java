@@ -213,7 +213,7 @@ public final class SplitPane {
 
     /** The size of the sized pane. Applies at once and publishes nothing. */
     public SplitPane size(Length size) {
-        float em = Math.max(1f, gui.rootEmPx());
+        float em = Math.max(1f, Seams.of(gui).rootEmPx());
         this.sizeDp = size.scalarPx(LayoutContext.of(em * 100f, em * 100f), 0f)
                 / Math.max(0.0001f, Seams.of(gui).dpi().value());
         this.placed = size;

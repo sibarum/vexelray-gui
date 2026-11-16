@@ -175,11 +175,11 @@ class ProjectionTest {
             TypesetBlock block = h.show(deep);
             float base = h.frameAndFind(block).w;
 
-            h.gui.dpi(2f);
+            Seams.of(h.gui).dpi(2f);
             assertEquals(2 * base, h.frameAndFind(block).w, 1e-3,
                     "density is applied once, by dp, after the solve");
 
-            h.gui.dpi(1f);
+            Seams.of(h.gui).dpi(1f);
             h.gui.zoom(2f);
             float zoomed = h.frameAndFind(block).w;
             assertTrue(zoomed > base, "zooming in makes the block bigger");
@@ -200,7 +200,7 @@ class ProjectionTest {
             h.gui.zoom(2f);
             float zoomed = h.frameAndFind(block).w;
             h.gui.zoom(1f);
-            h.gui.dpi(2f);
+            Seams.of(h.gui).dpi(2f);
             float dense = h.frameAndFind(block).w;
 
             assertEquals(2 * base, zoomed, 1e-3, "zoom doubles a flat block");

@@ -128,7 +128,7 @@ class AskedTest {
 
             dx[0] = -30f;
             assertEquals(restX - 30f, find(frame(gui), child.id()).x, "carried by its parent's offset");
-            assertTrue(gui.takeDrawNeeded(), "a changed offset is drawn");
+            assertTrue(Seams.of(gui).takeDrawNeeded(), "a changed offset is drawn");
 
             strip.children(child, row(gui));   // a layout: the offset is put back on what it lays out
             assertEquals(restX - 30f, find(frame(gui), child.id()).x);
@@ -146,7 +146,7 @@ class AskedTest {
             Node strip = gui.box().width(Length.dp(100)).height(Length.dp(10));
             gui.root().children(strip);
             frame(gui);
-            gui.takeDrawNeeded();
+            Seams.of(gui).takeDrawNeeded();
             float[] factor = {1f};
             Seams.of(gui).ask((frame, out) -> {
                 out.stretch(strip, factor[0], 40f);
@@ -157,10 +157,10 @@ class AskedTest {
             RetainedNode n = find(frame(gui), strip.id());
             assertEquals(2.5f, n.drawnStretch);
             assertEquals(40f, n.drawnStretchX);
-            assertTrue(gui.takeDrawNeeded(), "a changed stretch is drawn");
+            assertTrue(Seams.of(gui).takeDrawNeeded(), "a changed stretch is drawn");
 
             frame(gui);
-            assertFalse(gui.takeDrawNeeded(), "the same stretch again is nothing to draw");
+            assertFalse(Seams.of(gui).takeDrawNeeded(), "the same stretch again is nothing to draw");
 
             factor[0] = 1f;
             assertEquals(1f, find(frame(gui), strip.id()).drawnStretch, "one is none");
@@ -177,7 +177,7 @@ class AskedTest {
             RetainedNode rest = find(frame(gui), picture.id());
             float restX = rest.x;
             float restW = rest.w;
-            gui.takeDrawNeeded();
+            Seams.of(gui).takeDrawNeeded();
             float[] factor = {1f};
             Seams.of(gui).ask((frame, out) -> {
                 out.scale(picture, factor[0]);
@@ -189,10 +189,10 @@ class AskedTest {
             assertEquals(3f, n.drawnScale);
             assertEquals(restX, n.x, "laid out where it was");
             assertEquals(restW, n.w, "its box does not grow");
-            assertTrue(gui.takeDrawNeeded(), "a changed scale is drawn");
+            assertTrue(Seams.of(gui).takeDrawNeeded(), "a changed scale is drawn");
 
             frame(gui);
-            assertFalse(gui.takeDrawNeeded(), "the same scale again is nothing to draw");
+            assertFalse(Seams.of(gui).takeDrawNeeded(), "the same scale again is nothing to draw");
 
             factor[0] = 1f;
             assertEquals(1f, find(frame(gui), picture.id()).drawnScale, "one is none");
@@ -212,7 +212,7 @@ class AskedTest {
             Node stage = gui.box().width(Length.dp(200)).height(Length.dp(100)).children(bar.children(button));
             gui.root().children(stage);
             frame(gui);
-            gui.takeDrawNeeded();
+            Seams.of(gui).takeDrawNeeded();
             float[] opacity = {1f};
             Seams.of(gui).ask((frame, out) -> {
                 out.opacity(bar, opacity[0]);
@@ -223,7 +223,7 @@ class AskedTest {
             RetainedNode root = frame(gui);
             RetainedNode b = find(root, button.id());
             assertEquals(0.5f, find(root, bar.id()).drawnOpacity);
-            assertTrue(gui.takeDrawNeeded(), "a changed opacity is drawn");
+            assertTrue(Seams.of(gui).takeDrawNeeded(), "a changed opacity is drawn");
             assertEquals(button.id(), dev.vexelray.gui.core.input.HitTest.at(root, b.x + 1, b.y + 1).id,
                     "half faded is still there to press");
 
@@ -232,10 +232,10 @@ class AskedTest {
             assertEquals(0f, find(root, bar.id()).drawnOpacity, "clamped");
             assertEquals(stage.id(), dev.vexelray.gui.core.input.HitTest.at(root, b.x + 1, b.y + 1).id,
                     "at nothing, the pointer passes to what is behind it");
-            gui.takeDrawNeeded();
+            Seams.of(gui).takeDrawNeeded();
 
             frame(gui);
-            assertFalse(gui.takeDrawNeeded(), "the same opacity again is nothing to draw");
+            assertFalse(Seams.of(gui).takeDrawNeeded(), "the same opacity again is nothing to draw");
         }
     }
 
@@ -250,23 +250,23 @@ class AskedTest {
             Seams.of(gui).ask(part);
 
             frame(gui);
-            assertEquals(Long.MAX_VALUE, gui.nanosUntilDue(), "at rest: no deadline of its own");
+            assertEquals(Long.MAX_VALUE, Seams.of(gui).nanosUntilDue(), "at rest: no deadline of its own");
 
             due[0] = clock.nanos + 1_000_000_000L;
             frame(gui);
-            assertEquals(1_000_000_000L, gui.nanosUntilDue(), "due in a second: park a second");
+            assertEquals(1_000_000_000L, Seams.of(gui).nanosUntilDue(), "due in a second: park a second");
 
             clock.nanos += 400_000_000L;
-            assertEquals(600_000_000L, gui.nanosUntilDue(), "measured on the tree's clock");
+            assertEquals(600_000_000L, Seams.of(gui).nanosUntilDue(), "measured on the tree's clock");
 
             due[0] = clock.nanos;
             frame(gui);
-            assertEquals(0L, gui.nanosUntilDue(), "due now: the next frame at once");
-            assertTrue(gui.frameOwed(), "and the frame is owed");
+            assertEquals(0L, Seams.of(gui).nanosUntilDue(), "due now: the next frame at once");
+            assertTrue(Seams.of(gui).frameOwed(), "and the frame is owed");
 
             Seams.of(gui).unask(part);
             frame(gui);
-            assertEquals(Long.MAX_VALUE, gui.nanosUntilDue(), "no longer asked, no longer due");
+            assertEquals(Long.MAX_VALUE, Seams.of(gui).nanosUntilDue(), "no longer asked, no longer due");
         }
     }
 }

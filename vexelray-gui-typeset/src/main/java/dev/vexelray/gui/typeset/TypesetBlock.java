@@ -150,7 +150,7 @@ public final class TypesetBlock implements AutoCloseable {
      * deliberately <b>not</b> density, which {@link Length#dp} applies when the coordinates resolve.
      */
     private float basisPx() {
-        return gui.rootEmPx() * Seams.of(gui).zoom().value();
+        return Seams.of(gui).rootEmPx() * Seams.of(gui).zoom().value();
     }
 
     /** Drop the basis subscriptions. The nodes stay: removing the block from the tree is the caller's business,

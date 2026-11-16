@@ -213,11 +213,11 @@ class PaintMotionTest {
             Recording paint = new Recording();
             gui.paintMotion(paint);
             Seams.of(gui).frame(400f, 300f, PaintMotionTest::noText);
-            gui.takeDrawNeeded();
+            Seams.of(gui).takeDrawNeeded();
 
             paint.moving = true;
             Seams.of(gui).frame(400f, 300f, PaintMotionTest::noText);
-            assertTrue(gui.takeDrawNeeded(), "a fade on its way draws a different frame next");
+            assertTrue(Seams.of(gui).takeDrawNeeded(), "a fade on its way draws a different frame next");
         }
     }
 

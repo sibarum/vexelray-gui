@@ -150,7 +150,7 @@ public final class KronoGui implements AutoCloseable {
                     dev.vexelray.gui.core.Timing.Curve.IN_OUT_CUBIC, Ease.IN_OUT_CUBIC));
 
     private void registerClock() {
-        gui.animationClock(new dev.vexelray.gui.core.AnimationClock() {
+        Seams.of(gui).animationClock(new dev.vexelray.gui.core.AnimationClock() {
             @Override
             public void advance(java.time.Duration step) {
                 // Elapsed is measured from the origin and logical time trails it by the slip, so the slip is

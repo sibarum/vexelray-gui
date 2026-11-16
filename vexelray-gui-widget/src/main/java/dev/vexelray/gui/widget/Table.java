@@ -615,7 +615,7 @@ public final class Table<T> implements AutoCloseable {
     }
 
     private LayoutContext context() {
-        return new LayoutContext(gui.rootEmPx(), Seams.of(gui).zoom().value(), Seams.of(gui).dpi().value(),
+        return new LayoutContext(Seams.of(gui).rootEmPx(), Seams.of(gui).zoom().value(), Seams.of(gui).dpi().value(),
                 Seams.of(gui).viewport().value().width(), Seams.of(gui).viewport().value().height());
     }
 

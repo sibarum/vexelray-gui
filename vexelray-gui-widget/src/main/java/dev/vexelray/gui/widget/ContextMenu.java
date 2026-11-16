@@ -216,8 +216,8 @@ public final class ContextMenu implements MenuPresenter {
             return dp.v();
         }
         float zoom = Seams.of(gui).zoom().value();
-        return inset.scalarPx(new dev.vexelray.gui.core.layout.LayoutContext(gui.rootEmPx(), zoom, dpi, 0f, 0f,
-                gui.rootEmPx() * zoom * dpi, gui.theme()), 0f) / dpi;
+        return inset.scalarPx(new dev.vexelray.gui.core.layout.LayoutContext(Seams.of(gui).rootEmPx(), zoom, dpi, 0f, 0f,
+                Seams.of(gui).rootEmPx() * zoom * dpi, gui.theme()), 0f) / dpi;
     }
 
     /** A line's icon: a little larger than its words, so its detail reads, in a cell a little larger again. */

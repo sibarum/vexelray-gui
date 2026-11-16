@@ -723,7 +723,7 @@ public final class ListView<T> implements AutoCloseable {
     private float rowPx() {
         return Length.rem(rowRem).scalarPx(
                 new dev.vexelray.gui.core.layout.LayoutContext(
-                        gui.rootEmPx(), Seams.of(gui).zoom().value(), Seams.of(gui).dpi().value(),
+                        Seams.of(gui).rootEmPx(), Seams.of(gui).zoom().value(), Seams.of(gui).dpi().value(),
                         Seams.of(gui).viewport().value().width(), Seams.of(gui).viewport().value().height()),
                 0f);
     }

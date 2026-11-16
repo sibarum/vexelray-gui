@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
@@ -27,7 +28,7 @@ class ListViewMarksTest {
     }
 
     private static Color fill(HeadlessGui h, ListView<String> list, String item) {
-        return h.retained(list.rowNode(item)).background(h.gui.drawnTheme());
+        return h.retained(list.rowNode(item)).background(Seams.of(h.gui).drawnTheme());
     }
 
     @Test

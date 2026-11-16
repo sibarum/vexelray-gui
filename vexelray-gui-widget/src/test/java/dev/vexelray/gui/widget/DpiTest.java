@@ -30,7 +30,7 @@ class DpiTest {
             h.frame();
             assertEquals(32f, box.layout().rect().w(), 0.5f, "2rem = 32px at density 1");
 
-            h.gui.dpi(2f);
+            Seams.of(h.gui).dpi(2f);
             h.frame();
             assertEquals(64f, box.layout().rect().w(), 0.5f,
                     "at density 2 the same 2rem occupies twice the pixels — and the same physical size");
@@ -44,7 +44,7 @@ class DpiTest {
             Node box = h.gui.box().width(Length.rem(2)).height(Length.rem(2));
             h.gui.root().children(box);
 
-            h.gui.dpi(2f);
+            Seams.of(h.gui).dpi(2f);
             h.gui.zoom(1.5f);
             h.frame();
             assertEquals(96f, box.layout().rect().w(), 0.5f, "32 * 2 * 1.5");
@@ -75,7 +75,7 @@ class DpiTest {
             assertEquals(40f, em.layout().rect().w(), 0.5f, "while em follows the user's zoom");
 
             h.gui.zoom(1f);
-            h.gui.dpi(2f);
+            Seams.of(h.gui).dpi(2f);
             h.frame();
             assertEquals(40f, dp.layout().rect().w(), 0.5f,
                     "but density does move it: dp is density-independent, not device pixels");
@@ -114,7 +114,7 @@ class DpiTest {
             h.frame();
             long version = h.gui.layoutSnapshot().version();
 
-            h.gui.dpi(2f);
+            Seams.of(h.gui).dpi(2f);
             h.frame();
 
             org.junit.jupiter.api.Assertions.assertTrue(h.gui.layoutSnapshot().version() > version);
@@ -158,7 +158,7 @@ class DpiTest {
     @Test
     void inputMustArriveInTheSpaceTheLayoutRanIn() {
         try (HeadlessGui h = new HeadlessGui()) {
-            h.gui.dpi(2f);
+            Seams.of(h.gui).dpi(2f);
             Stack s = stack(h);
             assertEquals(128f, s.first.layout().rect().h(), 0.5f, "4rem is 128 framebuffer px at density 2");
 

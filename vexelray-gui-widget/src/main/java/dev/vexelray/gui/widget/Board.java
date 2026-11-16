@@ -1164,7 +1164,7 @@ public final class Board<T> {
             at.put(deck, new float[] {l.scrollX(), l.scrollY()});
         }
         h.scrolledAt = at;
-        dev.vexelray.gui.core.input.FocusState focus = gui.focusState();
+        dev.vexelray.gui.core.input.FocusState focus = Seams.of(gui).focusState();
         card.rimFloor = focus.nodeId() == card.face.id() && gui.theme().focusRing().shows(focus.cause(), false)
                 ? 1f : 0f;
         h.lifted = true;
@@ -1240,7 +1240,7 @@ public final class Board<T> {
         flight.scrollBacks = back;
         flight.gripX = h.grabX;
         flight.gripY = h.grabY;
-        flight.ride = gui.ridePointer();
+        flight.ride = Seams.of(gui).ridePointer();
         gui.focus(flight.card.face);
     }
 
@@ -1598,7 +1598,7 @@ public final class Board<T> {
         if (give <= 0f && !card.pullPainted) {
             return;
         }
-        float em = gui.rootEmPx() * Seams.of(gui).zoom().value() * dpi();
+        float em = Seams.of(gui).rootEmPx() * Seams.of(gui).zoom().value() * dpi();
         card.carrier.translate(card.pullX * give / em, card.pullY * give / em);
         card.pullPainted = give > 0f;
     }

@@ -68,17 +68,17 @@ class TransitionsWalkTest {
             float bTop = find(at(krono, 32), b.id()).y;
             assertTrue(bTop > aTop);
 
-            long before = gui.displaceWalks();
+            long before = Seams.of(gui).displaceWalks();
             for (int t = 48; t <= 200; t += 16) {
                 at(krono, t);
             }
-            assertEquals(before, gui.displaceWalks(), "Transitions installed, nothing moving: no walk");
+            assertEquals(before, Seams.of(gui).displaceWalks(), "Transitions installed, nothing moving: no walk");
 
             list.children(b, a);
             RetainedNode moved = find(at(krono, 200), b.id());
             assertEquals(bTop, moved.y, 0.01f, "drawn where it was in the frame the reorder lands");
             assertFalse(moves.settled());
-            long during = gui.displaceWalks();
+            long during = Seams.of(gui).displaceWalks();
             assertTrue(during > before, "a move is still walked");
 
             RetainedNode half = find(at(krono, 250), b.id());
@@ -88,11 +88,11 @@ class TransitionsWalkTest {
             at(krono, 316);
             assertTrue(moves.settled());
             assertEquals(aTop, find(at(krono, 332), b.id()).y, "arrived exactly");
-            long after = gui.displaceWalks();
+            long after = Seams.of(gui).displaceWalks();
             for (int t = 348; t <= 500; t += 16) {
                 at(krono, t);
             }
-            assertEquals(after, gui.displaceWalks(), "the walks stop once the slide has arrived");
+            assertEquals(after, Seams.of(gui).displaceWalks(), "the walks stop once the slide has arrived");
             assertEquals(aTop, find(at(krono, 516), b.id()).y);
         }
     }

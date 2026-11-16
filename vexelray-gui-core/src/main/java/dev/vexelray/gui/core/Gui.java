@@ -185,7 +185,7 @@ public final class Gui implements AutoCloseable {
     /**
      * What the loop still owes this tree — a wake not yet taken, the frame that took it, the handlers that frame
      * dispatched — as one count that never touches zero while work is handed between them. What
-     * {@link #frameOwed} answers from; {@link #woken} alone is cleared at the top of the frame, and a reader that
+     * {@code Seams.frameOwed} answers from; {@link #woken} alone is cleared at the top of the frame, and a reader that
      * asked it was told "settled" while the click it had just sent was still being dispatched.
      */
     private final Owed owed = new Owed();
@@ -681,47 +681,6 @@ public final class Gui implements AutoCloseable {
         return this;
     }
 
-    /**
-     * {@link #resizeBorder} in pixels, as of the last {@link dev.vexelray.gui.core.spi.Seams#frame} — resolved there so it answers for the same
-     * zoom and density that frame was laid out at. {@code 0} means "the platform's own".
-     */
-    public int resizeBorderPx() {
-        return metrics.resizeBorderPx();
-    }
-
-    /**
-     * The root em in pixels before zoom and DPI — the flat basis every {@link Length#em} resolves against
-     * ({@code em = v · rootEmPx · zoom · dpi}, §6). A constant today, and exposed rather than the whole
-     * {@link dev.vexelray.gui.core.layout.LayoutContext}, which is viewport-dependent and would couple a caller
-     * to a layout type.
-     *
-     * <p>Not a {@code State}, unlike {@link #zoom()} and {@link #dpi()}, because nothing can change it. If it ever
-     * becomes settable it becomes a {@code State} like the other two, and a caller that already subscribes to
-     * those has somewhere obvious to add it.
-     *
-     * <p><b>Who needs it:</b> anything that must solve in pixels before handing coordinates back as
-     * {@code Length}s. {@code vexelray-gui-typeset} is the case that asked for it — its tone map has a physical
-     * legibility floor, so it cannot work in em and defer (docs/reference/typeset.md §4.3).
-     */
-    public float rootEmPx() {
-        return metrics.rootEmPx();
-    }
-
-    /**
-     * Set the display density (see {@link #dpi()}), clamped to the range {@link Metrics} declares.
-     *
-     * <p><b>Feed this from the real surface scale, and lay out in the same space input arrives in.</b> The
-     * framework lays out in whatever viewport {@link dev.vexelray.gui.core.spi.Seams#frame} is handed and hit-tests input against those rects,
-     * so the two must be the same coordinate space. On a Retina-class display, points and pixels differ by this
-     * factor: lay out in framebuffer pixels and deliver input in {@code CLIENT} (point) space and every hit test
-     * is out by it. On a 1:1 display the two spaces coincide, which is exactly why the mismatch survives
-     * development on such a machine and surfaces on the first dense one.
-     */
-    public Gui dpi(float scale) {
-        scale(() -> metrics.dpi(scale));
-        return this;
-    }
-
     /** The latest semantic snapshot (never null; {@link SemanticSnapshot#EMPTY} before the first layout). */
     public SemanticSnapshot semanticSnapshot() {
         return readModels.semanticSnapshot();
@@ -813,11 +772,6 @@ public final class Gui implements AutoCloseable {
     public Gui transfer(Transfer held) {
         transfers.hold(held);
         return this;
-    }
-
-    /** The drag in flight over this tree, or null — for a renderer drawing the ghost and the drop indicator. */
-    public DragSession dragSession() {
-        return input.dragSession();
     }
 
     private Gui watchResize(Node node, java.util.function.Consumer<NodeLayout> handler) {
@@ -995,17 +949,6 @@ public final class Gui implements AutoCloseable {
         return this;
     }
 
-    /** {@link #releaseClaim(Node, Trigger)}, kept so code compiled against it before still links. */
-    public Gui releaseClaim(Node node, Shortcut chord) {
-        return releaseClaim(node, (Trigger) chord);
-    }
-
-    /** Drop {@code node}'s {@link dev.vexelray.gui.core.spi.Seams#claimAny wildcard claim}; its claims on named chords stay. */
-    public Gui releaseClaimAny(Node node) {
-        input.releaseClaimAny(node.id());
-        return this;
-    }
-
     /**
      * Bind the conventional undo chords — Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y — to {@code history}, claimed by
      * {@code node} at {@code scope}.
@@ -1029,19 +972,9 @@ public final class Gui implements AutoCloseable {
     }
 
     /**
-     * The history {@code node}'s edits belong in: the one bound ({@link #history(Node, History, ClaimScope)}) on
-     * the nearest ancestor-or-self, else the window's ({@link #history(History)}), else null. A widget records here
-     * rather than keeping a stack of its own, so that what the user typed in a field is undone with everything
-     * else they did in the window, and by the same Ctrl+Z (docs/plans/undo.md §5).
-     *
-     * <p>Safe from any thread: the ancestry is read from the published semantic snapshot, never the live tree, so
-     * a node built since the last frame resolves to the window's history until it has been laid out once.
+     * The history the node {@code nodeId}'s edits belong in: what a menu opened on a node asks, and what
+     * {@code Seams.historyFor} answers a widget with.
      */
-    public History historyFor(Node node) {
-        return historyFor(node.id());
-    }
-
-    /** {@link #historyFor(Node)} by id — what a menu opened on a node asks. */
     private History historyFor(long nodeId) {
         dev.vexelray.gui.core.layout.SemanticSnapshot sem = semanticSnapshot();
         for (long id = nodeId; id != -1; ) {
@@ -1093,13 +1026,6 @@ public final class Gui implements AutoCloseable {
     }
 
     /**
-     * Where keyboard focus is right now, how it got there, and whether the window is in front — the value the
-     * renderer draws the focus ring from (see {@link dev.vexelray.gui.core.style.FocusRing}).
-     */
-    public dev.vexelray.gui.core.input.FocusState focusState() {
-        return input.focusState();
-    }
-    /**
      * Declare the cursor shape over {@code node} and its descendants ({@code null} to clear).
      *
      * <p>Most affordances need no declaration: the framework already knows a node is clickable because it has
@@ -1133,13 +1059,6 @@ public final class Gui implements AutoCloseable {
     }
 
 
-    /**
-     * Begin carrying the pointer along with an animation, until the hand takes it back — see
-     * {@link dev.vexelray.gui.core.input.PointerRide}. Safe from any thread.
-     */
-    public dev.vexelray.gui.core.input.PointerRide ridePointer() {
-        return input.ridePointer();
-    }
 
     /**
      * What letting go of the button means during a drag: {@link dev.vexelray.gui.core.drop.DragRelease#KEEP} (the
@@ -1288,36 +1207,6 @@ public final class Gui implements AutoCloseable {
     }
 
     /**
-     * What the operating system says about reduced motion — Windows' "Animation effects" off, macOS's "Reduce
-     * motion", a Linux desktop's animations disabled — as {@code dev.vexelray.os.NativePlatform#reducedMotion}
-     * reports it; {@code null} where it cannot say. The default {@link #reducedMotion()} has until the code or the
-     * user's settings ask, because a user who needs motion reduced has already said so once, to the OS.
-     *
-     * <p>{@code GuiApp} tells every tree it presents; a tree with no window (a test, a headless capture) is never
-     * told, and keeps motion. Safe from any thread; takes effect from the next frame.
-     */
-    public Gui systemReducedMotion(Boolean reduced) {
-        reducedMotion.system(reduced);
-        applyMotionKnobs();
-        requestFrame();
-        return this;
-    }
-
-    /**
-     * What the user chose for every VexelRay application — {@code null} for a choice they have not made — over the
-     * OS's word and under anything this application's code or settings ask. {@code GuiApp} reads it from the suite's
-     * store ({@code SuiteGraphics}) and tells every tree it presents; it is also how simplified graphics is switched on
-     * when a struggling machine is offered it, without touching what the application itself asked.
-     */
-    public Gui suiteGraphics(Boolean flat, Boolean reduced) {
-        flatShading.suite(flat);
-        reducedMotion.suite(reduced);
-        applyMotionKnobs();
-        requestFrame();
-        return this;
-    }
-
-    /**
      * Simplified graphics: {@link #flatShading(boolean) flat shading} and {@link #reducedMotion(boolean) reduced
      * motion} together, the setting for a machine that should spend as little as it can on drawing.
      */
@@ -1386,23 +1275,6 @@ public final class Gui implements AutoCloseable {
     }
 
     /**
-     * The theme the tree is drawn in: the last one {@link #theme(Theme)} asked for whose edit the tree has applied.
-     * The renderer's, so that a swap is drawn in the same frame its fades start; everything else asks {@link #theme()}.
-     */
-    public Theme drawnTheme() {
-        return reconciler.theme();
-    }
-
-    /**
-     * The theme the tree was drawn in before its last swap, or null before any: what a named colour that no node's
-     * channel holds (a span's, a picture mark's, a tint) fades from, as far as {@code PaintMotion.Channel.THEME} says.
-     * The renderer's, beside {@link #drawnTheme()}.
-     */
-    public Theme drawnThemeBefore() {
-        return reconciler.themeBefore();
-    }
-
-    /**
      * Ask for the next frame to be <em>drawn</em>, for a change the tree cannot see. Safe from any thread; any
      * number of calls before the frame arrives ask for one draw.
      *
@@ -1414,28 +1286,6 @@ public final class Gui implements AutoCloseable {
     public void requestFrame() {
         frameRequested.set(true);
         wake("frame requested");
-    }
-
-    /**
-     * Whether the frame just run has something new to show, and clear it — the host's question between
-     * {@link dev.vexelray.gui.core.spi.Seams#frame} and drawing. A host that does not ask simply draws every frame, as before.
-     *
-     * <p>GUI thread, after {@link dev.vexelray.gui.core.spi.Seams#frame}. Not cleared by {@code frame} itself: a frame that runs and is not drawn
-     * (a minimized window still drains) leaves the change owed to the next one that is.
-     */
-    public boolean takeDrawNeeded() {
-        boolean was = drawNeeded;
-        drawNeeded = false;
-        return was;
-    }
-
-    /**
-     * The causes of the tree's edits that changed what is drawn since the last call, and clear them, as
-     * {@link Reconciler#takeDrawnCauses} says them: for the host's row of the draw that shows them. GUI thread, as it
-     * draws.
-     */
-    public String takeDrawnCauses() {
-        return reconciler.takeDrawnCauses();
     }
 
     /** Install the clipboard implementation text widgets use (default: an in-memory, process-local one). */
@@ -1713,41 +1563,6 @@ public final class Gui implements AutoCloseable {
     }
 
     /**
-     * Whether the loop still owes this tree anything: a wake no frame has taken, a frame that has taken one and
-     * not yet published, a handler that frame dispatched and that has not returned — or the tree's first frame,
-     * which a new tree is owed from the start.
-     *
-     * <p>The read side of the wake, for anything that needs to know whether the tree has settled: chiefly the
-     * automation driver's {@code settle}, which waits for a mutation to be reflected before it reads or clicks
-     * again (docs/reference/automation.md §5). It is one count rather than the wake flag because the flag is
-     * cleared at the top of the frame, and a reader that asked it between there and the publish — in 0.1, or while the
-     * click's handler ran on its worker — was told nothing was owed; see {@link Owed}.
-     *
-     * <p><b>What it does not say.</b> Work the application starts for itself — on {@link #async}, on a thread of
-     * its own, on its clock — is not the loop's debt, and this reports false while it is in flight. So this
-     * answers "has the loop caught up with what it has been told, and with the handlers that told it more",
-     * exactly, and never "is the application finished thinking". A caller that needs the second has to wait on
-     * the application's own state, which only the application can name.
-     */
-    public boolean frameOwed() {
-        return owed.any();
-    }
-
-    /**
-     * Block until {@link #frameOwed} is false, bounded — {@code true} once it is, {@code false} if it still is
-     * when {@code timeout} runs out. Woken by the payment that clears the debt rather than by a publish, since a
-     * frame that changed nothing publishes nothing and a wait on the next commit would run to its timeout.
-     */
-    public boolean awaitNothingOwed(long timeout, java.util.concurrent.TimeUnit unit) throws InterruptedException {
-        return owed.awaitPaid(timeout, unit);
-    }
-
-    /** What {@link #frameOwed} is owed, as a phrase a refusal can quote: {@code "frame still owed"}, {@code "a handler still running"}. */
-    public String whatIsOwed() {
-        return owed.describe();
-    }
-
-    /**
      * Attach the source that says how far behind its laid-out position each node is drawn — see
      * {@link LayoutMotion}. {@link LayoutMotion#NONE} (the default) draws everything exactly where layout put it.
      *
@@ -1764,15 +1579,6 @@ public final class Gui implements AutoCloseable {
     /** The attached motion source, or {@link LayoutMotion#NONE}. */
     public LayoutMotion motion() {
         return motion;
-    }
-
-    /**
-     * How many times the frame has walked the tree to displace it ({@link LayoutMotion}). Public, unlike
-     * {@link #presenceWalks}, because the motion sources it measures live in other modules and their tests are the
-     * ones that can say whether a still tree walks nothing.
-     */
-    public long displaceWalks() {
-        return displaceWalks;
     }
 
     /**
@@ -1842,12 +1648,8 @@ public final class Gui implements AutoCloseable {
         return c == null ? System.nanoTime() : c.monoNanos();
     }
 
-    /**
-     * How long the loop may park before this tree's asked halves are next due: zero when one wants the next frame,
-     * {@link Long#MAX_VALUE} when every one is at rest. A host takes the least of this and its own deadlines, so a part
-     * that changes every second costs one frame a second and a still one none (frame-contract.md B).
-     */
-    public long nanosUntilDue() {
+    /** Seams.nanosUntilDue: how long the loop may park before this tree's asked halves are next due. */
+    private long nanosUntilDue() {
         long at = due;
         if (at == Frame.NEVER) {
             return Long.MAX_VALUE;
@@ -1925,20 +1727,6 @@ public final class Gui implements AutoCloseable {
             changed = false;
             return was;
         }
-    }
-
-    /**
-     * Register the clock this tree's animations run on, for a run with no frame loop to tick it — see
-     * {@link AnimationClock}. The clock's own module calls this when it is attached; last call wins.
-     */
-    public Gui animationClock(AnimationClock clock) {
-        this.animationClock = java.util.Objects.requireNonNull(clock, "clock");
-        return this;
-    }
-
-    /** The registered animation clock, or {@code null} when nothing animates on one. */
-    public AnimationClock animationClock() {
-        return animationClock;
     }
 
     private RetainedNode frameBody(float viewportW, float viewportH, TextMeasurer tm) {
@@ -2537,6 +2325,123 @@ public final class Gui implements AutoCloseable {
         @Override
         public WindowFloor windowFloor() {
             return windowFloor;
+        }
+
+        @Override
+        public boolean takeDrawNeeded() {
+            boolean was = drawNeeded;
+            drawNeeded = false;
+            return was;
+        }
+
+        @Override
+        public String takeDrawnCauses() {
+            return reconciler.takeDrawnCauses();
+        }
+
+        @Override
+        public Theme drawnTheme() {
+            return reconciler.theme();
+        }
+
+        @Override
+        public Theme drawnThemeBefore() {
+            return reconciler.themeBefore();
+        }
+
+        @Override
+        public int resizeBorderPx() {
+            return metrics.resizeBorderPx();
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams dpi(float scale) {
+            scale(() -> metrics.dpi(scale));
+            return this;
+        }
+
+        @Override
+        public float rootEmPx() {
+            return metrics.rootEmPx();
+        }
+
+        @Override
+        public boolean frameOwed() {
+            return owed.any();
+        }
+
+        @Override
+        public boolean awaitNothingOwed(long timeout, java.util.concurrent.TimeUnit unit) throws InterruptedException {
+            return owed.awaitPaid(timeout, unit);
+        }
+
+        @Override
+        public String whatIsOwed() {
+            return owed.describe();
+        }
+
+        @Override
+        public long nanosUntilDue() {
+            return Gui.this.nanosUntilDue();
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams animationClock(AnimationClock clock) {
+            Gui.this.animationClock = java.util.Objects.requireNonNull(clock, "clock");
+            return this;
+        }
+
+        @Override
+        public AnimationClock animationClock() {
+            return Gui.this.animationClock;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams systemReducedMotion(Boolean reduced) {
+            reducedMotion.system(reduced);
+            applyMotionKnobs();
+            requestFrame();
+            return this;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams suiteGraphics(Boolean flat, Boolean reduced) {
+            flatShading.suite(flat);
+            reducedMotion.suite(reduced);
+            applyMotionKnobs();
+            requestFrame();
+            return this;
+        }
+
+        @Override
+        public long displaceWalks() {
+            return displaceWalks;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.input.FocusState focusState() {
+            return input.focusState();
+        }
+
+        @Override
+        public History historyFor(Node node) {
+            return Gui.this.historyFor(node.id());
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams releaseClaimAny(Node node) {
+            input.releaseClaimAny(node.id());
+            return this;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.input.PointerRide ridePointer() {
+            return input.ridePointer();
+        }
+
+        @Override
+        public DragSession dragSession() {
+            return input.dragSession();
         }
 
         @Override

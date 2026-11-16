@@ -77,11 +77,11 @@ class DisplaceWalkTest {
             gui.motion(s);
             gui.root().children(gui.column().children(row(gui), row(gui)));
             frame(gui);
-            long before = gui.displaceWalks();
+            long before = Seams.of(gui).displaceWalks();
             for (int i = 0; i < 5; i++) {
                 frame(gui);
             }
-            assertEquals(before, gui.displaceWalks(), "nothing in flight and nothing displaced: no walk");
+            assertEquals(before, Seams.of(gui).displaceWalks(), "nothing in flight and nothing displaced: no walk");
         }
     }
 
@@ -96,17 +96,17 @@ class DisplaceWalkTest {
 
             s.target = a.id();
             s.dy = 7f;
-            long before = gui.displaceWalks();
+            long before = Seams.of(gui).displaceWalks();
             assertEquals(restY + 7f, find(frame(gui), a.id()).y, "drawn displaced while active");
-            assertEquals(before + 1, gui.displaceWalks());
+            assertEquals(before + 1, Seams.of(gui).displaceWalks());
 
             s.dy = 0f;
             assertEquals(restY, find(frame(gui), a.id()).y, "the walk after the last displaced frame writes zeros");
-            assertEquals(before + 2, gui.displaceWalks());
+            assertEquals(before + 2, Seams.of(gui).displaceWalks());
 
             frame(gui);
             frame(gui);
-            assertEquals(before + 2, gui.displaceWalks(), "and then it stops");
+            assertEquals(before + 2, Seams.of(gui).displaceWalks(), "and then it stops");
             assertEquals(restY, find(frame(gui), a.id()).y);
         }
     }
@@ -122,12 +122,12 @@ class DisplaceWalkTest {
             gui.root().children(list);
             frame(gui);
             frame(gui);
-            long before = gui.displaceWalks();
+            long before = Seams.of(gui).displaceWalks();
 
             list.arrange(b, a);
             frame(gui);
             assertTrue(s.moves > 0, "settle still reports the reorder");
-            assertEquals(before, gui.displaceWalks(), "a source that started nothing is still not walked");
+            assertEquals(before, Seams.of(gui).displaceWalks(), "a source that started nothing is still not walked");
         }
     }
 
@@ -176,10 +176,10 @@ class DisplaceWalkTest {
             gui.motion(silent);
             gui.root().children(row(gui));
             frame(gui);
-            long before = gui.displaceWalks();
+            long before = Seams.of(gui).displaceWalks();
             frame(gui);
             frame(gui);
-            assertEquals(before + 2, gui.displaceWalks(), "a source due now is walked every frame");
+            assertEquals(before + 2, Seams.of(gui).displaceWalks(), "a source due now is walked every frame");
         }
     }
 }

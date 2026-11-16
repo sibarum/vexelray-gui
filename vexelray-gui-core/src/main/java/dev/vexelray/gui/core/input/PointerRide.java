@@ -4,7 +4,7 @@ package dev.vexelray.gui.core.input;
  * The application carrying the pointer along with something it is animating, until the hand takes it back.
  *
  * <pre>{@code
- * PointerRide ride = gui.ridePointer();
+ * PointerRide ride = Seams.of(gui).ridePointer();
  * ramp.run(p -> { Point at = cardAt(p); card.floatAt(at); if (!ride.to(at.x() + grabX, at.y() + grabY)) ... },
  *          ride::end);
  * }</pre>

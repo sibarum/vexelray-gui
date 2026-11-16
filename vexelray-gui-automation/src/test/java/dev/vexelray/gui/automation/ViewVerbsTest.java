@@ -189,7 +189,7 @@ class ViewVerbsTest {
     void resizeTakesEmResolvedAtTheCurrentZoom() {
         try (Gui gui = deterministic()) {
             Automation automation = new Automation(gui, new FakeWindow(800, 600, 100, 100));
-            float em = gui.rootEmPx() * Seams.of(gui).zoom().value() * Seams.of(gui).dpi().value();
+            float em = Seams.of(gui).rootEmPx() * Seams.of(gui).zoom().value() * Seams.of(gui).dpi().value();
             String out = driven(gui, x -> automation.command("resize 40em 30em"));
             assertEquals("ok " + Math.round(40 * em) + "x" + Math.round(30 * em), out);
         }

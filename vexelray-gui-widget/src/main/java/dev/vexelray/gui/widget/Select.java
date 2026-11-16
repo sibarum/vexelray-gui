@@ -569,8 +569,8 @@ public final class Select<T> implements AutoCloseable {
     private LayoutContext basis() {
         float zoom = Seams.of(gui).zoom().value();
         float dpi = Seams.of(gui).dpi().value();
-        return new LayoutContext(gui.rootEmPx(), zoom, dpi, Seams.of(gui).viewport().value().width(),
-                Seams.of(gui).viewport().value().height(), gui.rootEmPx() * zoom * dpi, gui.theme());
+        return new LayoutContext(Seams.of(gui).rootEmPx(), zoom, dpi, Seams.of(gui).viewport().value().width(),
+                Seams.of(gui).viewport().value().height(), Seams.of(gui).rootEmPx() * zoom * dpi, gui.theme());
     }
 
     // ------------------------------------------------------------------ the strip, and going away

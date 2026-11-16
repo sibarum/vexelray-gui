@@ -349,7 +349,7 @@ final class GuiWindow implements AutoCloseable {
             beforeFrame.run();
         }
         updated = update();
-        if (gui == null || gui.takeDrawNeeded()) {
+        if (gui == null || Seams.of(gui).takeDrawNeeded()) {
             drawOwed = true;
         }
         if (window.width() != drawnWidth || window.height() != drawnHeight) {
@@ -581,7 +581,7 @@ final class GuiWindow implements AutoCloseable {
         vertexBuffer.update(canvas.toVertexArray(), vertexCount * CanvasVertex.FLOATS_PER_VERTEX);
         tables.upload(images.looks(), canvas);
 
-        Color page = gui.drawnTheme().color(Role.PAGE);
+        Color page = Seams.of(gui).drawnTheme().color(Role.PAGE);
         dev.vexelray.vulkan.present.Recorder groups = groupPasses.prepare(canvas, vertexCount, vertexBuffer.handle());
         java.util.List<dev.vexelray.vulkan.present.WindowedPresenter.Run> captured =
                 GuiApp.bind(canvas.runs(), vertexCount, images, fonts.textures());
@@ -628,7 +628,7 @@ final class GuiWindow implements AutoCloseable {
             root = update();
             updated = root;
             if (gui != null) {
-                gui.takeDrawNeeded();   // this draw is the one that relayout asked for
+                Seams.of(gui).takeDrawNeeded();   // this draw is the one that relayout asked for
             }
         }
         drawOwed = false;
@@ -654,7 +654,7 @@ final class GuiWindow implements AutoCloseable {
         // showed what it changed. The draw itself runs in the pass's cause, which says nothing of those.
         draws++;
         if (Probe.ON) {
-            Probe.mark(Lane.DRAW, "draw.ran", "#" + draws + (gui == null ? "" : gui.takeDrawnCauses()));
+            Probe.mark(Lane.DRAW, "draw.ran", "#" + draws + (gui == null ? "" : Seams.of(gui).takeDrawnCauses()));
         }
     }
 
@@ -723,7 +723,7 @@ final class GuiWindow implements AutoCloseable {
         if (clientChrome) {
             // The tree's own declarations, plus how far into its dead space it hands over a resize grip — both
             // derived from the frame just laid out, so the band scales with the gutter it was set from.
-            window.setHitRegions(ChromeRegions.of(root, gui == null ? 0 : gui.resizeBorderPx()));
+            window.setHitRegions(ChromeRegions.of(root, gui == null ? 0 : Seams.of(gui).resizeBorderPx()));
         }
         // The smallest the window may be dragged, from the same frame: its docked chrome or its canvas floor. In
         // layout px, which is the client px the hit regions are already pushed in. Every window, not only a

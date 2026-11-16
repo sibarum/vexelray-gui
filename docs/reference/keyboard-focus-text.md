@@ -212,7 +212,7 @@ or on a remote client with no fonts of its own.
   back to it is clean again. `TextField` keeps only the part that is about text — replaying one `TextEdit`
   absolutely, when two of them are the same run, and whether the text still reads what an entry expects
   (a diff replayed over other text is a conflict, not an undo). **It does not own the history it records
-  into**: that is `Gui.historyFor(node)`, the one bound nearest above it — the window's, in a framework
+  into**: that is `Seams.historyFor(node)`, the one bound nearest above it — the window's, in a framework
   application — so typing undoes with everything else the user did, and Ctrl+Z (claimed at `FOCUSED`, because
   the window's claim would otherwise take it) goes through `Gui.undo`. A field that is a **document** — an
   editor buffer, an inline editor whose commit is recorded elsewhere as one step — is given its own with

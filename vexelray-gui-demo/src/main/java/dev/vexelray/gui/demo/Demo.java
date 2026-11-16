@@ -369,7 +369,7 @@ public final class Demo {
      *   <li>{@code FRAMEBUFFER} coordinates are {@code CLIENT × contentScale}, so input would arrive 25% further
      *       right and further down than the cursor actually is, and every press would land past its target.</li>
      *   <li>The OS is already scaling a logical-space window's output. Feeding {@code contentScale()} into
-     *       {@link Gui#dpi} scales the content <em>again</em> — 1.56x in total — which reads as "everything is
+     *       {@code Seams.dpi} scales the content <em>again</em> — 1.56x in total — which reads as "everything is
      *       too big" and overflows the window.</li>
      * </ul>
      *

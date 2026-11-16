@@ -1,5 +1,6 @@
 package dev.vexelray.gui.harness;
 
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.LayoutEnums.Direction;
@@ -103,7 +104,7 @@ class RethemeCaptureTest {
             if (born != Theme.LIGHT) {
                 gui.theme(Theme.LIGHT);
                 harness.window().postWake();
-                assertTrue(harness.await(() -> gui.drawnTheme() == Theme.LIGHT, 5_000), "the swap was never drawn");
+                assertTrue(harness.await(() -> Seams.of(gui).drawnTheme() == Theme.LIGHT, 5_000), "the swap was never drawn");
                 // Long enough for the cross-fade a swap starts to finish, and quiet after it.
                 harness.settle(300L, 5_000L);
             }

@@ -111,12 +111,12 @@ class ButtonTest {
             float y = r.y() + r.h() / 2f;
 
             h.hover(x, y);
-            var hovered = h.retained(i.node()).background(h.gui.drawnTheme());
+            var hovered = h.retained(i.node()).background(Seams.of(h.gui).drawnTheme());
             h.press(x, y);
-            var pressed = h.retained(i.node()).background(h.gui.drawnTheme());
+            var pressed = h.retained(i.node()).background(Seams.of(h.gui).drawnTheme());
             h.release(x, y);
             assertFalse(hovered.equals(pressed), "pressed was drawn as hovered");
-            assertEquals(hovered, h.retained(i.node()).background(h.gui.drawnTheme()), "and hovered again after");
+            assertEquals(hovered, h.retained(i.node()).background(Seams.of(h.gui).drawnTheme()), "and hovered again after");
         }
     }
 

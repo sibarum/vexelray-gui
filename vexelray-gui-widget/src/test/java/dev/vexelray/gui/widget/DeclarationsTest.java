@@ -171,17 +171,17 @@ class DeclarationsTest {
             h.frame();
 
             drag(h, 20, 20, 20, 80);
-            assertNotNull(h.gui.dragSession(), "a press that travelled became a drag");
-            assertEquals("a.txt", h.gui.dragSession().payload().as(FILE).orElseThrow(),
+            assertNotNull(Seams.of(h.gui).dragSession(), "a press that travelled became a drag");
+            assertEquals("a.txt", Seams.of(h.gui).dragSession().payload().as(FILE).orElseThrow(),
                     "carrying what the node declared, with nothing asked when it began");
             h.bus.publish(h.gui.input(), new InputEvent.KeyPressed(Key.ESCAPE, 0));
             h.bus.publish(h.gui.input(), new InputEvent.ButtonReleased(MouseButton.LEFT, 20, 80, 0));
             h.frame();
-            assertNull(h.gui.dragSession());
+            assertNull(Seams.of(h.gui).dragSession());
 
             h.gui.draggable(card, null);
             drag(h, 20, 20, 20, 80);
-            assertNull(h.gui.dragSession(), "a node that is no longer draggable starts no drag");
+            assertNull(Seams.of(h.gui).dragSession(), "a node that is no longer draggable starts no drag");
         }
     }
 

@@ -99,7 +99,7 @@ class UndoingTest {
     }
 
     private long focused() {
-        return gui.focusState().nodeId();
+        return Seams.of(gui).focusState().nodeId();
     }
 
     @Test

@@ -107,7 +107,7 @@ public final class LayoutChapter implements Chapter {
                         Ui.button(gui, "Reset", gui::resetZoom),
                         Ui.button(gui, "What zoom am I at?", () ->
                                 console.note(String.format("zoom %.2fx, root em %.1f px",
-                                        Seams.of(gui).zoom().value(), gui.rootEmPx())))),
+                                        Seams.of(gui).zoom().value(), Seams.of(gui).rootEmPx())))),
                 Ui.prose(gui, "The gap slider is in rem and the padding slider in dp. Zoom in and watch which "
                         + "of the two changes: content grows, frame does not. That is the whole distinction, "
                         + "and getting it backwards is what makes a zoomed interface feel like a screenshot "

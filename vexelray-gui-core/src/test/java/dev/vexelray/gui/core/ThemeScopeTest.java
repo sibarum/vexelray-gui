@@ -61,7 +61,7 @@ class ThemeScopeTest {
             Node dialog = gui.box().width(Length.dp(40)).height(Length.dp(20)).border(Shape.HAIRLINE, Role.LINE);
             gui.root().children(cards, dialog);
             RetainedNode root = frame(gui);
-            Theme tree = gui.drawnTheme();
+            Theme tree = Seams.of(gui).drawnTheme();
             RetainedNode inside = find(root, card.id());
             RetainedNode outside = find(root, dialog.id());
             assertEquals(Theme.DARK.color(Role.FAINT), inside.borderColor(inside.theme(tree)), "the card's edge is quiet");
@@ -110,7 +110,7 @@ class ThemeScopeTest {
             frame(gui);
             gui.theme(Theme.LIGHT);
             RetainedNode inside = find(frame(gui), card.id());
-            Theme now = inside.theme(gui.drawnTheme());
+            Theme now = inside.theme(Seams.of(gui).drawnTheme());
             assertEquals(Theme.LIGHT.color(Role.PANEL), inside.background(now));
             assertEquals(Theme.LIGHT.color(Role.FAINT), inside.borderColor(now));
         }
@@ -125,7 +125,7 @@ class ThemeScopeTest {
             Node inner = gui.box().theme(t -> t.map(Role.EDGE, Role.ACCENT)).children(leaf);
             gui.root().children(gui.box().theme(t -> Theme.LIGHT.map(Role.LINE, Role.FAINT)).children(inner));
             RetainedNode n = find(frame(gui), leaf.id());
-            Theme t = n.theme(gui.drawnTheme());
+            Theme t = n.theme(Seams.of(gui).drawnTheme());
             assertEquals(Theme.LIGHT.color(Role.FAINT), n.background(t), "the outer scope's light look and mapping");
             assertEquals(Theme.LIGHT.color(Role.ACCENT), n.borderColor(t), "and the inner's mapping on top");
         }
@@ -182,7 +182,7 @@ class ThemeScopeTest {
             Node mid = gui.box().theme(t -> t.map(Role.LINE, Role.FAINT)).children(leaf);
             gui.root().children(gui.box().theme(t -> t.map(Role.EDGE, Role.ACCENT)).children(mid));
             RetainedNode n = find(frame(gui), leaf.id());
-            Theme drawn = gui.drawnTheme();
+            Theme drawn = Seams.of(gui).drawnTheme();
             Theme before = Theme.LIGHT;
             Theme first = n.theme(drawn);
             assertSame(first, n.theme(drawn), "derived once, and kept");
@@ -215,7 +215,7 @@ class ThemeScopeTest {
             gui.root().children(a);
             RetainedNode n = find(frame(gui), a.id());
             assertEquals(null, n.innerCtx);
-            assertSame(gui.drawnTheme(), n.layoutCtx.theme(), "laid out in the tree's own theme");
+            assertSame(Seams.of(gui).drawnTheme(), n.layoutCtx.theme(), "laid out in the tree's own theme");
         }
     }
 }

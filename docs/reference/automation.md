@@ -212,7 +212,7 @@ line needs (`Commands.needs`), so the server holds no list:
 
 | Capability | Verbs |
 |---|---|
-| `control` | the hand and what it is aimed through: `move`, `click`, `drag`, `touch`, `tap`, `type`, `key`, `keydown`, `keyup`, `go`, …, `hide`/`show`, `zoom`/`dpi`/`resize`, and the view reads `tree`, `find`, `where`, `size`, `windows`, `window`, `shot`, `settle`, `await`, `hand` |
+| `control` | the hand and what it is aimed through: `move`, `click`, `drag`, `touch`, `tap`, `type`, `key`, `keydown`, `keyup`, `go`, …, `hide`/`show`, `zoom`/`dpi`/`resize`, and the view reads `tree`, `find`, `where`, `size`, `windows`, `window`, `shot`, `settle`, `await`, `hand`; and the waits on messages, `hear`, `heard`, `await heard`, `unhear` |
 | `diagnostics` | what the process recorded about itself: `recorder`, `rows`, `gaps`, `frames`, `why`, `stream`, `log`, `mark`, `bus graph`, the planned domains (`bus`, `kron`, …), and the Inspector link |
 | both | `hello` and `help`, which say what this socket is |
 
@@ -315,7 +315,8 @@ applications on free ports apart.
   yet shows as `missing(<what it waits for>)`. Its verb answers `err not available yet: <verb> needs <what>` from the
   same table (`Domains`). `bus.graph=yes` or `no` says whether the program declared its bus graph (*The declared bus
   graph* below). It sits beside `bus=missing(...)`, because the graph landed before the registry and tap that `bus`
-  waits for. The transcript below is from before it.
+  waits for. `bus.hear=yes` or `no` says whether it handed over the topics a script can hear (*Hearing the
+  program's messages* below). The transcript below is from before both.
 
 `ottermate list` reads the folder, and `--app` or `--pid` choose from it. With none of `--port`, `--app`, `--pid` or
 `--launch`, ottermate drives the one application running. If several are running, it refuses and lists them. If none
@@ -618,6 +619,59 @@ topic dev.sibarum.inspector.core.Messages.Rows kind=edge
 The rest of `bus` (the topic registry and the tap) is still `missing`, and `bus` alone or with any other word
 answers so.
 
+#### Hearing the program's messages
+
+`await` waits on what an application *shows*: a landmark's name. A save that finished, the answer a job sent back,
+a message one part sent another, are not shown anywhere, and a script waits on them by hearing their topic before
+doing what provokes them, then waiting for the message (vexelray-framework docs/TODO.md, *One seam carries three of
+the four differentiators*, ruled 2026-11-16: the reactive half of automation is the socket's, not a subscription in
+the application).
+
+```
+> hear Saved
+ok hearing dev.example.Messages.Saved capacity=256
+> key CTRL+S
+ok LEFT_CONTROL+S
+> await heard Saved notes.txt
+ok Saved[path=C:\work\notes.txt, bytes=1210]
+```
+
+- **Only a declared channel can be named.** The names are the `topic` lines of the bus graph (above), and the topics
+  are the constants the generated wiring hands over beside it (`Hearing(bus, busGraph, topics)`, which the framework's
+  `Driver` builds from `Shell.busGraph()` and `Shell.topics()`). A name is the payload's canonical name or any whole
+  tail of it that picks out one: `Saved`, `Messages.Saved`, `dev.example.Messages.Saved`; case is asked about only
+  when nothing matches as written. A name picking out several is refused, listing them; one picking out none is
+  refused, naming the close ones (`did you mean dev.example.Messages.Saved?`). A topic the graph declares whose
+  constant the wiring cannot see (not visible from the application's package) is refused, saying so.
+- **One recorder a topic, bounded.** It holds 256 unread messages (`Hearing.CAPACITY`) and drops the oldest when
+  full, counting them, so `heard` can say `dropped=<n>`. The subscription is atchung's inline one, and its body is
+  only what a mailbox's enqueue does on the sender's thread: a lock, a store into a ring allocated when hearing began,
+  and a count. A pumped mailbox would put the hand-off in atchung, but its lossy policies cannot say how many they
+  dropped, and its others stop the application or make it wait on an agent. Rendering, matching and waiting run on
+  the asking connection's thread.
+- **A key narrows an addressed topic.** `hear <topic> <key>` on a topic whose messages each name a key (a state
+  topic, or an edge declared with one) records only that key's messages, tested before they take room, as atchung's
+  own `Inbox` filters. The key is compared as text. On a topic with no key it is refused. A topic is heard one way at
+  a time: hearing it with another key is refused until `unhear`.
+- **A message is its record's `toString`**, so nothing reflects. It is rendered when read, which for a record,
+  immutable, is the text it had when sent. A line break in it is written `\n`, so no message can end a reply early.
+- **Reading reads.** `heard` lists every unread message and reads them all; `await heard` reads its match and
+  everything before it, and leaves what came after. A wait that runs out reads nothing, and says the latest message
+  it passed over, so `heard` can show what came instead.
+- **Process-wide, like the flight recorder.** What one connection began hearing another reads, so `ottermate hear X`
+  and a later `ottermate await heard X` work as two connections. `unhear` stops one topic, or every one, and the
+  framework's driver closes every subscription when it closes. None of these needs the hand or a window: they read.
+
+| Verb | Reply |
+|---|---|
+| `hear` | `ok <n>` and a line per topic heard, `<topic> [key=<k>] unread=<u> dropped=<d>`; or `ok (hearing nothing)` |
+| `hear <topic> [key]` | `ok hearing <topic> [key=<k>] capacity=256`, with `(already, <u> unread)` when it already was |
+| `heard <topic>` | `ok <n> dropped=<d>`, then the `n` unread messages, oldest first. `unkeyed=<k>` too when a key could not be read |
+| `await heard <topic> [text]` | `ok <message>` once an unread message contains the text, case-insensitively (any, with none); `err nothing heard on <topic> … within 30000ms` otherwise |
+| `unhear [topic]` | `ok unheard <topic>, <u> unread discarded`, or `ok unheard <n>` for all |
+
+A landmark named `heard` is shadowed by `await heard`; `await <window>/heard` still reaches it.
+
 ### The protocol
 
 One command per line in; one reply out, terminated by a line containing only `.`. Replies begin `ok` or `err`,
@@ -664,6 +718,7 @@ whether the run succeeded.
 | `hand`, `hand take`, `hand release` | Who holds the hand and which connection this is; take it if free; let it go. See *Many observers, one hand* above. |
 | `hello` | The protocol version, this process, what this socket `serves=`, its connections and the hand; then the windows, the probe, the recorder and each domain, present or `missing(...)`. See *Finding a running application* above. Answered on every socket. |
 | `bus graph` | The program's declared message graph, `ok bus graph lines=<n>` and then its lines, or `err no bus graph: <why>`. See *The declared bus graph* above. |
+| `hear [topic [key]]`, `heard <topic>`, `await heard <topic> [text]`, `unhear [topic]` | Record a declared topic's messages from now on, read them, wait for one containing the text, stop. See *Hearing the program's messages* above. |
 | `bus`, `kron`, `gpu`, `ledger`, `threads`, `heap`, `meter`, `diagnose` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
 | `recorder` | The flight recorder: rows held, the span they cover, loss, row rate, frame range, lanes on. See *The flight recorder* below. |
 | `rows [--lane L] [--kind K] [--thread T] [--grep S] [--frame N] [n]` | The last `n` (50) matching rows from the ring, as correlation-log lines with the frame stamp last. |

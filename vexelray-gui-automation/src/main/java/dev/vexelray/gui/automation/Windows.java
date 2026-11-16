@@ -53,8 +53,9 @@ import java.util.function.Supplier;
  * <p>The flight recorder's verbs ({@code recorder}, {@code rows}, {@code gaps}, {@code frames}, {@code why}, and
  * {@code stream}, which the server runs through {@link #streaming}) are
  * answered here too, before any window is asked for: the ring is the process's, not a window's. See
- * {@link RecorderVerbs}. So is {@code bus graph}, the graph the program declared ({@link BusGraph}), and {@code replay}
- * ({@link Replays}).
+ * {@link RecorderVerbs}. So is {@code bus graph}, the graph the program declared ({@link BusGraph}), {@code replay}
+ * ({@link Replays}), and the verbs that hear the program's messages: {@code hear}, {@code heard}, {@code await heard}
+ * and {@code unhear} ({@link Hearing}).
  */
 public final class Windows implements Commands {
 
@@ -87,6 +88,8 @@ public final class Windows implements Commands {
     private final RecorderVerbs ring;
     /** Whether any window has been open yet, shared by every session: until then a window verb waits for one. */
     private final AtomicBoolean seenWindow;
+    /** The topics the program lets a script hear, shared by every session: the bus is the program's. */
+    private final Hearing hearing;
     private volatile Gui chosen;
 
     public Windows(Supplier<List<WindowView>> source) {
@@ -107,7 +110,17 @@ public final class Windows implements Commands {
      * shared by every {@link #session}: it is the process's, like the probe that feeds it.
      */
     public Windows(Supplier<List<WindowView>> source, Timeline timeline, LoopCounters counters) {
+        this(source, timeline, counters, Hearing.NONE);
+    }
+
+    /**
+     * With the topics a script may hear as well ({@link Hearing}): {@code hear}, {@code heard}, {@code await heard}
+     * and {@code unhear} answer from it, before any window is asked for, since the bus is the program's. Whoever made
+     * {@code hearing} closes it; this does not.
+     */
+    public Windows(Supplier<List<WindowView>> source, Timeline timeline, LoopCounters counters, Hearing hearing) {
         this.source = java.util.Objects.requireNonNull(source, "source");
+        this.hearing = java.util.Objects.requireNonNull(hearing, "hearing");
         this.timeline = timeline == null ? Timeline.NONE : timeline;
         this.drivers = new IdentityHashMap<>();
         this.counters = counters;
@@ -123,6 +136,7 @@ public final class Windows implements Commands {
         this.counters = shared.counters;
         this.ring = shared.ring;
         this.seenWindow = shared.seenWindow;
+        this.hearing = shared.hearing;
     }
 
     /** The loop's counters this registry was handed, or {@code null}. */
@@ -185,7 +199,7 @@ public final class Windows implements Commands {
         lines.add("recorder " + (r == null ? "off" : "on rows=" + r.held() + " capacity_rows=" + r.capacity()
                 + " lost_total=" + r.lost() + " frame_stamp=" + (r.stamped() ? "yes" : "no")));
         lines.add("domain  loop=" + (counters != null ? "yes" : "no") + " recorder=" + (r != null ? "yes" : "no")
-                + " stream=" + (r != null ? "text" : "no")
+                + " stream=" + (r != null ? "text" : "no") + " bus.hear=" + hearing.word()
                 + " bus.graph=" + (BusGraph.text().isPresent() ? "yes" : "no") + Domains.line());
         return lines;
     }
@@ -222,6 +236,10 @@ public final class Windows implements Commands {
             if (verb.equals("replay")) {
                 return Replays.answer();
             }
+            // The bus is the program's too: what is heard is heard from every window, and with none open yet.
+            if (Hearing.owns(verb) || verb.equals("await") && Hearing.awaits(rest)) {
+                return hearing.answer(verb, rest);
+            }
             if (Domains.owns(verb)) {
                 return Domains.answer(verb);
             }
@@ -246,7 +264,7 @@ public final class Windows implements Commands {
                 return GONE;
             }
             String reply = driver(target).command(trimmed);
-            return verb.equals("help") ? reply + "\n" + HELP + "\n" + RecorderVerbs.HELP : reply;
+            return verb.equals("help") ? reply + "\n" + HELP + "\n" + Hearing.HELP + "\n" + RecorderVerbs.HELP : reply;
         } catch (RuntimeException e) {
             return "err " + e.getClass().getSimpleName() + ": " + e.getMessage();
         }

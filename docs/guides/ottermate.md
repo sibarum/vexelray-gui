@@ -425,6 +425,37 @@ The reply is `ok bus graph lines=<n>` and then the graph, header line first. An 
 including every one built before vexelray-framework's processor emits the graph, answers
 `err no bus graph: none was declared ...`.
 
+### Waiting on a message: `hear` and `await heard`
+
+`await` waits on what the application shows. When what you are waiting for is a message (a save finished, a job
+answered, one part told another something), hear its topic first, do what sends it, and wait for it:
+
+```bash
+ottermate hear Saved                     # before what sends it, or the message can come first
+ottermate key CTRL+S
+ottermate await heard Saved notes.txt    # ok Saved[path=C:\work\notes.txt, bytes=1210]
+```
+
+Each is its own connection, and that works: what one connection hears, every connection reads. The topic is any
+`topic` line of `bus graph`, by its full name or any whole tail of it that picks out one (`Saved`,
+`Messages.Saved`). A name that is not there is refused at once, naming the close ones, rather than heard forever.
+The text is matched against the message's own `toString`, case-insensitively; with no text, any message will do.
+`await heard` answers with the message it matched, and that message and every one before it are then read.
+
+`heard Saved` lists what came and has not been read, oldest first, and reads it:
+
+```
+> heard Saved
+ok 2 dropped=0
+Saved[path=C:\work\a.txt, bytes=12]
+Saved[path=C:\work\b.txt, bytes=40]
+```
+
+A topic holds 256 unread messages and then drops its oldest; `dropped=` says how many went unread. On a topic whose
+messages each name a key, `hear Status main` hears that key only. `hear` alone lists what is being heard; `unhear
+Saved` stops one, and `unhear` every one. The subscriptions go when the application's socket closes, so a hearing left
+running costs nothing after it.
+
 ### An application with more than one window
 
 ```bash
@@ -636,7 +667,8 @@ err no landmark 'nosuchlandmark' within 30000ms; try tree
 ```
 
 Note it waits on a **name**, so it cannot stand in for the animation gap above: a panel whose name does not
-change as it opens is invisible to it.
+change as it opens is invisible to it. Work that shows nothing at all, a save or a job's answer, is waited on as a
+message instead: `hear` its topic, then `await heard` (*Waiting on a message* above).
 
 ### `shot` refuses to hand you a stale picture
 
@@ -667,6 +699,10 @@ slashes (`C:/work/after.png`) work everywhere.
 | `err no command 'shto'; try help` | The application does not know that verb. `ottermate help` lists what it does know |
 | `err IllegalArgumentException: no landmark 'x'; try tree` | The commonest real failure. The landmark is not published — `tree` shows what is |
 | `err IllegalArgumentException: no node 9999` | A ref from an earlier run. Refs are per-run; address by landmark instead |
+| `err no topic 'Svaed' in this program's bus graph; did you mean …?` | `hear` takes only a topic the program declares. `bus graph` lists them, as its `topic` lines |
+| `err not hearing dev.example.Saved; hear Saved first, before what sends it` | `heard` and `await heard` read a recorder `hear` started. Hear before acting, or the message can come before anything listens |
+| `err nothing heard on dev.example.Saved containing 'x' within 30000ms; heard 3 others, the latest …` | The message never came, or came saying something else. What came instead is still unread: `heard` lists it |
+| `err hear: this program declares no topics to hear …` | The application was not built by vexelray-framework's processor, or by a version from before the verbs |
 | `err cannot navigate to x: gave up after 240 frames` | `go` could not reveal it. Either it does not exist, or nothing on the way opens |
 | `ottermate: the application did not finish answering 'settle' within 120s` | It stopped answering. `--timeout` raises the bound; a hang is usually the finding |
 | `ottermate: the application exited on its own, status 1` | Printed after a `--launch` run where the application died before being shut down |

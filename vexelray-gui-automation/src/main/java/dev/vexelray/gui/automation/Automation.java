@@ -66,7 +66,7 @@ public final class Automation implements Commands {
      * frame loop: compiling a shader for new geometry is the case it was added for, and that is seconds on a
      * cold pipeline cache.
      */
-    private static final long AWAIT_TIMEOUT_MS = 30_000L;
+    static final long AWAIT_TIMEOUT_MS = 30_000L;
 
     /**
      * How long {@link #settle} waits for the {@link Timeline} to go quiet, on top of the frame loop.

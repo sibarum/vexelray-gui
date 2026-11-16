@@ -63,6 +63,12 @@ halves of one mechanism and are best read together.
 | [typeset.md](reference/typeset.md) | **P0–P4 landed; P5's mechanism landed, its gate waits on an italic or math font; P6 (demo panel) outstanding.** Structured non-editable rich text over an open set of composable boxes, sized as ratios and tone-mapped in log space into a legible pixel range |
 | [reliable-plotting.md](reference/reliable-plotting.md) | **Four of five units landed; drawing is the fifth and belongs to the consumer.** Why point sampling cannot be made honest, and the interval substrate that replaces it |
 
+### Looks
+
+| | |
+| --- | --- |
+| [theming.md](reference/theming.md) | **Landed.** What a `Theme` decides — colour, depth, the focus ring, and shape, density and type as steps every widget reads where it is laid out — the steps as built and what stays a widget's own, a theme put on part of a tree, the standard font set's math and arrows, and the pixel gate that held it all to no pixel moved |
+
 ### Time
 
 | | |

@@ -79,6 +79,8 @@ public final class FlexLayout {
         // Resolve the render inputs the tree renderer needs, now that this node's border-box is known. Percent
         // padding/border/corner use the node's own border-box width as the basis (CSS convention).
         LayoutContext own = own(n, ctx);
+        // What n's children resolve in: ctx, in the theme n puts its subtree in (ctx itself when it puts it in none).
+        LayoutContext in = inner(n, ctx);
         n.borderPx = n.borderWidth().scalarPx(own, n.w);
         n.cornerPx = n.corner().scalarPx(own, n.w);
         n.cornerBottomPx = n.cornerBottom().scalarPx(own, n.w);
@@ -95,7 +97,7 @@ public final class FlexLayout {
         List<RetainedNode> kids = flowChildren(n);
         if (kids.isEmpty()) {
             if (n.hasText()) {
-                layoutTextLeaf(n, ctx, tm);
+                layoutTextLeaf(n, in, tm);
                 return;
             }
             n.overflowX = false;
@@ -106,11 +108,11 @@ public final class FlexLayout {
             n.viewH = n.h;
             n.contentW = 0f;
             n.contentH = 0f;
-            Dock.Bands bands = docks(n, ctx, tm);
+            Dock.Bands bands = docks(n, in, tm);
             n.viewY = n.y + bands.top;
             n.viewH = Math.max(0f, n.h - bands.top - bands.bottom);
             n.viewW = Math.max(0f, n.w - bands.right);
-            placeFloating(n, ctx, tm);   // a box whose only children float is empty *flow*, not empty
+            placeFloating(n, in, tm);   // a box whose only children float is empty *flow*, not empty
             return;
         }
 
@@ -119,7 +121,7 @@ public final class FlexLayout {
         float gap = n.gap().scalarPx(own, n.w);
         boolean row = n.direction() == Direction.ROW;
 
-        Dock.Bands bands = docks(n, ctx, tm);
+        Dock.Bands bands = docks(n, in, tm);
         float baseX = n.x + insetX;
         float baseY = n.y + Math.max(insetY, bands.top);
         float baseW = Math.max(0f, n.w - insetX - Math.max(insetX, bands.right));
@@ -132,7 +134,7 @@ public final class FlexLayout {
         float roomH = Math.max(baseH, floorContentH);
 
         // Pass 1: place in the full content box (no scroll) to measure how much space the children need.
-        float[] need = place(n, baseX, baseY, row ? roomW : roomH, row ? roomH : roomW, row, gap, ctx, tm);
+        float[] need = place(n, baseX, baseY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm);
         // Laid out on the floor, the content is at least the floor — even where a stretched child, which never
         // counts toward the extent, is all that fills it.
         float neededW = Math.max(floorContentW, row ? need[0] : need[1]);
@@ -173,7 +175,7 @@ public final class FlexLayout {
         roomW = Math.max(viewW, floorContentW);
         roomH = Math.max(viewH, floorContentH);
         if (viewW < baseW - EPS || viewH < baseH - EPS) {
-            float[] reNeed = place(n, baseX, baseY, row ? roomW : roomH, row ? roomH : roomW, row, gap, ctx, tm);
+            float[] reNeed = place(n, baseX, baseY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm);
             neededW = Math.max(floorContentW, row ? reNeed[0] : reNeed[1]);
             neededH = Math.max(floorContentH, row ? reNeed[1] : reNeed[0]);
         }
@@ -203,11 +205,11 @@ public final class FlexLayout {
 
         // Re-place in the (possibly reduced) viewport, offset by the scroll, when scrolling is in effect.
         if (overX || overY || n.scrollX != 0f || n.scrollY != 0f) {
-            place(n, baseX - n.scrollX, baseY - n.scrollY, row ? roomW : roomH, row ? roomH : roomW, row, gap, ctx, tm);
+            place(n, baseX - n.scrollX, baseY - n.scrollY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm);
         }
 
         // Floating children last, against the settled frame — out of the flow above, on top of it on screen.
-        placeFloating(n, ctx, tm);
+        placeFloating(n, in, tm);
     }
 
     /**
@@ -472,7 +474,7 @@ public final class FlexLayout {
      */
     private static boolean fitted(RetainedNode n, Axis axis, LayoutContext ctx) {
         Length len = axis == Axis.HORIZONTAL ? n.width() : n.height();
-        if (!(isBasisFree(len) || len instanceof Length.Auto)) {
+        if (!(len.basisFree(own(n, ctx)) || len instanceof Length.Auto)) {
             return false;
         }
         RetainedNode p = n.parent;
@@ -748,11 +750,12 @@ public final class FlexLayout {
     public static float[] frameFloor(RetainedNode root, LayoutContext ctx, TextMeasurer tm) {
         Dock.Floor floor = new Dock.Floor();
         if (root != null) {
+            LayoutContext in = inner(root, ctx);
             for (RetainedNode c : root.children) {
                 if (c.visible() && c.docked()) {
-                    LayoutContext own = own(c, ctx);
-                    float w = least(c, Axis.HORIZONTAL, ctx, tm, -1f);
-                    float h = least(c, Axis.VERTICAL, ctx, tm, w);
+                    LayoutContext own = own(c, in);
+                    float w = least(c, Axis.HORIZONTAL, in, tm, -1f);
+                    float h = least(c, Axis.VERTICAL, in, tm, w);
                     c.dockEdge().floor(floor, Math.max(0f, c.floatX().scalarPx(own, 0f)),
                             Math.max(0f, c.floatY().scalarPx(own, 0f)), w, h);
                 }
@@ -799,8 +802,9 @@ public final class FlexLayout {
     private static float measure(RetainedNode n, Axis axis, LayoutContext ctx, TextMeasurer tm, float knownWidth,
                                  boolean least) {
         Length along = axis == Axis.HORIZONTAL ? n.width() : n.height();
-        if (isBasisFree(along)) {
-            return Math.max(0f, along.resolve(own(n, ctx), 0f));
+        LayoutContext own = own(n, ctx);
+        if (along.basisFree(own)) {
+            return Math.max(0f, along.resolve(own, 0f));
         }
         return natural(n, axis, ctx, tm, knownWidth, least);
     }
@@ -837,6 +841,7 @@ public final class FlexLayout {
         if (kids.isEmpty()) {
             return 2f * inset;
         }
+        LayoutContext in = inner(n, ctx);
         Axis mainAxis = n.direction() == Direction.ROW ? Axis.HORIZONTAL : Axis.VERTICAL;
         // A box inside a known width knows its content width (that width less its own inset), so text nested a
         // level down still measures height-for-width. A column hands the content width to every child; a row
@@ -851,12 +856,12 @@ public final class FlexLayout {
             float[] marginMain = new float[kids.size()];
             float[] widths = mainSizes(kids, contentWidth, true, scrollsAlong(n, Axis.HORIZONTAL),
                     holdsAlong(n, Axis.HORIZONTAL),
-                    n.gap().scalarPx(own, knownWidth), null, marginMain, ctx, tm);
+                    n.gap().scalarPx(own, knownWidth), null, marginMain, in, tm);
             float max = 0f;
             for (int i = 0; i < kids.size(); i++) {
                 RetainedNode c = kids.get(i);
-                max = Math.max(max, measure(c, axis, ctx, tm, Math.max(0f, widths[i]), least)
-                        + 2f * c.margin().scalarPx(own(c, ctx), 0f));
+                max = Math.max(max, measure(c, axis, in, tm, Math.max(0f, widths[i]), least)
+                        + 2f * c.margin().scalarPx(own(c, in), 0f));
             }
             return max + 2f * inset;
         }
@@ -864,14 +869,14 @@ public final class FlexLayout {
             float gap = n.gap().scalarPx(own, 0f);
             float sum = gap * Math.max(0, kids.size() - 1);
             for (RetainedNode c : kids) {
-                sum += measure(c, axis, ctx, tm, childWidth, least) + 2f * c.margin().scalarPx(own(c, ctx), 0f);
+                sum += measure(c, axis, in, tm, childWidth, least) + 2f * c.margin().scalarPx(own(c, in), 0f);
             }
             return sum + 2f * inset;
         }
         float max = 0f;
         for (RetainedNode c : kids) {
-            max = Math.max(max, measure(c, axis, ctx, tm, childWidth, least)
-                    + 2f * c.margin().scalarPx(own(c, ctx), 0f));
+            max = Math.max(max, measure(c, axis, in, tm, childWidth, least)
+                    + 2f * c.margin().scalarPx(own(c, in), 0f));
         }
         return max + 2f * inset;
     }
@@ -937,33 +942,50 @@ public final class FlexLayout {
         return crossFixed < 0f && (parent.alignItems() == AlignItems.STRETCH || crossLen instanceof Length.FillT);
     }
 
-    /** Basis-free fixed units resolve to a concrete size with no containing extent; percents and flex keywords don't. */
-    private static boolean isBasisFree(Length l) {
-        return l instanceof Length.Em || l instanceof Length.Rem || l instanceof Length.Dp
-                || l instanceof Length.Vw || l instanceof Length.Vh;
-    }
-
     /** The pixel value of one root em: {@code rootEmPx · zoom · dpi} — the basis for a percent text size. */
     private static float emBasis(LayoutContext ctx) {
         return ctx.remPx();
     }
 
     /**
-     * The context {@code n}'s own lengths resolve in: {@code root}, with one em being {@code n}'s text size. Every
-     * length that belongs to a node (its size, margin, padding, border, gap, offsets) resolves in this one, which is
-     * what makes {@link Length#em} the node's own em; whatever only the layout itself sizes, the scrollbar, stays on
-     * the root. {@code root} is always the root context, never another node's: the text size itself resolves
-     * against it, so an em text size is the root's em and not a parent's.
+     * The context {@code n}'s own lengths resolve in: {@code root}, in the theme {@code n} is in, with one em being
+     * {@code n}'s text size. Every length that belongs to a node (its size, margin, padding, border, gap, corner,
+     * offsets) resolves in this one, which is what makes {@link Length#em} the node's own em and a theme's step the
+     * node's theme's; whatever only the layout itself sizes, the scrollbar, stays on the root. {@code root} is always a
+     * root context — the tree's, or the one the subtree {@code n} is in was put in — never another node's: the text
+     * size itself resolves against it, so an em text size is the root's em and not a parent's.
      *
-     * <p>Cached on the node and rebuilt only when the root or the text size changed, so a layout that changes
-     * neither allocates nothing here.
+     * <p>Cached on the node and rebuilt only when the root, the theme or the text size changed, so a layout that
+     * changes none of them allocates nothing here.
      */
     private static LayoutContext own(RetainedNode n, LayoutContext root) {
-        float em = Math.max(1f, n.textSize().scalarPx(root, emBasis(root)));
+        LayoutContext at = inner(n, root);
+        float em = Math.max(1f, n.textSize().scalarPx(at, emBasis(at)));
         LayoutContext c = n.layoutCtx;
-        if (c == null || c.emPx() != em || !c.sameRoot(root)) {
-            c = root.withEm(em);
+        if (c == null || c.emPx() != em || !c.sameRoot(at)) {
+            c = at.withEm(em);
             n.layoutCtx = c;
+        }
+        return c;
+    }
+
+    /**
+     * The root context {@code n}'s subtree resolves in when the one around it is {@code root}: {@code root} itself for
+     * a node that puts its subtree in no theme of its own, else {@code root} in that theme ({@code Node.theme}). What
+     * {@code n}'s children are laid out in, and what {@link #own} resolves {@code n} in.
+     *
+     * <p>Cached on the node and rebuilt only when the root or the theme it derives changed, so a layout that changes
+     * neither allocates nothing here; and a node with no theme of its own costs one map lookup.
+     */
+    private static LayoutContext inner(RetainedNode n, LayoutContext root) {
+        if (!n.scopesTheme()) {
+            return root;
+        }
+        dev.vexelray.gui.core.style.Theme theme = n.themeIn(root.theme());
+        LayoutContext c = n.innerCtx;
+        if (c == null || c.emPx() != root.emPx() || !c.sameRootIn(root, theme)) {
+            c = root.withTheme(theme);
+            n.innerCtx = c;
         }
         return c;
     }

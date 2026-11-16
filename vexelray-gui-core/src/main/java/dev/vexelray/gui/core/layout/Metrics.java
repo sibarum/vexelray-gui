@@ -122,6 +122,14 @@ public final class Metrics {
      * dirty flag.
      */
     public Frame measure(float viewportW, float viewportH) {
+        return measure(viewportW, viewportH, dev.vexelray.gui.core.style.Theme.DARK);
+    }
+
+    /**
+     * As {@link #measure(float, float)}, with the frame's contexts in {@code theme}: the theme the tree is drawn in,
+     * which a length the theme decides reads when the tree is laid out.
+     */
+    public Frame measure(float viewportW, float viewportH, dev.vexelray.gui.core.style.Theme theme) {
         float z = zoom.value();
         float d = dpi.value();
         boolean scaleMoved = z != lastZoom || d != lastDpi;
@@ -130,7 +138,7 @@ public final class Metrics {
         // The canvas the layout actually runs on: never smaller than the configured minimum. Resolved against a
         // context built from the *window* size, because a minimum in vw/vh against the clamped size would define
         // itself; em/dp — the units this is for — do not consult the viewport at all.
-        LayoutContext windowCtx = new LayoutContext(ROOT_EM_PX, z, d, viewportW, viewportH);
+        LayoutContext windowCtx = new LayoutContext(ROOT_EM_PX, z, d, viewportW, viewportH, ROOT_EM_PX * z * d, theme);
         minWidthPx = Math.max(0f, minWidth.scalarPx(windowCtx, viewportW));
         minHeightPx = Math.max(0f, minHeight.scalarPx(windowCtx, viewportH));
         float layoutW = Math.max(viewportW, minWidthPx);
@@ -146,7 +154,7 @@ public final class Metrics {
         }
 
         // vw/vh resolve against the laid-out canvas, which is the area that actually exists to fill.
-        LayoutContext layoutCtx = new LayoutContext(ROOT_EM_PX, z, d, layoutW, layoutH);
+        LayoutContext layoutCtx = new LayoutContext(ROOT_EM_PX, z, d, layoutW, layoutH, ROOT_EM_PX * z * d, theme);
         return new Frame(windowCtx, layoutCtx, layoutW, layoutH, viewportMoved, scaleMoved, clampMoved);
     }
 

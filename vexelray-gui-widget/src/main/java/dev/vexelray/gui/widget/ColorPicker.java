@@ -15,6 +15,8 @@ import dev.vexelray.gui.core.layout.NodeLayout;
 import dev.vexelray.gui.core.style.Hex;
 import dev.vexelray.gui.core.style.Hsv;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.core.style.Theme;
 import dev.vexelray.gui.draw.Picture;
 import sibarum.atchung.Subscription;
@@ -115,8 +117,6 @@ public final class ColorPicker implements AutoCloseable {
     private static final Color MARKER_DARK = Color.rgba(0f, 0f, 0f, 0.8f);
     private static final Color RAMP_EDGE = Color.rgba(0f, 0f, 0f, 0.35f);
 
-    private static final Length HAIRLINE = Length.rem(0.1f);
-
     private final Gui gui;
     private final Theme theme;
     private final ColorHistory history;
@@ -188,8 +188,8 @@ public final class ColorPicker implements AutoCloseable {
         this.preview = gui.box()
                 .role("colorpicker.preview")
                 .size(Length.rem(2.4f), Length.rem(2.4f))
-                .corner(Length.rem(0.4f))
-                .border(HAIRLINE, theme.color(Role.LINE))
+                .corner(Shape.MEDIUM)
+                .border(Shape.STROKE, theme.color(Role.LINE))
                 .scroll(false, false);
         Seams.of(gui).onResize(preview, computed -> repaintPreview());
 
@@ -213,9 +213,9 @@ public final class ColorPicker implements AutoCloseable {
                 .role("colorpicker")
                 .width(Length.rem(16))
                 .gap(Length.rem(0.5f))
-                .padding(Length.rem(0.5f))
+                .padding(Density.LARGE)
                 .background(theme.color(Role.PANEL))
-                .corner(Length.rem(0.5f))
+                .corner(Shape.LARGE)
                 .scroll(false, false)
                 .children(
                         field.node(),
@@ -604,8 +604,8 @@ public final class ColorPicker implements AutoCloseable {
                 .role("colorpicker.swatch")
                 .width(Length.grow(1f))
                 .height(Length.rem(1.5f))
-                .corner(Length.rem(0.3f))
-                .border(HAIRLINE, theme.color(Role.LINE))
+                .corner(Shape.SMALL)
+                .border(Shape.STROKE, theme.color(Role.LINE))
                 .background(theme.color(Role.WELL))
                 .scroll(false, false);
         Seams.of(gui).onClick(slot, () -> {
@@ -618,7 +618,7 @@ public final class ColorPicker implements AutoCloseable {
         });
         // An empty slot is not a control, so it does not light up: the strip reserves its space without
         // pretending there is something there to click.
-        Seams.of(gui).onState(slot, state -> slot.border(HAIRLINE,
+        Seams.of(gui).onState(slot, state -> slot.border(Shape.STROKE,
                 colorAt(index) != null && state != InteractionState.NORMAL
                         ? theme.color(Role.ACCENT)
                         : theme.color(Role.LINE)));

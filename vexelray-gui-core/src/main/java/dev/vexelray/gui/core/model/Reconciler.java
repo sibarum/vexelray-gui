@@ -799,13 +799,14 @@ public final class Reconciler implements Mutation.Sink {
             }
             if (key == PropKey.POINTER_STATE) {
                 // The framework shading a clickable node: its role colours change, and fade as any colour does.
-                Color bg = n.background(theme);
-                Color border = n.borderColor(theme);
+                Theme in = n.theme(theme);
+                Color bg = n.background(in);
+                Color border = n.borderColor(in);
                 n.set(key, value);
                 drawDirty = true;
                 if (!n.paintCuts()) {
-                    report(id, PaintMotion.Channel.BACKGROUND, bg, n.background(theme));
-                    report(id, PaintMotion.Channel.BORDER, border, n.borderColor(theme));
+                    report(id, PaintMotion.Channel.BACKGROUND, bg, n.background(in));
+                    report(id, PaintMotion.Channel.BORDER, border, n.borderColor(in));
                 }
                 return;
             }
@@ -818,6 +819,10 @@ public final class Reconciler implements Mutation.Sink {
             } else if (key == PropKey.IMAGE) {
                 reimaged(n, (dev.vexelray.target.ImageHandle) before);
             }
+            if (key == PropKey.THEME) {
+                rescoped(n, value);
+                return;
+            }
             n.set(key, value);
             drawDirty = true;
             if (key == PropKey.VISIBLE) {
@@ -825,15 +830,17 @@ public final class Reconciler implements Mutation.Sink {
             } else if (key.reshapes() && !firstIcon(key, before)) {
                 reshaped(n);
             }
-            // A paint is reported as the colours it is in the theme being drawn: a hover from ACTION to ACTION-at-HOVER
-            // is a change of colour, and a write of another role that happens to resolve the same is not.
+            // A paint is reported as the colours it is in the theme it is drawn in (the tree's, or the one a subtree it is
+            // under was put in): a hover from ACTION to ACTION-at-HOVER is a change of colour, and a write of another role
+            // that happens to resolve the same is not.
             if (before instanceof Paint from && value instanceof Paint to && !n.paintCuts()) {
+                Theme in = n.theme(theme);
                 if (key == PropKey.BACKGROUND) {
-                    report(id, PaintMotion.Channel.BACKGROUND, from.in(theme), to.in(theme));
+                    report(id, PaintMotion.Channel.BACKGROUND, from.in(in), to.in(in));
                 } else if (key == PropKey.BORDER_COLOR) {
-                    report(id, PaintMotion.Channel.BORDER, from.in(theme), to.in(theme));
+                    report(id, PaintMotion.Channel.BORDER, from.in(in), to.in(in));
                 } else if (key == PropKey.TEXT_COLOR) {
-                    report(id, PaintMotion.Channel.TEXT, from.in(theme), to.in(theme));
+                    report(id, PaintMotion.Channel.TEXT, from.in(in), to.in(in));
                 }
             }
             // An opacity is a look like a colour, and fades like one: as white at that alpha (Channel.OPACITY). Only
@@ -847,13 +854,13 @@ public final class Reconciler implements Mutation.Sink {
             // An icon recoloured is a new field with another tint: its tint is its ink, and fades as a text colour does.
             if (key == PropKey.FIELD && before instanceof dev.vexelray.gui.core.ImageField was
                     && value instanceof dev.vexelray.gui.core.ImageField now && !n.paintCuts()) {
-                report(id, PaintMotion.Channel.TEXT, was.tint().in(theme), now.tint().in(theme));
+                report(id, PaintMotion.Channel.TEXT, was.tint().in(n.theme(theme)), now.tint().in(n.theme(theme)));
             }
             // An icon drawn as SDG likewise: its tint, the colour of its paints in the tint role.
             if (key == PropKey.SDG && before instanceof dev.vexelray.gui.core.ImageSdg was
                     && value instanceof dev.vexelray.gui.core.ImageSdg now && was.tint() != null && now.tint() != null
                     && !n.paintCuts()) {
-                report(id, PaintMotion.Channel.TEXT, was.tint().in(theme), now.tint().in(theme));
+                report(id, PaintMotion.Channel.TEXT, was.tint().in(n.theme(theme)), now.tint().in(n.theme(theme)));
             }
             if (key.affectsLayout(before, value)) {
                 layoutDirty = true;
@@ -1049,24 +1056,17 @@ public final class Reconciler implements Mutation.Sink {
         }
         before = was;
         drawDirty = true;
+        // And laid out again: a theme decides lengths as well as colours (its shape, density and type), and every token
+        // in the tree reads the new one. Once per swap; a swap that changes no length lays out to the same places.
+        layoutDirty = true;
         // The named colours no node's channel holds (spans, picture marks, tints) fade on one amount for the whole
         // tree, from the look before to this one. Let go first, so a swap made while one was fading starts from none.
         repaints.repainted(PaintMotion.TREE, PaintMotion.Channel.THEME, PaintMotion.NONE_OF_IT, PaintMotion.NONE_OF_IT);
         repaints.repainted(PaintMotion.TREE, PaintMotion.Channel.THEME, PaintMotion.NONE_OF_IT,
                 PaintMotion.ALL_OF_IT);
+        // Each node in the theme it is in, before and after: the tree's, or what a subtree it is under derives from it.
         for (RetainedNode n : index.values()) {
-            Paint bg = n.background();
-            if (bg != null) {
-                report(n.id, PaintMotion.Channel.BACKGROUND, bg.in(was), bg.in(theme));
-            }
-            Paint border = n.borderColor();
-            if (border != null) {
-                report(n.id, PaintMotion.Channel.BORDER, border.in(was), border.in(theme));
-            }
-            Paint ink = n.textColor() != null ? n.textColor() : n.textString() != null ? Role.INK : null;
-            if (ink != null) {
-                report(n.id, PaintMotion.Channel.TEXT, ink.in(was), ink.in(theme));
-            }
+            repainted(n, n.theme(was), n.theme(theme));
         }
         for (Runnable listener : themeListeners) {
             listener.run();
@@ -1161,6 +1161,57 @@ public final class Reconciler implements Mutation.Sink {
     private void report(long id, PaintMotion.Channel channel, Color from, Color to) {
         if (from != null && to != null && !PaintMotion.same(from, to)) {
             repaints.repainted(id, channel, from, to);
+        }
+    }
+
+    /**
+     * Report {@code n}'s colours as they change from theme {@code was} to theme {@code now}, without writing anything:
+     * its fill, its border, and its text — the theme's ink for text that never stated a colour. What a swap is to
+     * every node, and a subtree put in another theme to each node in it.
+     */
+    private void repainted(RetainedNode n, Theme was, Theme now) {
+        if (was == now) {
+            return;
+        }
+        Paint bg = n.background();
+        if (bg != null) {
+            report(n.id, PaintMotion.Channel.BACKGROUND, bg.in(was), bg.in(now));
+        }
+        Paint border = n.borderColor();
+        if (border != null) {
+            report(n.id, PaintMotion.Channel.BORDER, border.in(was), border.in(now));
+        }
+        Paint ink = n.textColor() != null ? n.textColor() : n.textString() != null ? Role.INK : null;
+        if (ink != null) {
+            report(n.id, PaintMotion.Channel.TEXT, ink.in(was), ink.in(now));
+        }
+    }
+
+    /**
+     * {@code n}'s subtree put in another theme ({@link PropKey#THEME}): laid out again, since a theme decides lengths,
+     * and every colour in it that comes out differently reported, so a part of the window that changes look fades as a
+     * whole window does on a swap. The themes before are worked out before the write and the ones after it, each node
+     * in the one it is in.
+     */
+    private void rescoped(RetainedNode n, Object scope) {
+        Theme above = n.parent == null ? theme : n.parent.theme(theme);
+        java.util.Map<RetainedNode, Theme> was = new java.util.IdentityHashMap<>();
+        themes(n, n.themeIn(above), was);
+        n.set(PropKey.THEME, scope);
+        java.util.Map<RetainedNode, Theme> now = new java.util.IdentityHashMap<>();
+        themes(n, n.themeIn(above), now);
+        for (java.util.Map.Entry<RetainedNode, Theme> e : now.entrySet()) {
+            repainted(e.getKey(), was.get(e.getKey()), e.getValue());
+        }
+        layoutDirty = true;
+        drawDirty = true;
+    }
+
+    /** The theme each node of {@code n}'s subtree is in, {@code n} being in {@code in}. */
+    private static void themes(RetainedNode n, Theme in, java.util.Map<RetainedNode, Theme> into) {
+        into.put(n, in);
+        for (RetainedNode c : n.children) {
+            themes(c, c.themeIn(in), into);
         }
     }
 

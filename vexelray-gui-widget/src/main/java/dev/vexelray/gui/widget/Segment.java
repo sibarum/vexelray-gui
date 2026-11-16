@@ -10,6 +10,8 @@ import dev.vexelray.gui.core.input.InteractionState;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Shape;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,6 +41,16 @@ import java.util.function.Consumer;
  * frame, because it is state (vexelray-framework's {@code docs/threading.md}, T3.8).
  */
 public final class Segment<T> {
+
+    /**
+     * The control's own geometry rather than a look (docs/reference/theming.md, "what stays a literal"): the hairline
+     * of ground that shows between the cells and round them, which is a gap and not an outline; a cell's padding,
+     * tighter than any step so three fit a narrow row; and a cell's corner, inside the frame's.
+     */
+    private static final Length SEAM = Length.dp(1);
+    private static final Length CELL_PAD_Y = Length.rem(0.18f);
+    private static final Length CELL_PAD_X = Length.rem(0.36f);
+    private static final Length CELL_CORNER = Length.rem(0.2f);
 
     /** The value chosen, when the user (or {@link #select}) chooses one. The last in a frame. */
     public static final Topic<Changed> CHANGED =
@@ -70,10 +82,10 @@ public final class Segment<T> {
         // at a doubled line.
         this.bar = gui.row().role("segment")
                 .background(Role.WELL)
-                .border(Length.dp(1), Role.EDGE)
-                .corner(Length.rem(0.3f))
-                .padding(Length.dp(1))
-                .gap(Length.dp(1))
+                .border(Shape.HAIRLINE, Role.EDGE)
+                .corner(Shape.SMALL)
+                .padding(SEAM)
+                .gap(SEAM)
                 .alignItems(AlignItems.CENTER)
                 .scroll(false, false);
         this.name = new WidgetName(gui, "segment", bar);
@@ -98,10 +110,10 @@ public final class Segment<T> {
         // Small, and smaller than the label beside it: a segment sits in a narrow inspector row, and at body size
         // three options plus their padding take the whole row and squeeze the label to nothing.
         Node cell = gui.text(label).role("segment-option")
-                .textSize(Length.rem(0.62f))
+                .textSize(Type.BODY.times(0.62f))
                 .wordWrap(false)
-                .padding(Length.rem(0.18f), Length.rem(0.36f))
-                .corner(Length.rem(0.2f))
+                .padding(CELL_PAD_Y, CELL_PAD_X)
+                .corner(CELL_CORNER)
                 .align(dev.vexelray.text.TextLayout.HAlign.CENTER, dev.vexelray.text.TextLayout.VAlign.MIDDLE);
         cells.put(value, cell);
         order.add(value);

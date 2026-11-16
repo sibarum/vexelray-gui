@@ -17,6 +17,9 @@ import dev.vexelray.gui.core.layout.Rect;
 import dev.vexelray.gui.core.style.Finish;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.icons.IconView;
 import dev.vexelray.gui.core.style.Theme;
@@ -130,9 +133,6 @@ public final class Select<T> implements AutoCloseable {
     /** A row of the popup, in rem. Matches a menu item: this is the same gesture wearing a different frame. */
     private static final float ROW_REM = 1.6f;
 
-    /** The hairline both the strip and the panel are framed in. Named because the flip has to account for it. */
-    private static final float BORDER_DP = 1f;
-
     private static final Shortcut ESCAPE = Shortcut.of(Key.ESCAPE);
     private static final Shortcut ENTER = Shortcut.of(Key.ENTER);
     private static final Shortcut UP = Shortcut.of(Key.UP);
@@ -193,15 +193,15 @@ public final class Select<T> implements AutoCloseable {
         this.valueText = gui.text("")
                 .width(Length.FILL)
                 .wordWrap(false)
-                .textSize(Length.rem(1))
+                .textSize(Type.BODY)
                 .textColor(Role.INK)
                 .align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE);
         this.control = gui.row().role("combobox")
                 .width(Length.FILL)
                 .background(Role.WELL)
-                .border(Length.dp(BORDER_DP), Role.EDGE)
-                .corner(Length.rem(0.3f))
-                .padding(Length.rem(0.2f), Length.rem(0.5f))
+                .border(Shape.HAIRLINE, Role.EDGE)
+                .corner(Shape.SMALL)
+                .padding(Density.SMALL, Density.LARGE)
                 .gap(Length.rem(0.4f))
                 .alignItems(AlignItems.CENTER)
                 .scroll(false, false)
@@ -215,8 +215,8 @@ public final class Select<T> implements AutoCloseable {
         this.list = new ListView<>(gui, ROW_REM, (n, item) -> n.text(label.apply(item))
                         .width(Length.FILL)
                         .wordWrap(false)
-                        .padding(Length.ZERO, Length.rem(0.5f))
-                        .textSize(Length.rem(1))
+                        .padding(Length.ZERO, Density.LARGE)
+                        .textSize(Type.BODY)
                         .textColor(Role.INK)
                         .align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE),
                 selection)
@@ -246,8 +246,8 @@ public final class Select<T> implements AutoCloseable {
         this.popup = gui.column()
                 .visible(false)
                 .background(Role.PANEL)
-                .border(Length.dp(BORDER_DP), Role.LINE)
-                .corner(Length.rem(0.3f))
+                .border(Shape.HAIRLINE, Role.LINE)
+                .corner(Shape.SMALL)
                 .lit(Finish.LIT)
                 .elevation(theme.elevation(Relief.FLOATING))
                 .scroll(false, false)
@@ -542,7 +542,7 @@ public final class Select<T> implements AutoCloseable {
         // The panel is its rows plus its own border, top and bottom. Flipping on the rows alone puts a panel that
         // opens upwards two pixels *over* the control it belongs to, which is the sort of miss that looks like a
         // rounding error and is a missing term.
-        float panelPx = bodyPx + 2f * BORDER_DP * dpi;
+        float panelPx = bodyPx + 2f * borderPx();
         float viewportH = Seams.of(gui).viewport().value().height();
         boolean above = r.y() + r.h() + panelPx > viewportH && r.y() - panelPx >= 0f;
         float y = above ? r.y() - panelPx : r.y() + r.h();
@@ -554,10 +554,23 @@ public final class Select<T> implements AutoCloseable {
 
     /** One row in pixels at the current basis — what turns a count of options into a height. */
     private float rowPx() {
-        return Length.rem(ROW_REM).scalarPx(
-                new LayoutContext(gui.rootEmPx(), Seams.of(gui).zoom().value(), Seams.of(gui).dpi().value(),
-                        Seams.of(gui).viewport().value().width(), Seams.of(gui).viewport().value().height()),
-                0f);
+        return Length.rem(ROW_REM).scalarPx(basis(), 0f);
+    }
+
+    /**
+     * The hairline both the strip and the panel are framed in ({@link Shape#HAIRLINE}), in pixels at the current basis
+     * and in the window's theme: the flip has to account for it.
+     */
+    private float borderPx() {
+        return Shape.HAIRLINE.scalarPx(basis(), 0f);
+    }
+
+    /** The basis a length resolves against here: the window's scale and size, in its theme. */
+    private LayoutContext basis() {
+        float zoom = Seams.of(gui).zoom().value();
+        float dpi = Seams.of(gui).dpi().value();
+        return new LayoutContext(gui.rootEmPx(), zoom, dpi, Seams.of(gui).viewport().value().width(),
+                Seams.of(gui).viewport().value().height(), gui.rootEmPx() * zoom * dpi, gui.theme());
     }
 
     // ------------------------------------------------------------------ the strip, and going away

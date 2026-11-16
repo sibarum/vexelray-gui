@@ -14,6 +14,9 @@ import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Finish;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.scroll.Scrollbars;
 import dev.vexelray.gui.core.style.Theme;
 
@@ -97,6 +100,15 @@ public final class Rail {
     }
 
     private static final Length TILE = Length.rem(1.9f);
+
+    /**
+     * The rail's own, which no step of the theme's is (docs/reference/theming.md, "what stays a literal"): a tile's
+     * corner, a shade rounder than a small control's as an icon tile's is ({@code IconButton}'s too), and the panel
+     * head's air, a little more than a control's.
+     */
+    private static final Length TILE_CORNER = Length.rem(0.35f);
+    private static final Length HEAD_PAD_Y = Length.rem(0.4f);
+    private static final Length HEAD_PAD_X = Length.rem(0.55f);
 
     /**
      * The motion of one change of panel. Three changes are possible, and a transition can tell them apart from
@@ -275,19 +287,19 @@ public final class Rail {
         Theme theme = gui.theme();
         this.bar = gui.column().role("rail")
                 .gap(Length.rem(0.2f))
-                .padding(Length.rem(0.35f))
-                .corner(Length.rem(0.5f))
+                .padding(Density.MEDIUM)
+                .corner(Shape.LARGE)
                 .background(Role.CHROME)
-                .border(Length.dp(1), Role.EDGE)
+                .border(Shape.HAIRLINE, Role.EDGE)
                 .lit(Finish.LIT).elevation(theme.elevation(Relief.FLOATING))
                 .alignItems(AlignItems.CENTER)
                 .scroll(false, false);
         this.name = new WidgetName(gui, "rail", bar);
 
         this.panelTitle = gui.text("").width(Length.grow(1f))
-                .textSize(Length.rem(0.62f)).wordWrap(false).textColor(Role.DIM);
+                .textSize(Type.BODY.times(0.62f)).wordWrap(false).textColor(Role.DIM);
         this.panelHint = gui.text("")
-                .textSize(Length.rem(0.6f)).wordWrap(false).textColor(Role.FAINT);
+                .textSize(Type.BODY.times(0.6f)).wordWrap(false).textColor(Role.FAINT);
         Node close = new IconButton(gui, dev.vexelray.gui.icons.Icon.CLOSE, "Close")
                 .size(Length.rem(1.2f), Length.rem(0.75f))
                 .ink(Role.FAINT)
@@ -295,7 +307,7 @@ public final class Rail {
                 .node();
         Node head = gui.row().role("rail-panel-head")
                 .width(Length.grow(1f)).gap(Length.rem(0.5f))
-                .padding(Length.rem(0.4f), Length.rem(0.55f))
+                .padding(HEAD_PAD_Y, HEAD_PAD_X)
                 .alignItems(AlignItems.CENTER)
                 .children(panelTitle, panelHint, close);
         Node headRule = gui.box().width(Length.percent(100)).height(Length.dp(1))
@@ -305,9 +317,9 @@ public final class Rail {
         // The pages scroll in a Scroller with a bar beside it, taking the panel's height below its heading.
         Node scrolling = Scrollbars.vertical(gui, panelBody).node().width(Length.grow(1f)).height(Length.grow(1f));
         this.panel = gui.column().role("rail-panel")
-                .corner(Length.rem(0.5f))
+                .corner(Shape.LARGE)
                 .background(Role.PANEL)
-                .border(Length.dp(1), Role.EDGE)
+                .border(Shape.HAIRLINE, Role.EDGE)
                 .lit(Finish.LIT).elevation(theme.elevation(Relief.FLOATING))
                 .clip(true)
                 .visible(false)
@@ -325,7 +337,7 @@ public final class Rail {
     public Rail item(String key, Node icon, String title) {
         Node tile = gui.box().role("rail-item")
                 .size(TILE, TILE)
-                .corner(Length.rem(0.35f))
+                .corner(TILE_CORNER)
                 .alignItems(AlignItems.CENTER)
                 .children(icon.width(Length.percent(100)).height(Length.percent(100))
                         .align(dev.vexelray.text.TextLayout.HAlign.CENTER,
@@ -362,7 +374,7 @@ public final class Rail {
                 .background(Role.LINE);
         Node tile = gui.box().role("rail-action")
                 .size(TILE, TILE)
-                .corner(Length.rem(0.35f))
+                .corner(TILE_CORNER)
                 .alignItems(AlignItems.CENTER)
                 .children(icon.width(Length.percent(100)).height(Length.percent(100))
                         .align(dev.vexelray.text.TextLayout.HAlign.CENTER,

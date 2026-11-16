@@ -17,6 +17,8 @@ import dev.vexelray.gui.core.layout.LayoutEnums.Direction;
 import dev.vexelray.gui.core.layout.LayoutEnums.Justify;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.icons.IconView;
 import dev.vexelray.os.Decorations;
@@ -176,7 +178,7 @@ public final class Popout {
         this.title = title == null ? "" : title;
 
         this.headerTitle = host.text(this.title)
-                .textSize(Length.rem(0.8f))
+                .textSize(Type.BODY.times(0.8f))
                 .textColor(Role.DIM)
                 .align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE);
         // Down while the panel is open, right while it is folded: the same chevron a tree row turns, and read the same.
@@ -195,7 +197,7 @@ public final class Popout {
                 .background(Role.CHROME)
                 .alignItems(AlignItems.CENTER)
                 .justify(Justify.SPACE_BETWEEN)
-                .padding(Length.ZERO, Length.dp(6))
+                .padding(Length.ZERO, Density.INSET)
                 .scroll(false, false)
                 .children(headerTitle, controls);
 

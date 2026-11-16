@@ -20,6 +20,8 @@ import dev.vexelray.gui.core.layout.LayoutEnums.Justify;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Paint;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
 import dev.vexelray.gui.core.style.Theme;
 import dev.vexelray.gui.draw.Picture;
 import dev.vexelray.gui.icons.IconView;
@@ -68,15 +70,22 @@ public final class TitleBar {
      * — the mark, the wordmark, the menus, the title — is the application's and is {@code rem}, so it zooms with the
      * content and the menus it drops (which always did). Its glyphs were once {@code rem} in a {@code dp} strip, and a
      * few steps of Ctrl+= pushed them out of it; growing the strip with them is what keeps them in. At 100% this is
-     * 32dp, as it always was.
+     * 32dp, as it always was. The labels' floor is the theme's one-line control ({@link Density#CONTROL}), 2rem in the
+     * framework's.
      */
-    private static final Length BAR_H = Length.atLeast(BUTTON_H, Length.rem(2f));
-    /** The labels: the title, the wordmark, the menus. */
-    private static final Length TITLE_SIZE = Length.rem(0.85f);
-    /** The plate behind the lockup and each menu's label: 24dp at 100%, growing with the label in it. */
+    private static final Length BAR_H = Length.atLeast(BUTTON_H, Density.CONTROL);
+    /** The labels: the title, the wordmark, the menus. A fraction of the theme's body size, 0.85rem in the framework's. */
+    private static final Length TITLE_SIZE = Type.BODY.times(0.85f);
+    /**
+     * The plate behind the lockup and each menu's label: 24dp at 100%, growing with the label in it. Its sides are the
+     * theme's label padding ({@link Density#LARGE}); its height and corner are the bar's own, since no step is either
+     * (docs/reference/theming.md, "what stays a literal").
+     */
     private static final Length LABEL_H = Length.rem(1.5f);
-    private static final Length LABEL_PAD = Length.rem(0.5f);
+    private static final Length LABEL_PAD = Density.LARGE;
     private static final Length LABEL_CORNER = Length.rem(0.3125f);
+    /** The leading zone's sides: a quarter rem, under the plate's own padding, so a plate's edge is the zone's. */
+    private static final Length LEADING_PAD = Length.rem(0.25f);
     /** An application's own window-control glyph ({@link #glyphs}), drawn at this size. */
     private static final Length GLYPH = Length.dp(16);
     /**
@@ -235,7 +244,7 @@ public final class TitleBar {
                 .height(Length.FILL)
                 .alignItems(AlignItems.CENTER)
                 .gap(Length.rem(0.375f))
-                .padding(Length.ZERO, Length.rem(0.25f))
+                .padding(Length.ZERO, LEADING_PAD)
                 .scroll(false, false)
                 .clip(true)
                 .children(lockup, menuRule, titleText);
@@ -1055,6 +1064,8 @@ public final class TitleBar {
         /** The plate's inset in the button, and its size: a 40 x 24 plate in a 46 x 32 button, rounded at five. */
         private static final Length INSET_X = Length.dp(3);
         private static final Length INSET_Y = Length.dp(4);
+        /** The plate's corner, in dp as the caption buttons are: the platform's metric, not the theme's. */
+        private static final Length PLATE_CORNER = Length.dp(5);
 
         final Node node;
         private final boolean danger;
@@ -1070,7 +1081,7 @@ public final class TitleBar {
             this.danger = danger;
             this.glyph = glyph;
             // Neither takes the pointer: the button is what is clicked and hovered, all of it.
-            this.plate = gui.box().floatAt(INSET_X, INSET_Y).size(Length.dp(40), Length.dp(24)).corner(Length.dp(5))
+            this.plate = gui.box().floatAt(INSET_X, INSET_Y).size(Length.dp(40), Length.dp(24)).corner(PLATE_CORNER)
                     .background(Role.NONE).hitInert(true).scroll(false, false);
             node.append(plate);
             for (int i = 0; i < glyphs.length; i++) {

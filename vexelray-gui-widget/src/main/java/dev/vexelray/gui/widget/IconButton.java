@@ -16,6 +16,8 @@ import dev.vexelray.gui.core.layout.LayoutEnums.Justify;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.IconEffects;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.icons.IconView;
 import sibarum.tactroller.api.Key;
 
@@ -38,6 +40,12 @@ import sibarum.tactroller.api.Key;
  * T3.8).
  */
 public final class IconButton {
+
+    /**
+     * An icon tile's corner: a shade rounder than a small control's and less than a row's, as {@code Rail}'s tiles'.
+     * The tile's own, since no step of the theme's shape is it (docs/reference/theming.md, "what stays a literal").
+     */
+    private static final Length TILE_CORNER = Length.rem(0.35f);
 
     private static final Shortcut ENTER = Shortcut.of(Key.ENTER);
     private static final Shortcut SPACE = Shortcut.of(Key.SPACE);
@@ -68,7 +76,7 @@ public final class IconButton {
         this.label = gui.text(name == null ? "" : name).hitInert(true).visible(false);
         this.node = gui.row().role("button")
                 .size(Length.rem(1.75f), Length.rem(1.75f))
-                .corner(Length.rem(0.35f))
+                .corner(TILE_CORNER)
                 .justify(Justify.CENTER)
                 .alignItems(AlignItems.CENTER)
                 .scroll(false, false)
@@ -121,9 +129,9 @@ public final class IconButton {
     public IconButton tile(Length side, Length icon) {
         this.tile = true;
         node.direction(Direction.COLUMN).size(side, side).gap(Length.rem(0.45f))
-                .corner(Length.rem(0.8f)).border(Length.dp(1), Role.LINE);
+                .corner(Length.rem(0.8f)).border(Shape.HAIRLINE, Role.LINE);
         glyph.size(icon);
-        label.visible(true).textSize(Length.rem(0.6875f)).wordWrap(false);
+        label.visible(true).textSize(Type.BODY.times(0.6875f)).wordWrap(false);
         paint();
         return this;
     }

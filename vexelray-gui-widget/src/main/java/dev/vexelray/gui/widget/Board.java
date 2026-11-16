@@ -19,6 +19,7 @@ import dev.vexelray.gui.core.layout.Rect;
 import dev.vexelray.gui.core.style.Paint;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.draw.Picture;
 import sibarum.tactroller.api.Key;
 import sibarum.tactroller.api.Modifier;
@@ -1545,7 +1546,7 @@ public final class Board<T> {
             slot.box.padding(px(inset), Length.ZERO);
             slot.pad.visible(true)
                     .background(PAD_FILL)
-                    .border(Length.dp(1f), PAD_EDGE)
+                    .border(Shape.HAIRLINE, PAD_EDGE)
                     .corner(px(corner))
                     .opacity(pad);
         } else if (pad > 0f) {

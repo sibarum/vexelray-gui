@@ -7,6 +7,8 @@ import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.icons.IconView;
 
@@ -142,9 +144,9 @@ public final class Breadcrumb<T> {
             T item = chain.get(i);
             if (i == n - 1) {
                 add(gui.text(label.apply(item))
-                        .textSize(Length.rem(0.875f))
+                        .textSize(Type.BODY.times(0.875f))
                         .textColor(Role.INK)
-                        .padding(Length.rem(0.35f), Length.rem(0.5f))
+                        .padding(Density.MEDIUM, Density.LARGE)
                         .wordWrap(false).role("current"));
             } else {
                 add(button(label.apply(item), item));

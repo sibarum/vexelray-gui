@@ -24,6 +24,9 @@ import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.scroll.Scrollbar;
 import dev.vexelray.gui.scroll.Scrollbars;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.text.TextLayout;
 import sibarum.atchung.Subscription;
 import sibarum.tactroller.api.Key;
@@ -646,8 +649,8 @@ public final class ListView<T> implements AutoCloseable {
             }
             if (carried == null) {
                 carried = gui.text("").width(Length.AUTO).height(Length.rem(2))
-                        .padding(Length.ZERO, Length.rem(0.625f)).corner(Length.rem(0.4f))
-                        .textSize(Length.rem(0.9375f)).align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE)
+                        .padding(Length.ZERO, Density.ROW_INSET).corner(Shape.MEDIUM)
+                        .textSize(Type.BODY.times(0.9375f)).align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE)
                         .lit(Finish.LIT).elevation(gui.theme().elevation(Relief.FLOATING))
                         .hitInert(true).visible(false);
                 gui.root().append(carried);
@@ -951,7 +954,7 @@ public final class ListView<T> implements AutoCloseable {
      */
     private void paint(T item, Node row) {
         row.background(look(item));
-        row.border(Length.dp(1), Objects.equals(selection.lead(), item) ? Role.ACCENT : Role.NONE);
+        row.border(Shape.HAIRLINE, Objects.equals(selection.lead(), item) ? Role.ACCENT : Role.NONE);
     }
 
     /** The fill an item wears: selected outranks marked, because being chosen is the stronger fact. */

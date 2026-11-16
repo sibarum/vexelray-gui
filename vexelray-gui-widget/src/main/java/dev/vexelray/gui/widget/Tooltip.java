@@ -7,6 +7,8 @@ import dev.vexelray.gui.core.input.InteractionState;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.text.TextLayout;
 
 import java.util.Timer;
@@ -34,6 +36,14 @@ public final class Tooltip implements AutoCloseable {
     /** How far below the control the bubble sits, in px at density 1. */
     private static final float GAP_PX = 6f;
 
+    /**
+     * The tip's own (docs/reference/theming.md, "what stays a literal"): an outline finer than the theme's stroke, as
+     * befits something that floats over everything, and padding tighter than the theme's inset top and bottom.
+     */
+    private static final Length EDGE = Length.rem(0.08f);
+    private static final Length PAD_Y = Length.dp(4);
+    private static final Length PAD_X = Length.dp(10);
+
     private final Gui gui;
     private final Node bubble;
 
@@ -59,12 +69,12 @@ public final class Tooltip implements AutoCloseable {
                 .visible(false)
                 .hitInert(true)
                 .background(Role.RAISED)
-                .corner(Length.rem(0.4f))
-                .border(Length.rem(0.08f), Role.EDGE)
+                .corner(Shape.MEDIUM)
+                .border(EDGE, Role.EDGE)
                 .elevation(gui.theme().elevation(Relief.FLOATING))
-                .textSize(Length.rem(0.9375f))
+                .textSize(Type.BODY.times(0.9375f))
                 .textColor(Role.INK)
-                .padding(Length.dp(4), Length.dp(10))
+                .padding(PAD_Y, PAD_X)
                 .align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE);
     }
 

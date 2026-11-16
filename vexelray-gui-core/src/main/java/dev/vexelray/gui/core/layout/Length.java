@@ -32,6 +32,11 @@ public interface Length {
         public float resolve(LayoutContext ctx, float basisPx) {
             return v * ctx.emPx();
         }
+
+        @Override
+        public boolean basisFree(LayoutContext ctx) {
+            return true;
+        }
     }
 
     /** The root em. For what is the same size whatever text sits in it. */
@@ -39,6 +44,11 @@ public interface Length {
         @Override
         public float resolve(LayoutContext ctx, float basisPx) {
             return v * ctx.remPx();
+        }
+
+        @Override
+        public boolean basisFree(LayoutContext ctx) {
+            return true;
         }
     }
 
@@ -62,6 +72,11 @@ public interface Length {
         public float resolve(LayoutContext ctx, float basisPx) {
             return v * ctx.dpi();   // density only: no root em, and deliberately no zoom
         }
+
+        @Override
+        public boolean basisFree(LayoutContext ctx) {
+            return true;
+        }
     }
 
     /** Percentage of a caller-supplied basis (see the interface doc for which basis applies where). */
@@ -77,12 +92,45 @@ public interface Length {
         public float resolve(LayoutContext ctx, float basisPx) {
             return v / 100f * ctx.viewportW();
         }
+
+        @Override
+        public boolean basisFree(LayoutContext ctx) {
+            return true;
+        }
     }
 
     record Vh(float v) implements Length {
         @Override
         public float resolve(LayoutContext ctx, float basisPx) {
             return v / 100f * ctx.viewportH();
+        }
+
+        @Override
+        public boolean basisFree(LayoutContext ctx) {
+            return true;
+        }
+    }
+
+    /**
+     * {@code of}, {@code factor} times over: {@code factor · of}. For a size that keeps its proportion to another
+     * whatever the other turns out to be, which is what a size read from the theme needs when a widget's own size
+     * is a fraction of a step rather than a step: a badge's text at {@code Type.BODY.times(0.6875f)} is that fraction of
+     * whatever the theme's body text is.
+     *
+     * <p>Exact against a unit: {@code rem(1).times(k)} resolves to the same float as {@code rem(k)}, bit for bit, since
+     * both are {@code k · remPx}; so a widget literal written as a fraction of a step whose value is one unit draws
+     * where the literal drew. A flex keyword stays one: {@code AUTO.times(2)} is still the layout's to decide.
+     */
+    record Scaled(Length of, float factor) implements Length {
+        @Override
+        public float resolve(LayoutContext ctx, float basisPx) {
+            float px = of.resolve(ctx, basisPx);
+            return px == FLEX ? FLEX : factor * px;
+        }
+
+        @Override
+        public boolean basisFree(LayoutContext ctx) {
+            return of.basisFree(ctx);
         }
     }
 
@@ -208,5 +256,22 @@ public interface Length {
      */
     default float growFactor() {
         return 0f;
+    }
+
+    /**
+     * Whether this is a fixed size that needs no containing extent to resolve — {@link Em}, {@link Rem}, {@link Dp},
+     * {@link Vw}, {@link Vh}, and a length that stands for one in {@code ctx} (a theme's step, a fraction of one) — so
+     * that a box declaring it is that size rather than its content's. A percent needs a basis and a flex keyword has no
+     * size, so neither is; nor is {@link AtLeast}, which the layout measures. False unless a length says otherwise.
+     *
+     * <p>Asked with the context because a length the theme decides is basis-free only if the theme's answer is.
+     */
+    default boolean basisFree(LayoutContext ctx) {
+        return false;
+    }
+
+    /** This length {@code factor} times over; see {@link Scaled}. */
+    default Length times(float factor) {
+        return new Scaled(this, factor);
     }
 }

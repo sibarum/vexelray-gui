@@ -1985,7 +1985,7 @@ public final class Gui implements AutoCloseable {
         // shortcut commits to the State from its own thread and the frame notices, so nothing outside this
         // thread ever writes the reconciler's dirty flags. It also publishes the window size if it moved, before
         // the relayout, so observers and the layout see the same value this frame.
-        Metrics.Frame m = metrics.measure(viewportW, viewportH);
+        Metrics.Frame m = metrics.measure(viewportW, viewportH, reconciler.theme());
         float layoutW = m.layoutW();
         float layoutH = m.layoutH();
         if (m.moved()) {

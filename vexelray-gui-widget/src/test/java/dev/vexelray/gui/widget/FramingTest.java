@@ -4,6 +4,7 @@ import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.model.RetainedNode;
+import dev.vexelray.gui.core.style.Shape;
 import org.junit.jupiter.api.Test;
 
 
@@ -50,7 +51,9 @@ class FramingTest {
             h.gui.root().children(tree.node());
             h.frame();
             assertFlush(h, tree.node(), "a flush tree");
-            assertEquals(Length.rem(0.1f), h.retained(tree.node()).borderWidth());
+            assertEquals(Shape.STROKE, h.retained(tree.node()).borderWidth(), "the theme's stroke, as a framed tree's");
+            assertEquals(Length.rem(0.1f).scalarPx(dev.vexelray.gui.core.layout.LayoutContext.of(1f, 1f), 0f),
+                    h.retained(tree.node()).borderPx, "0.1rem in the framework's");
         }
     }
 }

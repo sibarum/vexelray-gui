@@ -8,6 +8,7 @@ import dev.vexelray.gui.core.input.Shortcut;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.icons.IconView;
 import dev.vexelray.text.TextLayout;
@@ -35,6 +36,9 @@ import java.util.function.Supplier;
  * would move the target out from under it.
  */
 final class FindBar implements AutoCloseable {
+
+    /** The bar's padding: tight, so it covers as little of the field's first line as it can. The bar's own. */
+    private static final Length PAD = Length.dp(3);
 
     /**
      * The chord that opens a bar. Package-visible because an owner that stops being searchable has to hand it
@@ -98,7 +102,7 @@ final class FindBar implements AutoCloseable {
         this.field.node().width(Length.grow(1)).height(Length.rem(2f));
         this.statusLine = gui.text("")
                 .width(Length.rem(7))
-                .textSize(Length.rem(0.85f))
+                .textSize(Type.BODY.times(0.85f))
                 .textColor(Role.DIM)
                 .align(TextLayout.HAlign.RIGHT, TextLayout.VAlign.MIDDLE);
         // The way out that does not need the keyboard: Escape is the gesture, this is the same thing for a hand
@@ -123,7 +127,7 @@ final class FindBar implements AutoCloseable {
                 .width(Length.FILL)
                 .visible(false)
                 .gap(Length.dp(6))
-                .padding(Length.dp(3), Length.dp(3))
+                .padding(PAD, PAD)
                 .alignItems(AlignItems.CENTER)
                 .background(Role.CHROME)
                 .scroll(false, false)

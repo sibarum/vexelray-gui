@@ -10,6 +10,9 @@ import dev.vexelray.gui.core.input.InteractionState;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.scroll.Scrollbars;
 import sibarum.atchung.Subscription;
 import sibarum.atchung.Topic;
@@ -109,12 +112,27 @@ public final class Inspector implements AutoCloseable {
      * per line and reads as a vertical smear. That is what happened here before these existed. So the sizes are
      * the widget's own, in the proportion the shape needs: the label a little under body size, the value and the
      * section heading smaller again, since a number beside its own label does not need to compete with it.
+     *
+     * <p>Each a fraction of the theme's body size ({@link Type#BODY}), so the panel keeps its proportions in a look
+     * that sets text larger or smaller, and at the framework's body size each is exactly the size it always was.
      */
-    private static final Length LABEL_SIZE = Length.rem(0.72f);
-    private static final Length VALUE_SIZE = Length.rem(0.66f);
-    private static final Length HEADING_SIZE = Length.rem(0.6f);
-    private static final Length TITLE_SIZE = Length.rem(0.78f);
-    private static final Length BADGE_SIZE = Length.rem(0.58f);
+    private static final Length LABEL_SIZE = Type.BODY.times(0.72f);
+    private static final Length VALUE_SIZE = Type.BODY.times(0.66f);
+    private static final Length HEADING_SIZE = Type.BODY.times(0.6f);
+    private static final Length TITLE_SIZE = Type.BODY.times(0.78f);
+    private static final Length BADGE_SIZE = Type.BODY.times(0.58f);
+
+    /**
+     * The panel's own spacing, which no step of the theme's density is (docs/reference/theming.md, "what stays a
+     * literal"): the column's edge, a section heading's air above and below, a card head's; and a card's corner, a
+     * shade rounder than a small control's and less than a row's.
+     */
+    private static final Length BODY_PAD_Y = Length.rem(0.4f);
+    private static final Length BODY_PAD_X = Length.rem(0.6f);
+    private static final Length SECTION_PAD_Y = Length.rem(0.45f);
+    private static final Length CARD_HEAD_PAD_Y = Length.rem(0.3f);
+    private static final Length CARD_HEAD_PAD_X = Length.rem(0.4f);
+    private static final Length CARD_CORNER = Length.rem(0.35f);
 
     /**
      * The disclosure: the set's chevron, right while a card is folded and down while it is open, as a tree row and a
@@ -148,7 +166,7 @@ public final class Inspector implements AutoCloseable {
         this.body = gui.column()
                 .width(Length.FILL)
                 .gap(Length.rem(0.15f))
-                .padding(Length.rem(0.4f), Length.rem(0.6f));
+                .padding(BODY_PAD_Y, BODY_PAD_X);
         // The rows scroll in a Scroller with a bar beside it, and the panel as a whole is the pair.
         this.box = Scrollbars.vertical(gui, body).node().role("inspector").width(Length.grow(1f));
         this.name = new WidgetName(gui, "inspector", box);
@@ -298,7 +316,7 @@ public final class Inspector implements AutoCloseable {
                 .background(Role.LINE);
         Node head = gui.row().role("inspector-section")
                 .width(Length.grow(1f)).gap(ROW_GAP)
-                .padding(Length.rem(0.45f), Length.ZERO)
+                .padding(SECTION_PAD_Y, Length.ZERO)
                 .alignItems(AlignItems.CENTER)
                 .children(label, rule);
         headings.put(section, head);
@@ -332,7 +350,7 @@ public final class Inspector implements AutoCloseable {
         return gui.row().role("inspector-row")
                 .width(Length.grow(1f))
                 .gap(ROW_GAP)
-                .padding(Length.rem(0.2f), Length.ZERO)
+                .padding(Density.SMALL, Length.ZERO)
                 .alignItems(AlignItems.CENTER)
                 .children(label, control, value);
     }
@@ -373,7 +391,7 @@ public final class Inspector implements AutoCloseable {
             this.caret = caretIcon.node();
             Node head = gui.row().role("inspector-card-head")
                     .width(Length.grow(1f)).gap(ROW_GAP)
-                    .padding(Length.rem(0.3f), Length.rem(0.4f))
+                    .padding(CARD_HEAD_PAD_Y, CARD_HEAD_PAD_X)
                     .alignItems(AlignItems.CENTER)
                     .children(this.toggle.node(), name, badgeNode, caret);
             // The name and the caret fold the card; the switch does not. Clicking a switch means "turn this off",
@@ -387,15 +405,15 @@ public final class Inspector implements AutoCloseable {
             Seams.of(gui).onState(head, s -> head.background(
                     s == InteractionState.NORMAL ? Role.PANEL : Role.RAISED));
             this.rows = gui.column().width(Length.grow(1f))
-                    .padding(Length.rem(0.2f), Length.rem(0.5f))
+                    .padding(Density.SMALL, Density.LARGE)
                     .background(Role.WELL)
                     .visible(false);
             this.root = gui.column().role("inspector-card")
                     .width(Length.grow(1f))
                     .margin(Length.rem(0.15f))
-                    .corner(Length.rem(0.35f))
+                    .corner(CARD_CORNER)
                     .background(Role.PANEL)
-                    .border(Length.dp(1), Role.EDGE)
+                    .border(Shape.HAIRLINE, Role.EDGE)
                     .clip(true)
                     .children(head, rows);
             paint();

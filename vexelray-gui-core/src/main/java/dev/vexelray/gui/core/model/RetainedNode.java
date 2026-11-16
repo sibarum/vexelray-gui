@@ -262,6 +262,75 @@ public final class RetainedNode {
         } else {
             props.put(key, value);
         }
+        if (key == PropKey.THEME) {
+            scopedFrom = null;
+            scopedTo = null;
+            scopedFromToo = null;
+            scopedToToo = null;
+        }
+    }
+
+    // --- the theme this subtree is in (PropKey.THEME) ---
+
+    /**
+     * The context this node's children resolve in at the last layout: the enclosing one, in this node's theme. Kept,
+     * as {@link #layoutCtx} is, so a layout that changes nothing allocates nothing here. Null for a node that scopes
+     * no theme, or before the first layout.
+     */
+    public LayoutContext innerCtx;
+
+    /**
+     * The two themes this node's scope was last derived from, and what each derived to. Two, because a frame can ask
+     * for two enclosing themes — the one drawn and, while a swap fades, the one before it — and a cache of one would
+     * derive afresh, and allocate, on every ask of the frame. Cleared when the scope is replaced. GUI thread only: the
+     * layout, the renderer and the reconciler that read it all run there.
+     */
+    private Theme scopedFrom;
+    private Theme scopedTo;
+    private Theme scopedFromToo;
+    private Theme scopedToToo;
+
+
+    /** Whether this node puts its subtree in a theme of its own ({@code Node.theme}). */
+    public boolean scopesTheme() {
+        return props.get(PropKey.THEME) != null;
+    }
+
+    /**
+     * The theme this node and its subtree are in, when the theme around it is {@code enclosing}: {@code enclosing}
+     * itself for a node that scopes none, else its scope applied to it. Derived once per enclosing theme and kept, so a
+     * frame that asks again allocates nothing.
+     */
+    @SuppressWarnings("unchecked")
+    public Theme themeIn(Theme enclosing) {
+        Object scope = props.get(PropKey.THEME);
+        if (scope == null) {
+            return enclosing;
+        }
+        if (enclosing == scopedFrom) {
+            return scopedTo;
+        }
+        if (enclosing == scopedFromToo) {
+            return scopedToToo;
+        }
+        Theme derived = ((java.util.function.UnaryOperator<Theme>) scope).apply(enclosing);
+        if (derived == null) {
+            derived = enclosing;
+        }
+        scopedFromToo = scopedFrom;
+        scopedToToo = scopedTo;
+        scopedFrom = enclosing;
+        scopedTo = derived;
+        return derived;
+    }
+
+    /**
+     * The theme this node is in when the tree's is {@code tree}: every scope from the root down to it, itself
+     * included, applied in turn. Walks the parent chain, so it is for a question asked of one node (a write being
+     * reported, a ring); a walk down the tree carries the theme with it instead.
+     */
+    public Theme theme(Theme tree) {
+        return themeIn(parent == null ? tree : parent.theme(tree));
     }
 
     public Object raw(PropKey key) {

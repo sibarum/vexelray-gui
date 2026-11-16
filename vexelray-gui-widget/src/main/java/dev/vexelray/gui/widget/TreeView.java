@@ -28,6 +28,9 @@ import dev.vexelray.gui.core.style.Finish;
 import dev.vexelray.gui.core.style.Paint;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.scroll.Scrollbar;
 import dev.vexelray.gui.scroll.Scrollbars;
 import dev.vexelray.gui.icons.Icon;
@@ -499,8 +502,11 @@ public final class TreeView<T> implements AutoCloseable {
     /** Indent per depth level, in em, so the stagger scales with the text it indents. */
     private static final float INDENT_EM = 1.2f;
 
-    /** Row height in em — enough for the label plus breathing room, uniform so paging arithmetic is exact. */
-    private static final float ROW_EM = 1.75f;
+    /**
+     * Row height: the theme's ({@link Density#ROW}), 1.75rem in the framework's — enough for the label plus breathing
+     * room, and uniform, so paging arithmetic is exact.
+     */
+    private static final Length ROW = Density.ROW;
 
     /** Fraction of a row's height at each end that means "between rows" rather than "into this one". */
     private static final float DROP_EDGE = 0.25f;
@@ -515,6 +521,14 @@ public final class TreeView<T> implements AutoCloseable {
 
     /** The row's inset from the tree's edge at each end, which on the left is part of the disclosure's target. */
     private static final Length ROW_INSET = Length.dp(4);
+
+    /**
+     * The tree's own geometry, which no step of the theme's is (docs/reference/theming.md, "what stays a literal"): the
+     * frame's padding, the same 4dp as a row's inset so a row stands off the frame as its content stands off the row;
+     * and a check box's corner, a box of under a rem rounded as little as a segmented control's cells.
+     */
+    private static final Length FRAME_PAD = Length.dp(4);
+    private static final Length CHECK_CORNER = Length.rem(0.2f);
 
     /** The gap between a row's parts, in em. The indent carries one more, where it used to sit beside the chevron. */
     private static final float GAP_EM = 0.25f;
@@ -602,8 +616,8 @@ public final class TreeView<T> implements AutoCloseable {
             // It lights on its own while the pointer is on it, and the row does not, so where one click ends and the
             // other begins is drawn before either is made.
             this.disclosure = gui.row()
-                    .height(Length.rem(ROW_EM))
-                    .corner(Length.rem(0.4f))
+                    .height(ROW)
+                    .corner(Shape.MEDIUM)
                     .alignItems(LayoutEnums.AlignItems.CENTER)
                     .scroll(false, false)
                     .children(gui.box().width(ROW_INSET).hitInert(true), spacer, chevronBox);
@@ -621,8 +635,8 @@ public final class TreeView<T> implements AutoCloseable {
             icon.node().visible(icon.icon() != null);
             this.checkBox = gui.row()
                     .width(Length.rem(0.95f)).height(Length.rem(0.95f))
-                    .corner(Length.rem(0.2f))
-                    .border(Length.rem(0.1f), Role.EDGE)
+                    .corner(CHECK_CORNER)
+                    .border(Shape.STROKE, Role.EDGE)
                     .justify(LayoutEnums.Justify.CENTER)
                     .alignItems(LayoutEnums.AlignItems.CENTER)
                     .scroll(false, false)
@@ -643,7 +657,7 @@ public final class TreeView<T> implements AutoCloseable {
                 select(this, true);
                 gui.bus().publish(TOGGLED, new Toggled(address, item));
             });
-            Seams.of(gui).onState(checkBox, state -> checkBox.border(Length.rem(0.1f),
+            Seams.of(gui).onState(checkBox, state -> checkBox.border(Shape.STROKE,
                     state == InteractionState.NORMAL ? Role.EDGE : Role.ACCENT));
 
             // One line, cut off at the row's edge. The row is a fixed height — that is what keeps paging exact —
@@ -657,7 +671,7 @@ public final class TreeView<T> implements AutoCloseable {
             // shape as a Table cell. There is no ellipsis anywhere in the text stack; the unclip below is how a
             // cut name is read in full.
             this.label = gui.text(name)
-                    .textSize(Length.rem(1))
+                    .textSize(Type.BODY)
                     .textColor(inks.getOrDefault(item, Role.INK))
                     .align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE);
             this.labelBox = gui.row()
@@ -669,8 +683,8 @@ public final class TreeView<T> implements AutoCloseable {
             this.rowNode = gui.row()
                     .role("treeitem")
                     .width(Length.FILL)
-                    .height(Length.rem(ROW_EM))
-                    .corner(Length.rem(0.4f))
+                    .height(ROW)
+                    .corner(Shape.MEDIUM)
                     .gap(Length.rem(GAP_EM))
                     // Centred rather than stretched: the disclosure and the label are text and centre
                     // themselves inside whatever height they are given, but a checkbox is a box, and a box
@@ -972,9 +986,9 @@ public final class TreeView<T> implements AutoCloseable {
                 .width(Length.FILL)
                 .height(Length.FILL)
                 .background(Role.WELL)
-                .corner(Length.rem(0.5f))
-                .border(Length.rem(0.1f), Role.LINE)
-                .padding(Length.dp(4))
+                .corner(Shape.LARGE)
+                .border(Shape.STROKE, Role.LINE)
+                .padding(FRAME_PAD)
                 .scroll(false, false);
         // The rows scroll in a Scroller with a bar beside it. `rows` is the Scroller's node -- the box that stays
         // put, its view and offset, where drags start and land, the drop overlay -- and the entries go in the content
@@ -1414,8 +1428,8 @@ public final class TreeView<T> implements AutoCloseable {
             }
             if (carried == null) {
                 carried = gui.text("").width(Length.AUTO).height(Length.rem(2))
-                        .padding(Length.ZERO, Length.rem(0.625f)).corner(Length.rem(0.4f))
-                        .textSize(Length.rem(0.9375f)).align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE)
+                        .padding(Length.ZERO, Density.ROW_INSET).corner(Shape.MEDIUM)
+                        .textSize(Type.BODY.times(0.9375f)).align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE)
                         .lit(Finish.LIT).elevation(gui.theme().elevation(Relief.FLOATING))
                         .hitInert(true).visible(false);
                 gui.root().append(carried);
@@ -1714,7 +1728,7 @@ public final class TreeView<T> implements AutoCloseable {
      */
     public TreeView<T> frame(Framing framing) {
         Framing f = framing == null ? Framing.WELL : framing;
-        root.background(f.fill()).border(Length.rem(0.1f), f.edge());
+        root.background(f.fill()).border(Shape.STROKE, f.edge());
         return this;
     }
 
@@ -2763,7 +2777,7 @@ public final class TreeView<T> implements AutoCloseable {
         }
         float t = Math.max(0f, Math.min(1f, p));
         row.openness = row.animFrom + (row.animTo - row.animFrom) * t;
-        row.kidsBox.height(Length.rem(row.openness * contentEm(row)));
+        row.kidsBox.height(ROW.times(row.openness * contentRows(row)));
         row.turnDisclosure();
     }
 
@@ -2797,9 +2811,10 @@ public final class TreeView<T> implements AutoCloseable {
     }
 
     /**
-     * The height of {@code row}'s children container, in em, as it should be <em>right now</em>.
+     * The height of {@code row}'s children container, in rows, as it should be <em>right now</em>: a count of rows, so
+     * it is as tall in any theme, whatever the theme makes a row.
      *
-     * <p>Exact arithmetic rather than a measurement, because every row is a fixed {@code ROW_EM} tall — which is
+     * <p>Exact arithmetic rather than a measurement, because every row is a fixed {@link #ROW} tall — which is
      * what spares this the usual expand-animation dance of showing the content to find out how big it is and
      * then hiding it again, always one frame too late to be invisible.
      *
@@ -2807,12 +2822,12 @@ public final class TreeView<T> implements AutoCloseable {
      * currently showing, not what it would show when finished. Without that, opening a row inside a row that is
      * still opening gives the outer box a height for content it does not yet have.
      */
-    private float contentEm(Row row) {
-        float em = 0f;
+    private float contentRows(Row row) {
+        float rows = 0f;
         for (Row child : row.children) {
-            em += ROW_EM + child.openness * contentEm(child);
+            rows += 1f + child.openness * contentRows(child);
         }
-        return em;
+        return rows;
     }
 
     /** Build {@code row}'s children from the level that has just arrived for it. Guarded by {@code this}. */

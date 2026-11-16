@@ -45,17 +45,19 @@ public final class TreeRenderer {
      * framework's own furniture, so it comes from the theme rather than from a prop, and all of it resolves once
      * per frame: one small object per frame, against a vertex array.
      */
-    private final Color scrollEdge;
-    private final Color scrollTrough;
-    private final Color scrollGrip;
-    private final Color shadow;
-    private final Color gutterInk;
-    private final Color marks;
-    private final Color selection;
-    private final Color ink;
+    // Not final: a subtree put in a theme of its own (Node.theme) wears that theme's, and the walk puts these back
+    // on the way out of it (see Furniture).
+    private Color scrollEdge;
+    private Color scrollTrough;
+    private Color scrollGrip;
+    private Color shadow;
+    private Color gutterInk;
+    private Color marks;
+    private Color selection;
+    private Color ink;
     /** The plate under an unclipped node: its edge, and the surface when nothing under the node has one. */
-    private final Color plateEdge;
-    private final Color plateSurface;
+    private Color plateEdge;
+    private Color plateSurface;
 
     /**
      * The nodes met on the walk that asked to be drawn out from under their clips ({@code PropKey.UNCLIP}), with
@@ -104,9 +106,9 @@ public final class TreeRenderer {
 
     // What every node's paint and finish resolve against this frame, and the focus ring's role with them. Focus is
     // the dispatcher's, handed in as a value; the ring's lengths resolve against the frame's context like any other.
-    private final Theme theme;
+    private Theme theme;
     /** An SDG paint's role, in this frame's theme, and the tint role in the node's tint (see {@link SdgTint}). */
-    private final SdgTint sdgRoles;
+    private SdgTint sdgRoles;
 
     /**
      * The roles of the SDG drawing being drawn: {@code tint} in the node's tint as its paint motion has it, every other
@@ -114,7 +116,7 @@ public final class TreeRenderer {
      * node, so a frame of icons makes no resolver per icon.
      */
     private static final class SdgTint implements Canvas.Roles {
-        private final Theme theme;
+        private Theme theme;   // the theme being drawn in: a subtree in a theme of its own sets its own (wear)
         private Color tint;
 
         SdgTint(Theme theme) {
@@ -170,23 +172,128 @@ public final class TreeRenderer {
     private TreeRenderer(Theme theme, TextFaces faces, FocusState focus, LayoutContext ctx) {
         this.faces = faces;
         this.theme = theme;
-        this.sdgRoles = new SdgTint(theme);
         this.focus = focus == null ? FocusState.NONE : focus;
         this.ctx = ctx == null ? LayoutContext.of(0f, 0f) : ctx;
-        this.scrollEdge = theme.color(Role.EDGE);
-        this.scrollTrough = theme.color(Role.CHROME);
-        this.scrollGrip = theme.color(Role.GRIP);
-        this.shadow = theme.color(Role.SHADOW);
-        this.gutterInk = theme.color(Role.FAINT);
-        // Whitespace and line-end marks: the gutter's ink, lighter still. A line number is read; these are only
-        // noticed, and at full faint strength every indented line carries a row of them.
-        this.marks = Color.withAlpha(gutterInk, gutterInk.a() * 0.6f);
-        this.selection = theme.color(Role.HIGHLIGHT);
-        // The fallback for a text node that never declared a colour: the model has no opinion (RetainedNode.textColor
-        // answers null), so the renderer supplies the theme's.
-        this.ink = theme.color(Role.INK);
-        this.plateEdge = theme.color(Role.EDGE);
-        this.plateSurface = theme.color(Role.RAISED);
+        this.sdgRoles = new SdgTint(theme);
+        wear(furnitureOf(theme));
+    }
+
+    /**
+     * The framework's furniture in one theme: everything the renderer paints that no node declares — scrollbars, the
+     * shadow under an elevated box, line numbers, the selection wash, the ink a text node that never stated one falls
+     * back to, and the plate under a lifted node. Chrome is the framework's own, so it comes from the theme rather than
+     * from a prop.
+     *
+     * <p>Worked out once per theme and kept ({@link #FURNITURE}), not once per frame: a frame wears the tree's, and a
+     * subtree put in a theme of its own ({@code Node.theme}) wears that theme's while it is walked — its scrollbars,
+     * its selection and its undeclared ink are the scope's — and neither allocates once the theme has been seen.
+     * Immutable, so one is shared by every renderer that draws in its theme.
+     */
+    private static final class Furniture {
+        final Color scrollEdge;
+        final Color scrollTrough;
+        final Color scrollGrip;
+        final Color shadow;
+        final Color gutterInk;
+        final Color marks;
+        final Color selection;
+        final Color ink;
+        final Color plateEdge;
+        final Color plateSurface;
+
+        Furniture(Theme theme) {
+            this.scrollEdge = theme.color(Role.EDGE);
+            this.scrollTrough = theme.color(Role.CHROME);
+            this.scrollGrip = theme.color(Role.GRIP);
+            this.shadow = theme.color(Role.SHADOW);
+            this.gutterInk = theme.color(Role.FAINT);
+            // Whitespace and line-end marks: the gutter's ink, lighter still. A line number is read; these are only
+            // noticed, and at full faint strength every indented line carries a row of them.
+            this.marks = Color.withAlpha(gutterInk, gutterInk.a() * 0.6f);
+            this.selection = theme.color(Role.HIGHLIGHT);
+            // The fallback for a text node that never declared a colour: the model has no opinion
+            // (RetainedNode.textColor answers null), so the renderer supplies the theme's.
+            this.ink = theme.color(Role.INK);
+            this.plateEdge = theme.color(Role.EDGE);
+            this.plateSurface = theme.color(Role.RAISED);
+        }
+    }
+
+    /**
+     * Every theme's furniture, made the first time a frame draws in it. Keyed weakly, so a theme nothing holds any
+     * longer goes with its furniture; by equality, which for a palette-driven theme is its decisions and for a derived
+     * one is itself — and a subtree's derived theme is kept on its node ({@code RetainedNode.themeIn}), so it is the same
+     * object frame after frame. Synchronised, because a capture can draw off the main thread; looking one up allocates
+     * nothing.
+     */
+    private static final java.util.Map<Theme, Furniture> FURNITURE =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static Furniture furnitureOf(Theme theme) {
+        Furniture f = FURNITURE.get(theme);
+        if (f == null) {
+            f = new Furniture(theme);
+            FURNITURE.put(theme, f);
+        }
+        return f;
+    }
+
+    /** The furniture in the fields now. */
+    private Furniture worn;
+
+    /** Put {@code f} in the fields, and draw an SDG's named roles in the theme being drawn in. */
+    private void wear(Furniture f) {
+        worn = f;
+        sdgRoles.theme = theme;
+        scrollEdge = f.scrollEdge;
+        scrollTrough = f.scrollTrough;
+        scrollGrip = f.scrollGrip;
+        shadow = f.shadow;
+        gutterInk = f.gutterInk;
+        marks = f.marks;
+        selection = f.selection;
+        ink = f.ink;
+        plateEdge = f.plateEdge;
+        plateSurface = f.plateSurface;
+    }
+
+    /** The theme the tree is drawn in, and the one before its last swap: where a lifted node's walk starts from. */
+    private Theme treeTheme;
+    private Theme treeBefore;
+
+    /**
+     * Draw in the theme around {@code n}, as the walk had it on its way to {@code n}: for a node drawn again out of
+     * order (a lifted one, {@link #unclipped}). Walks up the parent chain, which allocates nothing once each scope on
+     * it has derived its theme; a lift is rare.
+     */
+    private void dressAround(RetainedNode n) {
+        theme = n.parent == null ? treeTheme : n.parent.theme(treeTheme);
+        before = treeBefore == null ? null : n.parent == null ? treeBefore : n.parent.theme(treeBefore);
+        wear(furnitureOf(theme));
+    }
+
+    /**
+     * Enter {@code n}: if it puts its subtree in a theme of its own, draw in that one from here — every paint, and the
+     * furniture — and answer what to put back on the way out; else null, and nothing changed. Allocates nothing once
+     * the scope has derived its theme and the theme's furniture has been made: the first frame after a swap or a new
+     * scope does both.
+     */
+    private Furniture enter(RetainedNode n) {
+        if (!n.scopesTheme()) {
+            return null;
+        }
+        Furniture back = worn;
+        theme = n.themeIn(theme);
+        before = before == null ? null : n.themeIn(before);
+        wear(furnitureOf(theme));
+        return back;
+    }
+
+    /** Leave a node {@link #enter} answered {@code back} for, with the themes it was entered in. */
+    private void leave(Furniture back, Theme wasTheme, Theme wasBefore) {
+        theme = wasTheme;
+        before = wasBefore;
+        wear(back);
     }
 
     /** As {@link #emit(RetainedNode, Canvas, TextFaces, Theme)}, in the framework's default theme. */
@@ -260,6 +367,8 @@ public final class TreeRenderer {
         renderer.paint = paint == null ? PaintMotion.NONE : paint;
         renderer.flat = flat;
         renderer.before = before;
+        renderer.treeTheme = renderer.theme;
+        renderer.treeBefore = before;
         renderer.swap = before == null ? 1f
                 : renderer.paint.drawn(PaintMotion.TREE, PaintMotion.Channel.THEME, PaintMotion.ALL_OF_IT).a();
         renderer.top = node;
@@ -294,6 +403,7 @@ public final class TreeRenderer {
     private void unclipped(Canvas canvas) {
         for (Lift lift : lifts) {
             RetainedNode n = lift.node();
+            dressAround(n);   // in the theme around it, which its own walk then scopes as the ordinary walk did
             alpha = lift.alpha() * lifted(n);
             transX = lift.transX();
             transY = lift.transY();
@@ -486,6 +596,10 @@ public final class TreeRenderer {
         // Fully transparent: skip the subtree exactly as a hidden node does. Not the same as hiding it, though —
         // it was laid out, so its box is real and it is still hit-testable unless it also said hitInert.
         if (alpha > 0f) {
+            // A subtree in a theme of its own is drawn in it, furniture and all, and the walk puts the tree's back after.
+            Theme keepTheme = theme;
+            Theme keepBefore = before;
+            Furniture back = enter(node);
             if (plating == null && lifted(node) > 0f) {
                 // Drawn here as usual, and again later
                 lifts.add(new Lift(node, inherited, transX, transY, clipL, clipT, clipR, clipB));
@@ -625,6 +739,9 @@ public final class TreeRenderer {
             clipB = keepB;
             transX = keepTransX;   // restored rather than subtracted, so a deep tree accumulates no drift
             transY = keepTransY;
+            if (back != null) {
+                leave(back, keepTheme, keepBefore);
+            }
         }
         alpha = inherited;   // one restore point, on every path out
     }

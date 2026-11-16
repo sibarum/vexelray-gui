@@ -15,6 +15,9 @@ import dev.vexelray.gui.core.layout.NodeLayout;
 import dev.vexelray.gui.core.style.Finish;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.draw.Picture;
 import dev.vexelray.gui.scroll.Scrollbar;
 import dev.vexelray.gui.scroll.Scrollbars;
@@ -282,6 +285,8 @@ public final class Tabs {
 
     /** How tall a header is, and so how tall the bar is. */
     private static final Length HEADER_HEIGHT = Length.rem(2.25f);
+    /** A header's sides: wider than the inset above and below it, so a short title still reads as a tab. */
+    private static final Length HEADER_PAD_X = Length.dp(14);
 
     /** How far the arriving page travels, in multiples of the root em. */
     private static final float TRAVEL = 1.25f;
@@ -367,7 +372,7 @@ public final class Tabs {
         // wrapper is that backdrop, and it is opaque, and it never moves.
         this.pages = gui.column().width(Length.FILL).height(Length.FILL)
                 .background(Role.CHROME)
-                .corner(Length.ZERO, Length.rem(0.5f))    // flat where it meets the bar, rounded where it ends
+                .corner(Length.ZERO, Shape.LARGE)    // flat where it meets the bar, rounded where it ends
                 // And it is where the content area ends, which a page sliding through it has to be told. A
                 // translated child adds no overflow, so the automatic clipping that comes with scrolling would
                 // never notice one leaving.
@@ -937,10 +942,10 @@ public final class Tabs {
      * forward — lit, and floating a little above the bar the idle ones sit flush in.
      */
     private void themeSkin(Node header, boolean selected, InteractionState state) {
-        header.padding(Length.dp(6), Length.dp(14))
-                .textSize(Length.rem(1))
+        header.padding(Density.INSET, HEADER_PAD_X)
+                .textSize(Type.BODY)
                 .align(TextLayout.HAlign.CENTER, TextLayout.VAlign.MIDDLE)
-                .corner(Length.rem(0.5f), Length.ZERO)   // tab silhouette: rounded shoulders, flat seat
+                .corner(Shape.LARGE, Length.ZERO)   // tab silhouette: rounded shoulders, flat seat
                 .background(selected ? Role.SELECTION : Role.PANEL.at(state))
                 .textColor(selected ? Role.ACCENT : Role.DIM)
                 .lit(selected ? Finish.LIT : Finish.OFF)

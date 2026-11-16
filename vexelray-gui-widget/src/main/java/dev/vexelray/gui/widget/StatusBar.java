@@ -5,6 +5,7 @@ import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -27,6 +28,9 @@ import java.util.Map;
  */
 public final class StatusBar {
 
+    /** The bar's sides: wide, so its first and last words clear a window's rounded corners. The bar's own. */
+    private static final Length SIDES = Length.rem(1.25f);
+
     /** Which end of the bar a slot sits at. */
     public enum Side { LEFT, RIGHT }
 
@@ -45,7 +49,7 @@ public final class StatusBar {
         Node spacer = gui.box().width(Length.grow(1f)).height(Length.FILL);
         this.bar = gui.row().role("status")
                 .alignItems(AlignItems.CENTER)
-                .padding(Length.ZERO, Length.rem(1.25f))
+                .padding(Length.ZERO, SIDES)
                 .scroll(false, false)
                 .children(left, spacer, right);
     }
@@ -67,7 +71,7 @@ public final class StatusBar {
             throw new IllegalArgumentException("slot already declared: " + key);
         }
         Node text = gui.text(initial).font(face).role("statusitem")
-                .textSize(Length.rem(0.75f))
+                .textSize(Type.SMALL)
                 .textColor(Role.DIM)
                 .wordWrap(false);
         slots.put(key, text);

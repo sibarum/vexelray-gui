@@ -95,6 +95,8 @@ public final class Slider {
      */
     private static final float THICKNESS_REM = 1.1f;
     private static final Length THICKNESS = Length.rem(THICKNESS_REM);
+    /** Fully round: half the thickness, so the track is a pill and the thumb a disc. Geometry, not a look. */
+    private static final Length ROUND = Length.rem(THICKNESS_REM / 2f);
     /** How much of each gap, at either end, its point holds the thumb for. */
     static final float HOLD = 0.2f;
     /** Ticks closer than this fraction of the thumb's width are thinned. */
@@ -141,10 +143,10 @@ public final class Slider {
         // Its em is pinned to the rem, so the track's height says what its translate is measured in. Inert, since
         // a translated node is still hit where the layout put it; the track takes the drag either way.
         this.thumb = gui.box().width(THICKNESS).height(Length.percent(100)).textSize(Length.rem(1f))
-                .background(Role.ACCENT).corner(Length.rem(0.55f))
+                .background(Role.ACCENT).corner(ROUND)
                 .lit(Finish.LIT).elevation(theme.elevation(Relief.CONTROL)).hitInert(true);
         this.track = gui.row().role("slider").height(THICKNESS)
-                .background(Role.TRACK).corner(Length.rem(0.55f))
+                .background(Role.TRACK).corner(ROUND)
                 .alignItems(AlignItems.CENTER).scroll(false, false) // a slider never scrolls
                 .children(leftSpacer, thumb, rightSpacer);
         this.name = new WidgetName(gui, "slider", track);

@@ -171,8 +171,9 @@ class LookGateTest {
             return;
         }
         assertTrue(Files.isRegularFile(wantPng), "no baseline for " + name + "; record one from the commit before");
-        assertEquals(Files.readString(wantTxt, StandardCharsets.UTF_8), numbers,
-                name + ": a laid-out length moved (target/look-gate/" + name + ".txt against the baseline)");
+        String moved = firstDifference(Files.readAllLines(wantTxt, StandardCharsets.UTF_8), numbers.lines().toList());
+        assertTrue(moved == null, name + ": a laid-out length moved, " + moved + " (target/look-gate/" + name
+                + ".txt against the baseline)");
         BufferedImage want = ImageIO.read(wantPng.toFile());
         BufferedImage got = ImageIO.read(png.toFile());
         CaptureDiff.Result r = CaptureDiff.compare(want, got, 0);
@@ -180,6 +181,18 @@ class LookGateTest {
             ImageIO.write(CaptureDiff.diffImage(want, got, 0), "png", OUT.resolve(name + ".diff.png").toFile());
         }
         assertTrue(r.same(), name + ": " + r.describe() + " (diff in target/look-gate)");
+    }
+
+    /** The first line where the baseline {@code a} and this run {@code b} part, from 1, both shown; null when none. */
+    private static String firstDifference(List<String> a, List<String> b) {
+        for (int i = 0; i < Math.max(a.size(), b.size()); i++) {
+            String x = i < a.size() ? a.get(i) : "(nothing)";
+            String y = i < b.size() ? b.get(i) : "(nothing)";
+            if (!x.equals(y)) {
+                return "line " + (i + 1) + ": was [" + x.strip() + "], is [" + y.strip() + "]";
+            }
+        }
+        return null;
     }
 
     /** The laid-out tree as numbers, one node a line, indented by depth: what every look token resolves to. */
@@ -192,7 +205,7 @@ class LookGateTest {
     private static void write(RetainedNode n, int depth, StringBuilder out) {
         out.append("  ".repeat(depth))
                 .append(String.format(Locale.ROOT,
-                        "box %.3f %.3f %.3f %.3f border %.3f corner %.3f/%.3f text %.3f inset %.3f %.3f%n",
+                        "box %.3f %.3f %.3f %.3f border %.3f corner %.3f/%.3f text %.3f inset %.3f %.3f\n",
                         n.x, n.y, n.w, n.h, n.borderPx, n.cornerPx, n.cornerBottomPx, n.textSizePx,
                         n.textPadXPx, n.textPadYPx));
         for (RetainedNode c : n.children) {

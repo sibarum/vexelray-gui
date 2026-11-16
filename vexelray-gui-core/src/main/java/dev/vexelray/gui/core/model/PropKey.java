@@ -185,6 +185,15 @@ public enum PropKey {
      * <p>Not layout-affecting, and its identity value is null, meaning "the theme's", as for {@link #OVERLAY}.
      */
     FOCUS_RING(false),
+    /**
+     * The theme this node and its subtree are in ({@code Node.theme}): a {@code UnaryOperator<Theme>} applied to the
+     * theme around it, or absent for that theme itself. Read wherever a paint or a length the theme decides is
+     * resolved — the renderer, the layout and the reconciler's fades — through {@code RetainedNode.themeIn}.
+     *
+     * <p>Layout-affecting, because a theme decides lengths as well as colours (its shape, density and type), and a
+     * subtree put in one that sizes them otherwise is laid out again.
+     */
+    THEME(true),
     // Text (size affects layout via intrinsic measure)
     TEXT(true),
     TEXT_SIZE(true),

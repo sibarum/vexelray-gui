@@ -31,6 +31,22 @@ import dev.vexelray.gui.core.layout.Length;
  * look from the next frame, nothing is rewritten, and a tree with a {@code PaintMotion} fades there. A colour asked
  * of the theme and written down as a colour is the one thing a swap cannot reach, which is why the framework's own
  * classes are forbidden to ({@code RethemeGuardTest}).
+ *
+ * <h2>Shape, density and type</h2>
+ * A look is more than colour: how rounded its surfaces are and how heavy their outlines ({@link #shape()}), how much
+ * room it gives what it holds ({@link #density()}), and how large it sets text ({@link #type()}). Each is a record of
+ * steps, and a widget names a step as it names a role — {@code corner(Shape.MEDIUM)}, {@code padding(Density.SMALL,
+ * Density.LARGE)}, {@code textSize(Type.BODY)} — so the answer is read where the node is laid out, and a swap reaches
+ * it as it reaches a colour. The defaults are the sizes the widgets were drawn with, so a theme that says nothing about
+ * them draws exactly what it did.
+ *
+ * {@snippet :
+ * Theme square = Theme.DARK.shape(new Shape(Length.ZERO, Length.ZERO, Length.ZERO, Length.dp(1), Length.dp(1)));
+ * }
+ *
+ * <h2>In part of a tree</h2>
+ * {@code Node.theme} puts a subtree in a theme of its own, derived from the one around it, so a role mapped for the
+ * cards does not reach the dialogs: {@code cards.theme(t -> t.map(Role.LINE, QUIET))}.
  */
 public interface Theme {
 
@@ -101,7 +117,7 @@ public interface Theme {
 
     /** This theme with {@code ring} as its focus ring and every other decision unchanged. */
     default Theme focusRing(FocusRing ring) {
-        return new DerivedTheme(this, ring == null ? FocusRing.STANDARD : ring, null, null);
+        return new DerivedTheme(this, ring == null ? FocusRing.STANDARD : ring, null, null, null, null, null);
     }
 
     /**
@@ -114,7 +130,7 @@ public interface Theme {
 
     /** This theme with {@code effects} for its icons and every other decision unchanged. */
     default Theme icons(IconEffects effects) {
-        return new DerivedTheme(this, null, effects == null ? IconEffects.STANDARD : effects, null);
+        return new DerivedTheme(this, null, effects == null ? IconEffects.STANDARD : effects, null, null, null, null);
     }
 
     /**
@@ -143,7 +159,48 @@ public interface Theme {
      * asked for, which is every frame, so it must not allocate.
      */
     default Theme map(java.util.function.UnaryOperator<Role> roles) {
-        return new DerivedTheme(this, null, null, java.util.Objects.requireNonNull(roles, "roles"));
+        return new DerivedTheme(this, null, null, java.util.Objects.requireNonNull(roles, "roles"), null, null, null);
+    }
+
+
+    /**
+     * How rounded this look's surfaces are and how heavy their outlines. A default, so a theme written before it
+     * still compiles, and draws the radii and outlines the widgets always had.
+     */
+    default Shape shape() {
+        return Shape.STANDARD;
+    }
+
+    /** This theme with {@code shape} and every other decision unchanged. */
+    default Theme shape(Shape shape) {
+        return new DerivedTheme(this, null, null, null, java.util.Objects.requireNonNull(shape, "shape"), null, null);
+    }
+
+    /**
+     * How much room this look gives what it holds: padding steps and row heights. A default, so a theme written before
+     * it still compiles, and lays out as the widgets always did.
+     */
+    default Density density() {
+        return Density.STANDARD;
+    }
+
+    /** This theme with {@code density} and every other decision unchanged. */
+    default Theme density(Density density) {
+        return new DerivedTheme(this, null, null, null, null,
+                java.util.Objects.requireNonNull(density, "density"), null);
+    }
+
+    /**
+     * How large this look sets its text. A default, so a theme written before it still compiles, and sets text as the
+     * widgets always did.
+     */
+    default Type type() {
+        return Type.STANDARD;
+    }
+
+    /** This theme with {@code type} and every other decision unchanged. */
+    default Theme type(Type type) {
+        return new DerivedTheme(this, null, null, null, null, null, java.util.Objects.requireNonNull(type, "type"));
     }
 
     /** A palette-driven theme, with the framework's focus ring. */
@@ -170,9 +227,9 @@ record PaletteTheme(Palette palette, Shading shading, Relief relief, boolean lit
 }
 
 /**
- * A theme that is another with some of its decisions replaced: a focus ring, icon effects, or roles mapped. Every
- * derivation is this one class, so a decision added to {@link Theme} is forwarded once, here, and no derived theme can
- * forget it. A null field is the base's.
+ * A theme that is another with some of its decisions replaced: a focus ring, icon effects, roles mapped, its shape,
+ * density or type. Every derivation is this one class, so a decision added to {@link Theme} is forwarded once, here,
+ * and no derived theme can forget it. A null field is the base's.
  */
 final class DerivedTheme implements Theme {
 
@@ -180,12 +237,19 @@ final class DerivedTheme implements Theme {
     private final FocusRing ring;
     private final IconEffects icons;
     private final java.util.function.UnaryOperator<Role> roles;
+    private final Shape shape;
+    private final Density density;
+    private final Type type;
 
-    DerivedTheme(Theme base, FocusRing ring, IconEffects icons, java.util.function.UnaryOperator<Role> roles) {
+    DerivedTheme(Theme base, FocusRing ring, IconEffects icons, java.util.function.UnaryOperator<Role> roles,
+                 Shape shape, Density density, Type type) {
         this.base = base;
         this.ring = ring;
         this.icons = icons;
         this.roles = roles;
+        this.shape = shape;
+        this.density = density;
+        this.type = type;
     }
 
     private Role mapped(Role role) {
@@ -248,13 +312,29 @@ final class DerivedTheme implements Theme {
     }
 
     @Override
+    public Shape shape() {
+        return shape == null ? base.shape() : shape;
+    }
+
+    @Override
+    public Density density() {
+        return density == null ? base.density() : density;
+    }
+
+    @Override
+    public Type type() {
+        return type == null ? base.type() : type;
+    }
+
+    @Override
     public Theme focusRing(FocusRing chosen) {
-        return new DerivedTheme(base, chosen == null ? FocusRing.STANDARD : chosen, icons, roles);
+        return new DerivedTheme(base, chosen == null ? FocusRing.STANDARD : chosen, icons, roles, shape, density, type);
     }
 
     @Override
     public Theme icons(IconEffects chosen) {
-        return new DerivedTheme(base, ring, chosen == null ? IconEffects.STANDARD : chosen, roles);
+        return new DerivedTheme(base, ring, chosen == null ? IconEffects.STANDARD : chosen, roles, shape, density,
+                type);
     }
 
     @Override
@@ -262,6 +342,25 @@ final class DerivedTheme implements Theme {
         java.util.Objects.requireNonNull(more, "roles");
         // The newer mapping is asked first, so a later map of the same role wins.
         java.util.function.UnaryOperator<Role> before = roles;
-        return new DerivedTheme(base, ring, icons, before == null ? more : r -> before.apply(more.apply(r)));
+        return new DerivedTheme(base, ring, icons, before == null ? more : r -> before.apply(more.apply(r)), shape,
+                density, type);
+    }
+
+    @Override
+    public Theme shape(Shape chosen) {
+        return new DerivedTheme(base, ring, icons, roles, java.util.Objects.requireNonNull(chosen, "shape"), density,
+                type);
+    }
+
+    @Override
+    public Theme density(Density chosen) {
+        return new DerivedTheme(base, ring, icons, roles, shape, java.util.Objects.requireNonNull(chosen, "density"),
+                type);
+    }
+
+    @Override
+    public Theme type(Type chosen) {
+        return new DerivedTheme(base, ring, icons, roles, shape, density,
+                java.util.Objects.requireNonNull(chosen, "type"));
     }
 }

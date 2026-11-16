@@ -11,6 +11,9 @@ import dev.vexelray.gui.core.input.Trigger;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.scroll.Scrollbars;
 import dev.vexelray.gui.widget.Button;
@@ -57,7 +60,16 @@ import java.util.Set;
 public final class KeymapEditor implements AutoCloseable {
 
     private static final float TEXT_REM = 0.8125f;
-    private static final Length TEXT = Length.rem(TEXT_REM);
+    /** The editor's text: a fraction of the theme's body size ({@link Type#BODY}), 0.8125rem in the framework's. */
+    private static final Length TEXT = Type.BODY.times(TEXT_REM);
+    /**
+     * The editor's own spacing, which no step of the theme's density is (docs/reference/theming.md in vexelray-gui,
+     * "what stays a literal"): its edge, a row's sides, and a chip's top and bottom, tighter than any step so a row of
+     * chips stays one line.
+     */
+    private static final Length EDGE = Length.rem(0.75f);
+    private static final Length ROW_PAD_X = Length.rem(0.3f);
+    private static final Length CHIP_PAD_Y = Length.rem(0.15f);
     private static final String HINT =
             "Click a chord to change it, × to remove it, + to add another. Esc cancels a recording.";
 
@@ -128,7 +140,7 @@ public final class KeymapEditor implements AutoCloseable {
         // The status line has its height reserved whether or not it has anything to say, so a message arriving
         // never moves the list above it.
         this.status = gui.text(HINT).role("keymap-status").width(Length.FILL).height(Length.rem(1.5f))
-                .textSize(Length.rem(0.75f)).textColor(Role.DIM);
+                .textSize(Type.SMALL).textColor(Role.DIM);
         // Always present and only enabled once something has changed, like each row's reset.
         this.opened = keymap.overrides().value();
         this.cancel = new Button(gui, "Cancel").enabled(false);
@@ -139,7 +151,7 @@ public final class KeymapEditor implements AutoCloseable {
         Node footer = gui.row().width(Length.FILL).gap(Length.rem(0.5f)).alignItems(AlignItems.CENTER)
                 .children(status, cancel.node());
         this.node = gui.column().role("keymap-editor").width(Length.FILL).height(Length.FILL)
-                .padding(Length.rem(0.75f)).gap(Length.rem(0.5f))
+                .padding(EDGE).gap(Length.rem(0.5f))
                 .children(header, actions, footer);
         this.mapSub = keymap.overrides().onCommitLatest(committed -> render());
         this.heldSub = Seams.of(gui).modifiers().onCommit(committed -> showHeld(committed.value()));
@@ -302,7 +314,7 @@ public final class KeymapEditor implements AutoCloseable {
             renderFocusing(new Slot(a, -1));
         }));
         return gui.row().role("keymap-row").width(Length.FILL).alignItems(AlignItems.CENTER)
-                .gap(Length.rem(0.5f)).padding(Length.rem(0.2f), Length.rem(0.3f))
+                .gap(Length.rem(0.5f)).padding(Density.SMALL, ROW_PAD_X)
                 .children(name, chords, reset.node());
     }
 
@@ -312,9 +324,9 @@ public final class KeymapEditor implements AutoCloseable {
             // and a named claim outranks a wildcard at one scope — so recording on the chip could never record
             // Enter. A fresh node has no claims but the one that records.
             capture = gui.text(Shortcut.prefix(Seams.of(gui).modifiers().value()) + "…").role("keymap-recording")
-                    .wordWrap(false).textSize(TEXT).padding(Length.rem(0.15f), Length.rem(0.5f))
-                    .corner(Length.rem(0.3f)).background(Role.SELECTION)
-                    .border(Length.rem(0.1f), Role.ACCENT).textColor(Role.INK);
+                    .wordWrap(false).textSize(TEXT).padding(CHIP_PAD_Y, Density.LARGE)
+                    .corner(Shape.SMALL).background(Role.SELECTION)
+                    .border(Shape.STROKE, Role.ACCENT).textColor(Role.INK);
             gui.focusable(capture, true);
             Seams.of(gui).claimAny(capture, ClaimScope.FOCUSED, this::recorded);
             return capture;
@@ -322,16 +334,16 @@ public final class KeymapEditor implements AutoCloseable {
         Node chip;
         if (chord == null) {
             chip = gui.text("+").role("keymap-add").wordWrap(false).textSize(TEXT)
-                    .padding(Length.rem(0.15f), Length.rem(0.5f)).corner(Length.rem(0.3f))
-                    .border(Length.rem(0.1f), Role.LINE).textColor(Role.DIM);
+                    .padding(CHIP_PAD_Y, Density.LARGE).corner(Shape.SMALL)
+                    .border(Shape.STROKE, Role.LINE).textColor(Role.DIM);
         } else {
             Node remove = gui.text("×").role("keymap-remove").wordWrap(false).textSize(TEXT)
                     .textColor(Role.DIM);
             Seams.of(gui).onClick(remove, () -> remove(s));
             gui.cursor(remove, CursorShape.POINTER);
             chip = gui.row().role("keymap-chord").alignItems(AlignItems.CENTER).gap(Length.rem(0.4f))
-                    .padding(Length.rem(0.15f), Length.rem(0.5f)).corner(Length.rem(0.3f))
-                    .background(Role.RAISED).border(Length.rem(0.1f), Role.LINE)
+                    .padding(CHIP_PAD_Y, Density.LARGE).corner(Shape.SMALL)
+                    .background(Role.RAISED).border(Shape.STROKE, Role.LINE)
                     .children(ChordView.of(gui, chord, TEXT_REM, Role.INK), remove);
             Seams.of(gui).claim(chip, DELETE, ClaimScope.FOCUSED, () -> remove(s));
             Seams.of(gui).claim(chip, BACKSPACE, ClaimScope.FOCUSED, () -> remove(s));

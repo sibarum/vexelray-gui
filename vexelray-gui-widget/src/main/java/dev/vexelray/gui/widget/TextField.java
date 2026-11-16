@@ -24,6 +24,7 @@ import dev.vexelray.gui.scroll.Scrollbar;
 import dev.vexelray.gui.core.nav.Address;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.core.text.Document;
 import dev.vexelray.gui.core.text.Edit;
 import dev.vexelray.gui.core.text.Link;
@@ -346,8 +347,8 @@ public final class TextField implements AutoCloseable {
                 .textColor(Role.INK)
                 .height(Length.rem(2.5f))
                 .background(Role.WELL)
-                .corner(Length.rem(0.5f))
-                .border(Length.rem(0.1f), Role.LINE)
+                .corner(Shape.LARGE)
+                .border(Shape.STROKE, Role.LINE)
                 .caret(-1);
 
         // The edit path, all of it ordered: typed text, edit commands, and pointer caret placement are the three
@@ -589,7 +590,7 @@ public final class TextField implements AutoCloseable {
      */
     public TextField frame(Framing framing) {
         Framing f = framing == null ? Framing.WELL : framing;
-        node.background(f.fill()).border(Length.rem(0.1f), f.edge());
+        node.background(f.fill()).border(Shape.STROKE, f.edge());
         return this;
     }
 
@@ -1281,13 +1282,20 @@ public final class TextField implements AutoCloseable {
      * scrollbar, the × on it included. Docked, the field's text area and its scrollbar both start below the bar:
      * the text moves down by the bar's height and is not re-wrapped, since the width is untouched.
      */
+    /**
+     * The find bar's corner: the field's ({@code Shape.LARGE}) less the bar's inset, so the two curves run parallel.
+     * Written out because a length has no difference of two; a theme that changes the field's corner leaves this one
+     * as it was (docs/reference/theming.md, "what stays a literal").
+     */
+    private static final Length FIND_CORNER = Length.rem(0.25f);
+
     private synchronized FindBar findBar() {
         if (find == null) {
             FindBar bar = new FindBar(gui, node, new Finder());
             // Inset past the field's border (0.1rem) with a hair to spare, its corners the well's radius less
             // the inset so the two curves run parallel — a bar laid on the border box squared off the well.
             bar.strip()
-                    .corner(Length.rem(0.25f))
+                    .corner(FIND_CORNER)
                     .elevation(gui.theme().elevation(Relief.RAISED));  // lifted off the well, because it covers the first line
             node.append(bar.inset(Length.rem(0.25f)).floatAt(Length.ZERO, Length.ZERO).dock(true));
             find = bar;

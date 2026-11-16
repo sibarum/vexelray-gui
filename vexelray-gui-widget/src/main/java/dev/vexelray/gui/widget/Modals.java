@@ -14,6 +14,9 @@ import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Finish;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.core.style.Theme;
 import dev.vexelray.os.Decorations;
 import dev.vexelray.os.NativeWindow;
@@ -85,8 +88,11 @@ public final class Modals implements AutoCloseable {
     private static final int BODY_PADDING = 18;    // the body's padding, left and right
     private static final int BUTTON_PADDING = 18;  // a button's padding, left and right
     private static final int BUTTON_GAP = 8;       // between two buttons
-    /** A button's height and side padding as the button draws them: {@code rem}, zooming with its label. */
-    static final Length BUTTON_H = Length.rem(2f);
+    /**
+     * A button's height and side padding as the button draws them, zooming with its label: the height the theme gives a
+     * one-line control ({@link Density#CONTROL}), and a padding of the dialog's own, wider than any step.
+     */
+    static final Length BUTTON_H = Density.CONTROL;
     static final Length BUTTON_PAD = Length.rem(BUTTON_PADDING / 16f);
 
     private static final AtomicReference<Modals> INSTANCE = new AtomicReference<>();
@@ -127,7 +133,7 @@ public final class Modals implements AutoCloseable {
         this.bar = new TitleBar(gui, WindowControls.NONE, "");
         this.message = gui.text("")
                 .width(Length.FILL).height(Length.grow(1))
-                .textSize(Length.rem(1)).textColor(Role.INK)
+                .textSize(Type.BODY).textColor(Role.INK)
                 .align(TextLayout.HAlign.LEFT, TextLayout.VAlign.TOP);
         this.buttonRow = gui.row()
                 .width(Length.FILL).height(Length.AUTO)
@@ -370,9 +376,9 @@ public final class Modals implements AutoCloseable {
                 .height(BUTTON_H)
                 .padding(Length.ZERO, BUTTON_PAD)
                 .background(fill)
-                .corner(Length.rem(0.5f))
-                .border(Length.rem(0.1f), Role.LINE)
-                .textSize(Length.rem(0.95f)).textColor(label)
+                .corner(Shape.LARGE)
+                .border(Shape.STROKE, Role.LINE)
+                .textSize(Type.BODY.times(0.95f)).textColor(label)
                 .align(TextLayout.HAlign.CENTER, TextLayout.VAlign.MIDDLE)
                 .lit(Finish.LIT).elevation(gui.theme().elevation(Relief.CONTROL));
         Seams.of(gui).onState(b, state -> {

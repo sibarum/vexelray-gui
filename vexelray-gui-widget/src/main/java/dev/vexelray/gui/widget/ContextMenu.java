@@ -16,6 +16,9 @@ import dev.vexelray.gui.core.style.Finish;
 import dev.vexelray.gui.core.style.Paint;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.icons.IconView;
 import dev.vexelray.text.TextLayout;
@@ -177,11 +180,11 @@ public final class ContextMenu implements MenuPresenter {
                 .role("menu")
                 .visible(false)
                 .background(Role.PANEL)
-                .corner(Length.rem(0.75f))
-                .border(Length.dp(1), Role.LINE)
+                .corner(PANEL_CORNER)
+                .border(Shape.HAIRLINE, Role.LINE)
                 .lit(Finish.LIT)
                 .elevation(gui.theme().elevation(Relief.FLOATING))
-                .padding(Length.dp(PAD_DP))
+                .padding(Density.INSET)
                 .gap(Length.dp(1))
                 // Down, when it must: the layout caps a float at its parent, so a menu taller than the window is cut to
                 // the window's height, and without a scroller the lines past the cut could not be reached at all — a
@@ -189,8 +192,33 @@ public final class ContextMenu implements MenuPresenter {
                 .scroll(false, true);
     }
 
-    /** A panel's padding: how far its first row stands below its top edge, which a submenu is raised by. */
-    private static final float PAD_DP = 6f;
+    /**
+     * A menu's corner: rounder than any step of the theme's shape, as a surface floating free of the window is, and the
+     * menu's own, since no other widget floats one (docs/reference/theming.md, "what stays a literal").
+     */
+    private static final Length PANEL_CORNER = Length.rem(0.75f);
+
+    /**
+     * A row's sides, and a heading's: wider than the panel's inset so the words stand clear of the row's own outline,
+     * and a heading's by one more, so small capitals line up optically with the words below them. The menu's own.
+     */
+    private static final Length ROW_PAD_X = Length.dp(10);
+    private static final Length HEADING_PAD_X = Length.dp(11);
+
+    /**
+     * A panel's padding in dp, as the theme has it ({@link Density#INSET}): how far its first row stands below its top
+     * edge, which a submenu is raised by. A theme's inset in dp, as the framework's is, is used as it stands, so the
+     * placement is the arithmetic it always was; one in another unit is resolved at this density.
+     */
+    private float insetDp(float dpi) {
+        Length inset = Density.INSET.in(gui.theme());
+        if (inset instanceof Length.Dp dp) {
+            return dp.v();
+        }
+        float zoom = Seams.of(gui).zoom().value();
+        return inset.scalarPx(new dev.vexelray.gui.core.layout.LayoutContext(gui.rootEmPx(), zoom, dpi, 0f, 0f,
+                gui.rootEmPx() * zoom * dpi, gui.theme()), 0f) / dpi;
+    }
 
     /** A line's icon: a little larger than its words, so its detail reads, in a cell a little larger again. */
     private static final Length ICON = Length.rem(1.25f);
@@ -634,11 +662,12 @@ public final class ContextMenu implements MenuPresenter {
         dev.vexelray.gui.core.layout.NodeLayout l = row.layout();
         if (l.present()) {
             float dpi = Math.max(0.0001f, Seams.of(gui).dpi().value());
-            level.panel.floatAt(Length.dp((l.rect().x() + l.rect().w()) / dpi + PAD_DP),
-                    Length.dp(l.rect().y() / dpi - PAD_DP));
+            float pad = insetDp(dpi);
+            level.panel.floatAt(Length.dp((l.rect().x() + l.rect().w()) / dpi + pad),
+                    Length.dp(l.rect().y() / dpi - pad));
         }
         level.panel.visible(true);
-        row.background(Role.RAISED).border(Length.dp(1), Role.EDGE.alpha(0.5f));   // the way to what is open stays lit
+        row.background(Role.RAISED).border(Shape.HAIRLINE, Role.EDGE.alpha(0.5f));   // the way to what is open stays lit
         depth = at + 1;
     }
 
@@ -698,7 +727,7 @@ public final class ContextMenu implements MenuPresenter {
             Level level = levels.get(i);
             level.panel.visible(false);
             if (level.opener != null) {
-                level.opener.background(Role.NONE).border(Length.dp(1), Role.NONE);
+                level.opener.background(Role.NONE).border(Shape.HAIRLINE, Role.NONE);
             }
             level.opener = null;
             level.item = null;
@@ -799,11 +828,11 @@ public final class ContextMenu implements MenuPresenter {
         Node row = own(gui.row()
                 .role(!item.chooses() ? "menuitem" : item.choice().radio() ? "menuitemradio" : "menuitemcheckbox")
                 .width(Length.FILL)
-                .corner(Length.rem(0.5f))
-                .padding(Length.dp(6), Length.dp(10))
+                .corner(Shape.LARGE)
+                .padding(Density.INSET, ROW_PAD_X)
                 .gap(Length.rem(0.625f))
                 .alignItems(dev.vexelray.gui.core.layout.LayoutEnums.AlignItems.CENTER)
-                .border(Length.dp(1), Role.NONE)
+                .border(Shape.HAIRLINE, Role.NONE)
                 .scroll(false, false));
         boolean on = item.chooses() && item.choice().on();
         IconView mark = null;
@@ -826,7 +855,7 @@ public final class ContextMenu implements MenuPresenter {
                 shown = mark.node();
             } else if (item.icon() != null) {
                 shown = gui.text(item.icon())
-                        .textSize(Length.rem(1))
+                        .textSize(Type.BODY)
                         .textColor(tone)
                         .align(TextLayout.HAlign.CENTER, TextLayout.VAlign.MIDDLE);
             } else if (on) {
@@ -842,7 +871,7 @@ public final class ContextMenu implements MenuPresenter {
         }
         row.append(own(gui.text(item.label())
                 .width(Length.FILL)
-                .textSize(Length.rem(1))
+                .textSize(Type.BODY)
                 .textColor(item.enabled() ? Role.INK : Role.FAINT)
                 .align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE)));
         Trigger chord = chord(item);
@@ -923,10 +952,10 @@ public final class ContextMenu implements MenuPresenter {
         boolean lit = state != InteractionState.NORMAL;
         boolean on = item.chooses() && item.choice().on();
         if (item.current()) {
-            row.background(Role.ACCENT.alpha(lit ? 0.24f : 0.16f)).border(Length.dp(1), Role.ACCENT);
+            row.background(Role.ACCENT.alpha(lit ? 0.24f : 0.16f)).border(Shape.HAIRLINE, Role.ACCENT);
         } else {
             row.background(lit ? Paint.of(Role.RAISED, state) : Role.NONE)
-                    .border(Length.dp(1), lit ? Role.EDGE.alpha(0.5f) : Role.NONE);
+                    .border(Shape.HAIRLINE, lit ? Role.EDGE.alpha(0.5f) : Role.NONE);
         }
         if (icon == null) {
             return;
@@ -957,10 +986,10 @@ public final class ContextMenu implements MenuPresenter {
         return gui.text(item.label().toUpperCase(java.util.Locale.ROOT))
                 .role("heading")
                 .width(Length.FILL)
-                .textSize(Length.rem(0.75f))
+                .textSize(Type.SMALL)
                 .textColor(Role.DIM)
                 .wordWrap(false)
-                .padding(Length.dp(6), Length.dp(11))
+                .padding(Density.INSET, HEADING_PAD_X)
                 .align(TextLayout.HAlign.LEFT, TextLayout.VAlign.MIDDLE);
     }
 

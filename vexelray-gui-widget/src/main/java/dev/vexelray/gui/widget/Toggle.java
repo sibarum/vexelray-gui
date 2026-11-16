@@ -11,6 +11,7 @@ import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Finish;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.core.style.Theme;
 
 import sibarum.atchung.Topic;
@@ -41,6 +42,12 @@ import java.util.function.Consumer;
  * {@link #undoable(boolean)} turns it off for a switch that is not an edit.
  */
 public final class Toggle {
+
+    /**
+     * The switch's own geometry rather than a look (docs/reference/theming.md, "what stays a literal"): the knob is a
+     * circle and the track a pill, each radius half its box, and the knob stands this far in from the track.
+     */
+    private static final Length KNOB_INSET = Length.rem(0.1f);
 
     /** Whether a switch is on, whenever a flip (the user's, or {@link #on(boolean)}) changes it. The last in a frame. */
     public static final Topic<Changed> CHANGED =
@@ -86,7 +93,7 @@ public final class Toggle {
         this.track = gui.row().role("switch")
                 .width(Length.rem(1.6f)).height(Length.rem(0.9f))
                 .corner(Length.rem(0.45f))
-                .padding(Length.rem(0.1f))
+                .padding(KNOB_INSET)
                 .alignItems(AlignItems.CENTER)
                 .scroll(false, false)
                 .children(before, knob, after);
@@ -229,7 +236,7 @@ public final class Toggle {
         // track every other control sinks into, so a row of switches has one shape and two colours rather than two
         // shapes.
         track.background(on ? Role.ACCENT : Role.TRACK);
-        track.border(Length.dp(1), hover ? Role.GRIP : Role.EDGE);
+        track.border(Shape.HAIRLINE, hover ? Role.GRIP : Role.EDGE);
         knob.background(on ? Role.ON_ACTION : Role.DIM);
     }
 }

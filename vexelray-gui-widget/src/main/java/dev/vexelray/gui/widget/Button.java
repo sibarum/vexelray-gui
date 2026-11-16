@@ -15,6 +15,9 @@ import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.layout.NodeLayout;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 import sibarum.atchung.Topic;
 import sibarum.tactroller.api.Key;
 
@@ -116,6 +119,14 @@ public final class Button {
     private volatile Role inkRole = Role.INK;
     /** How much of the label's colour a ripple starts at: enough to see, little enough to read the label through. */
     private static final float RIPPLE_STRENGTH = 0.22f;
+
+    // What is the button's own rather than the theme's (docs/reference/theming.md, "what stays a literal"): its sides,
+    // wider than any padding step, so the words sit in a chip and not a box; and the count badge, which is a pill (its
+    // radius at least half its height, which is geometry and not a look) padded tighter than any step.
+    private static final Length PAD_X = Length.rem(0.8f);
+    private static final Length BADGE_PAD_Y = Length.rem(0.1f);
+    private static final Length BADGE_PAD_X = Length.rem(0.45f);
+    private static final Length BADGE_ROUND = Length.rem(0.6f);
     /** The way back from each press of a chip — a chip holds a value, so it undoes as a {@link Toggle} does. */
     private final ValueUndo<Boolean> undo;
 
@@ -127,16 +138,16 @@ public final class Button {
         // A row holding the words and the badge, so the badge is inside what is pressed, lit and focused. The words
         // grow, so a button wider than its words keeps its badge at the far end. Both are the button's own: nothing
         // outside styles their text, and how big a button's words are is the theme's.
-        this.label = gui.text(label).textSize(Length.rem(0.8125f)).wordWrap(false).hitInert(true)
+        this.label = gui.text(label).textSize(Type.BODY.times(0.8125f)).wordWrap(false).hitInert(true)
                 .width(Length.grow(1f));
-        this.badge = gui.text("").textSize(Length.rem(0.6875f)).wordWrap(false).hitInert(true)
-                .padding(Length.rem(0.1f), Length.rem(0.45f)).corner(Length.rem(0.6f)).visible(false);
+        this.badge = gui.text("").textSize(Type.BODY.times(0.6875f)).wordWrap(false).hitInert(true)
+                .padding(BADGE_PAD_Y, BADGE_PAD_X).corner(BADGE_ROUND).visible(false);
         this.node = gui.row().role("button")
                 .alignItems(AlignItems.CENTER)
                 .gap(Length.rem(0.5f))
                 .scroll(false, false)
-                .padding(Length.rem(0.35f), Length.rem(0.8f))
-                .corner(Length.rem(0.4f))
+                .padding(Density.MEDIUM, PAD_X)
+                .corner(Shape.MEDIUM)
                 .children(this.label, this.badge);
         this.name = new WidgetName(gui, "button", node);
         gui.focusable(node, true);
@@ -398,6 +409,6 @@ public final class Button {
         badge.background(picked ? Role.ACCENT : Role.LINE);
         badge.textColor(!enabled ? Role.FAINT : picked ? Role.PAGE : Role.DIM);
         this.inkRole = ink;
-        node.border(Length.dp(1), edge);
+        node.border(Shape.HAIRLINE, edge);
     }
 }

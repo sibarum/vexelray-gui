@@ -241,6 +241,26 @@ public final class Node {
         return prop(PropKey.FOCUS_RING, ring);
     }
 
+    /**
+     * Put this node and its subtree in a theme of their own: {@code scope} applied to the theme around them. Every
+     * paint below is drawn in it and every length the theme decides ({@code Shape}, {@code Density}, {@code Type}) is
+     * laid out in it, while the rest of the tree keeps its own — so a role mapped for one part of a window reaches only
+     * that part:
+     *
+     * {@snippet :
+     * cards.theme(t -> t.map(Role.LINE, QUIET));   // the cards' edges are quiet; a dialog's are not
+     * sidebar.theme(t -> Theme.LIGHT);             // a light panel in a dark window
+     * }
+     *
+     * <p>Derived from the theme around it rather than fixed, so a swap of the tree's theme ({@code Gui.theme}) reaches
+     * the subtree too, still with its own decisions on top; and scopes nest, each applied to what the one above it
+     * made. {@code scope} is called once per theme it is applied to, not per frame, and its answer is kept. Null puts
+     * the subtree back in the theme around it.
+     */
+    public Node theme(java.util.function.UnaryOperator<dev.vexelray.gui.core.style.Theme> scope) {
+        return prop(PropKey.THEME, scope);
+    }
+
     public Node corner(Length radius) {
         return prop(PropKey.CORNER, radius);
     }

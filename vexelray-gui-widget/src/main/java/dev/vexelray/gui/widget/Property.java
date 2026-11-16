@@ -11,6 +11,8 @@ import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Paint;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.style.Shape;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -352,6 +354,12 @@ final class Rows {
      * control, and the value it stands for is the one they just picked. A value told later wins.
      */
     static final class Swatches<T> extends Base {
+
+        /**
+         * A colour strip's corner, inside its card's ({@code Shape.SMALL}): the editor's own, since no step of the
+         * theme's shape is it (docs/reference/theming.md, "what stays a literal").
+         */
+        private static final Length STRIP_CORNER = Length.rem(0.2f);
         private final List<Property.Swatch<T>> options;
         private final List<Node> cards = new ArrayList<>();
         private Gui gui;
@@ -369,7 +377,7 @@ final class Rows {
             Node column = gui.column().role("swatches").gap(Length.rem(0.2f)).width(Length.grow(1f));
             for (Property.Swatch<T> s : options) {
                 Node strip = gui.row().height(Length.rem(0.95f)).width(Length.grow(1f))
-                        .corner(Length.rem(0.2f)).clip(true);
+                        .corner(STRIP_CORNER).clip(true);
                 // The stops are the map's own colours, not the look's: they stay what they are when the theme
                 // changes, which is the one place in this editor a literal paint is right.
                 for (Color stop : s.stops()) {
@@ -378,8 +386,8 @@ final class Rows {
                 }
                 Node label = gui.text(s.label()).width(Length.AUTO);
                 Node card = gui.row().role("swatch")
-                        .gap(Length.rem(0.5f)).padding(Length.rem(0.2f))
-                        .corner(Length.rem(0.3f))
+                        .gap(Length.rem(0.5f)).padding(Density.SMALL)
+                        .corner(Shape.SMALL)
                         .alignItems(AlignItems.CENTER)
                         // A card is a control, not a container with a view onto something larger. Every node may
                         // scroll by default, and a node that may scroll and does not fit becomes one: the layout
@@ -423,7 +431,7 @@ final class Rows {
 
         private void paint(Node card, T value, boolean hover) {
             boolean isChosen = value.equals(chosen);
-            card.border(Length.dp(1), isChosen ? Role.ACCENT : hover ? Role.GRIP : Role.EDGE);
+            card.border(Shape.HAIRLINE, isChosen ? Role.ACCENT : hover ? Role.GRIP : Role.EDGE);
             card.background(isChosen ? Role.SELECTION : hover ? Role.CHROME : Role.NONE);
             card.textColor(isChosen ? Role.INK : Role.DIM);
         }

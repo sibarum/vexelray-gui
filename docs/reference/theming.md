@@ -29,15 +29,21 @@ A theme that says nothing about shape, density or type has `Shape.STANDARD`, `De
 — `Theme`'s default methods — and those are the literals the widgets had, so it draws exactly what it drew.
 
 ```java
-Theme square = Theme.DARK.shape(new Shape(Length.ZERO, Length.ZERO, Length.ZERO, Length.dp(1), Length.dp(1)));
-Theme compact = Theme.DARK.density(new Density(Length.rem(0.15f), Length.rem(0.25f), Length.rem(0.4f),
-        Length.dp(4), Length.rem(0.5f), Length.rem(1.5f), Length.rem(1.75f)));
-Theme large = Theme.DARK.type(new Type(Length.rem(0.8f), Length.rem(1.125f)));
+Theme square = Theme.DARK.shape(Shape.STANDARD.withSmall(Length.ZERO).withMedium(Length.ZERO).withLarge(Length.ZERO));
+Theme compact = Theme.DARK.density(Density.STANDARD.withRow(Length.rem(1.5f)).withControl(Length.rem(1.75f)));
+Theme large = Theme.DARK.type(Type.STANDARD.withBody(Length.rem(1.125f)));
 gui.theme(square);   // at any time: the tree is laid out again in the new steps, and drawn in them
 ```
 
 Each of the three is one more derivation in `DerivedTheme`, as a focus ring and a role mapping are, so they compose
 in any order: `Theme.LIGHT.shape(s).map(Role.LINE, QUIET).density(d)` keeps all three.
+
+**Classes, not records.** `Shape`, `Density` and `Type` are final classes with no public constructor: a theme starts
+from `STANDARD` and changes the steps it means to with a wither per field (`withMedium`, `withRow`, `withBody`), and
+they have value equality. That is what makes a step added later additive. A record's canonical constructor and its
+deconstruction pattern name every component, so a field added after v1 — a heading size, a fourth radius — would
+break every application that built or matched one, which is the reason `Span` (a record) is not additive either;
+a theme written as `STANDARD.withX(...)` keeps compiling and gets the new step's default.
 
 ## 2. Tokens: a length the theme decides
 
@@ -120,7 +126,8 @@ And every other text size a widget sets, as a fraction of `body`: `Button` 0.812
 
 There is no heading or display size: no widget sets one, so neither had a size to reproduce, and inventing one would
 be a decision with nothing behind it. An application's own headings are its own; if two applications turn out to
-want the same one, that is the evidence for a field.
+want the same one, that is the evidence for a field — and adding it then is additive, since `Type` is a class with
+withers rather than a record, so nothing is lost by waiting for the evidence.
 
 ## 4. What stays a literal, and why
 
@@ -147,7 +154,6 @@ comment; this is the list.
 | `Slider` | `ROUND`, the thumb's `textSize(rem(1))` | half the thickness | a pill and a disc; the thumb's em is pinned to the rem so its translate has a unit, not a text size |
 | `StatusBar` | `SIDES` | `rem(1.25)` | clears a window's rounded corners |
 | `Tabs` | `HEADER_HEIGHT`, `HEADER_PAD_X` | `rem(2.25)`, `dp(14)` | the bar's own |
-| `TextField` | `FIND_CORNER` | `rem(0.25)` | the field's corner less the find bar's inset; a length has no difference of two, so a theme that changes `Shape.large` leaves this as it was |
 | `TitleBar` | `LABEL_H`, `LABEL_CORNER`, `LEADING_PAD`, `PLATE_CORNER`, caption metrics | 1.5, 0.3125, 0.25 rem; `dp(5)`; `dp(46)`×`dp(32)` | the bar's own; the caption buttons are the platform's metric |
 | `Toggle` | `KNOB_INSET`, knob and track corners | `rem(0.1)`; half each box | a circle and a pill |
 | `Tooltip` | `EDGE`, `PAD_Y`, `PAD_X` | `rem(0.08)`, `dp(4)`, `dp(10)` | finer and tighter than the steps |
@@ -159,10 +165,34 @@ Gaps (`.gap(...)`), icon sizes and fixed widths are outside the ruling (radius, 
 size) and are untouched. `ListView` and `Table` take their row height from the application (`rowRem`), so they have no
 literal to replace; `Select`'s popup rows (`rem(1.6)`) are no step.
 
-The two clusters that came closest to being steps and were not: **`rem(0.35)` corners** (`IconButton`, `Rail`'s two
-tiles, `Inspector` cards — four sites) and **`rem(0.2)` inner corners** (`Segment` cells, `Property` strips,
-`TreeView` check boxes). A theme with square corners leaves those rounded. A fourth radius, or a relation "inner =
-outer less inset" (which needs a difference of two lengths), is the next decision if a design wants them to follow.
+### Inner corners are derived, not a step
+
+**Ruled 2026-11-16:** a corner inside another is the outer radius less the inset between them, floored at zero
+(`Length.less`: `Shape.LARGE.less(inset)`), rather than a fourth step. Reason: a concentric corner is a relation,
+not a value — the two curves run parallel only while the inner one follows the outer — so a square theme squares
+it too, with nothing to configure.
+
+Applied where it reproduces today's pixels exactly, which is the one truly concentric site: **`TextField`'s find
+bar**, `FIND_CORNER = Shape.LARGE.less(FIND_INSET)`, 0.5rem less 0.25rem, which is 0.25rem to the bit at every
+zoom and density (halves and quarters of a float are exact, and so is their difference;
+`LookTokensTest.anInnerCornerIsTheOuterLessTheInset`).
+
+The three `rem(0.2)` corners that looked like inner corners are not concentric, so derivation would move them, and
+they stay named constants:
+
+| Site | Outer corner, inset between | Derived at 100% | Drawn today |
+| --- | --- | --- | --- |
+| `Segment` cells | frame `Shape.small` 0.3rem; hairline + 1dp seam = 2dp | 2.8px | 3.2px |
+| `Property` swatch strips | card `Shape.small` 0.3rem; hairline + `Density.small` = 1dp + 0.2rem | 0.6px | 3.2px |
+| `TreeView` check boxes | none: the box is centred in its row, not inside a corner | — | 3.2px |
+
+Each was chosen by eye rather than as a parallel curve. Making them follow a theme means first deciding they should
+be concentric (which moves them), and that is a design change, not a token.
+
+The other near-cluster, **`rem(0.35)`** (`IconButton`, `Rail`'s two tiles, `Inspector` cards — four sites), stays a
+named constant (`TILE_CORNER`, `CARD_CORNER`): it is a value, not a relation, and between `small` and `medium`. A
+square theme leaves those rounded; a fourth radius is the decision if a design wants them to follow, and adding it
+is additive.
 
 ## 5. A theme on part of a tree
 

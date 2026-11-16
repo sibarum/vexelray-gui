@@ -5,6 +5,7 @@ import dev.vexelray.gui.core.layout.Length;
 import org.junit.jupiter.api.Test;
 
 import java.lang.management.ManagementFactory;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -29,11 +30,15 @@ class LookTokensTest {
      */
     @Test
     void theFrameworksStepsAreTheLiteralsTheWidgetsHad() {
-        assertEquals(new Shape(Length.rem(0.3f), Length.rem(0.4f), Length.rem(0.5f), Length.dp(1f), Length.rem(0.1f)),
-                Shape.STANDARD);
-        assertEquals(new Density(Length.rem(0.2f), Length.rem(0.35f), Length.rem(0.5f), Length.dp(6f),
-                Length.rem(0.625f), Length.rem(1.75f), Length.rem(2f)), Density.STANDARD);
-        assertEquals(new Type(Length.rem(0.75f), Length.rem(1f)), Type.STANDARD);
+        Shape shape = Shape.STANDARD;
+        assertEquals(List.of(Length.rem(0.3f), Length.rem(0.4f), Length.rem(0.5f), Length.dp(1f), Length.rem(0.1f)),
+                List.of(shape.small(), shape.medium(), shape.large(), shape.hairline(), shape.stroke()));
+        Density density = Density.STANDARD;
+        assertEquals(List.of(Length.rem(0.2f), Length.rem(0.35f), Length.rem(0.5f), Length.dp(6f), Length.rem(0.625f),
+                        Length.rem(1.75f), Length.rem(2f)),
+                List.of(density.small(), density.medium(), density.large(), density.inset(), density.rowInset(),
+                        density.row(), density.control()));
+        assertEquals(List.of(Length.rem(0.75f), Length.rem(1f)), List.of(Type.STANDARD.small(), Type.STANDARD.body()));
         for (Theme t : new Theme[] {Theme.DARK, Theme.LIGHT}) {
             assertSame(Shape.STANDARD, t.shape());
             assertSame(Density.STANDARD, t.density());
@@ -44,8 +49,7 @@ class LookTokensTest {
     /** A token is the theme's step, read where it is resolved: the same token, two themes, two sizes. */
     @Test
     void aTokenIsWhateverTheThemeItIsResolvedInSays() {
-        Theme round = Theme.DARK.shape(new Shape(Length.rem(0.3f), Length.rem(1f), Length.rem(0.5f), Length.dp(2f),
-                Length.rem(0.1f)));
+        Theme round = Theme.DARK.shape(Shape.STANDARD.withMedium(Length.rem(1f)).withHairline(Length.dp(2f)));
         assertEquals(6.4f, Shape.MEDIUM.resolve(at(Theme.DARK, 1f, 1f), 0f));
         assertEquals(16f, Shape.MEDIUM.resolve(at(round, 1f, 1f), 0f));
         assertEquals(1f, Shape.HAIRLINE.scalarPx(at(Theme.DARK, 1f, 1f), 0f));
@@ -99,9 +103,46 @@ class LookTokensTest {
                 }
             }
         }
-        Theme large = Theme.DARK.type(new Type(Length.rem(0.75f), Length.rem(1.25f)));
+        Theme large = Theme.DARK.type(Type.STANDARD.withBody(Length.rem(1.25f)));
         assertEquals(17.5f, Type.BODY.times(0.875f).resolve(at(large, 1f, 1f), 0f), 1e-5f,
                 "and it keeps its proportion when the theme sets the body larger");
+    }
+
+    /**
+     * A wither changes the one step it names and keeps the rest, and two of the same steps are equal: a theme starts
+     * from {@code STANDARD} and says what it changes, which is what lets a step be added later without breaking it.
+     */
+    @Test
+    void aWitherChangesOneStep() {
+        Shape s = Shape.STANDARD.withLarge(Length.ZERO);
+        assertEquals(Length.ZERO, s.large());
+        assertEquals(Shape.STANDARD.medium(), s.medium());
+        assertEquals(Shape.STANDARD.stroke(), s.stroke());
+        assertEquals(s, Shape.STANDARD.withLarge(Length.ZERO));
+        assertEquals(s.hashCode(), Shape.STANDARD.withLarge(Length.ZERO).hashCode());
+        assertFalse(s.equals(Shape.STANDARD));
+        assertEquals(Density.STANDARD, Density.STANDARD.withRow(Length.rem(1.75f)));
+        assertEquals(Type.STANDARD, Type.STANDARD.withBody(Length.rem(1f)));
+    }
+
+    /**
+     * A corner concentric with another is the outer one less the inset between them, and in the framework's look the
+     * one the widgets derive that way (the find bar inside a text field: 0.5rem less 0.25rem) is the literal it
+     * replaced, to the bit, at every scale: halves and quarters of a float are exact, and so is their difference. A
+     * square theme squares it, floored at zero.
+     */
+    @Test
+    void anInnerCornerIsTheOuterLessTheInset() {
+        Length inner = Shape.LARGE.less(Length.rem(0.25f));
+        for (float zoom : new float[] {0.5f, 1f, 1.1f, 1.25f, 1.7f, 3f}) {
+            for (float dpi : new float[] {1f, 1.25f, 1.5f, 1.75f, 2f, 2.25f}) {
+                LayoutContext ctx = at(Theme.DARK, zoom, dpi);
+                assertEquals(Float.floatToRawIntBits(Length.rem(0.25f).resolve(ctx, 0f)),
+                        Float.floatToRawIntBits(inner.resolve(ctx, 0f)), "at zoom " + zoom + ", density " + dpi);
+            }
+        }
+        Theme square = Theme.DARK.shape(Shape.STANDARD.withLarge(Length.ZERO));
+        assertEquals(0f, inner.resolve(at(square, 1f, 1f), 0f), "floored at zero, not negative");
     }
 
     /** A step stands for a fixed size wherever its value does, which is what lets a row be declared in one. */
@@ -109,8 +150,7 @@ class LookTokensTest {
     void aStepIsBasisFreeWhenItsValueIs() {
         assertTrue(Density.ROW.basisFree(at(Theme.DARK, 1f, 1f)));
         assertTrue(Density.ROW.times(3f).basisFree(at(Theme.DARK, 1f, 1f)));
-        Theme fluid = Theme.DARK.density(new Density(Length.rem(0.2f), Length.rem(0.35f), Length.rem(0.5f),
-                Length.dp(6f), Length.rem(0.625f), Length.percent(10f), Length.rem(2f)));
+        Theme fluid = Theme.DARK.density(Density.STANDARD.withRow(Length.percent(10f)));
         assertFalse(Density.ROW.basisFree(at(fluid, 1f, 1f)), "a percent needs a basis, from a theme as anywhere");
     }
 
@@ -120,10 +160,9 @@ class LookTokensTest {
      */
     @Test
     void aDerivationKeepsTheOthers() {
-        Shape square = new Shape(Length.ZERO, Length.ZERO, Length.ZERO, Length.dp(1f), Length.dp(1f));
-        Density tight = new Density(Length.rem(0.1f), Length.rem(0.2f), Length.rem(0.3f), Length.dp(4f),
-                Length.rem(0.5f), Length.rem(1.5f), Length.rem(1.75f));
-        Type small = new Type(Length.rem(0.7f), Length.rem(0.9f));
+        Shape square = Shape.STANDARD.withSmall(Length.ZERO).withMedium(Length.ZERO).withLarge(Length.ZERO);
+        Density tight = Density.STANDARD.withInset(Length.dp(4f)).withRow(Length.rem(1.5f));
+        Type small = Type.STANDARD.withSmall(Length.rem(0.7f)).withBody(Length.rem(0.9f));
         Theme t = Theme.LIGHT.shape(square).map(Role.LINE, Role.EDGE).density(tight).focusRing(FocusRing.STANDARD)
                 .type(small).icons(IconEffects.STILL);
         assertSame(square, t.shape());

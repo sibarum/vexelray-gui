@@ -525,7 +525,8 @@ public final class TreeView<T> implements AutoCloseable {
     /**
      * The tree's own geometry, which no step of the theme's is (docs/reference/theming.md, "what stays a literal"): the
      * frame's padding, the same 4dp as a row's inset so a row stands off the frame as its content stands off the row;
-     * and a check box's corner, a box of under a rem rounded as little as a segmented control's cells.
+     * and a check box's corner, a box of under a rem rounded as little as a segmented control's cells: not an
+     * inner corner, since the box sits in its row rather than concentric with anything.
      */
     private static final Length FRAME_PAD = Length.dp(4);
     private static final Length CHECK_CORNER = Length.rem(0.2f);

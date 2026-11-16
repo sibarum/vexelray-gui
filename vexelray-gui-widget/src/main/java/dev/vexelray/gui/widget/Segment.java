@@ -45,7 +45,8 @@ public final class Segment<T> {
     /**
      * The control's own geometry rather than a look (docs/reference/theming.md, "what stays a literal"): the hairline
      * of ground that shows between the cells and round them, which is a gap and not an outline; a cell's padding,
-     * tighter than any step so three fit a narrow row; and a cell's corner, inside the frame's.
+     * tighter than any step so three fit a narrow row; and a cell's corner, inside the frame's but not concentric
+     * with it: the frame's corner less the 2dp between them is 2.8px at 100%, and the cells have always been 3.2px.
      */
     private static final Length SEAM = Length.dp(1);
     private static final Length CELL_PAD_Y = Length.rem(0.18f);

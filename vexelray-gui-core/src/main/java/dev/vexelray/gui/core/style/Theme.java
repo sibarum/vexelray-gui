@@ -34,14 +34,15 @@ import dev.vexelray.gui.core.layout.Length;
  *
  * <h2>Shape, density and type</h2>
  * A look is more than colour: how rounded its surfaces are and how heavy their outlines ({@link #shape()}), how much
- * room it gives what it holds ({@link #density()}), and how large it sets text ({@link #type()}). Each is a record of
+ * room it gives what it holds ({@link #density()}), and how large it sets text ({@link #type()}). Each is a set of
  * steps, and a widget names a step as it names a role — {@code corner(Shape.MEDIUM)}, {@code padding(Density.SMALL,
  * Density.LARGE)}, {@code textSize(Type.BODY)} — so the answer is read where the node is laid out, and a swap reaches
  * it as it reaches a colour. The defaults are the sizes the widgets were drawn with, so a theme that says nothing about
  * them draws exactly what it did.
  *
  * {@snippet :
- * Theme square = Theme.DARK.shape(new Shape(Length.ZERO, Length.ZERO, Length.ZERO, Length.dp(1), Length.dp(1)));
+ * Theme square = Theme.DARK.shape(Shape.STANDARD.withSmall(Length.ZERO).withMedium(Length.ZERO)
+ *         .withLarge(Length.ZERO));
  * }
  *
  * <h2>In part of a tree</h2>

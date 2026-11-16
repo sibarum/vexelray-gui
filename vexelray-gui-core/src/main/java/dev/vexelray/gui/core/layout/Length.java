@@ -135,6 +135,26 @@ public interface Length {
     }
 
     /**
+     * {@code of} less {@code by}, never below zero. For a corner concentric with another: the inner one is the outer
+     * radius less the inset between them, so the two curves run parallel — a relation, not a value, so a theme that
+     * squares the outer corner squares the inner one too ({@code Shape.LARGE.less(inset)}). Both resolve in the same
+     * context and basis. A flex keyword on either side leaves the decision to the layout ({@link #FLEX}).
+     */
+    record Less(Length of, Length by) implements Length {
+        @Override
+        public float resolve(LayoutContext ctx, float basisPx) {
+            float outer = of.resolve(ctx, basisPx);
+            float inset = by.resolve(ctx, basisPx);
+            return outer == FLEX || inset == FLEX ? FLEX : Math.max(0f, outer - inset);
+        }
+
+        @Override
+        public boolean basisFree(LayoutContext ctx) {
+            return of.basisFree(ctx) && by.basisFree(ctx);
+        }
+    }
+
+    /**
      * {@code v}, but never less than {@code floor}: the larger of two fixed lengths. For a box that holds both text
      * and chrome — a title bar that grows with its zoomed labels but never gets shorter than the window controls it
      * also holds. A flex keyword on either side leaves the decision to the layout ({@link #FLEX}): "at least AUTO" has
@@ -273,5 +293,10 @@ public interface Length {
     /** This length {@code factor} times over; see {@link Scaled}. */
     default Length times(float factor) {
         return new Scaled(this, factor);
+    }
+
+    /** This length less {@code by}, never below zero; see {@link Less}. */
+    default Length less(Length by) {
+        return new Less(this, by);
     }
 }

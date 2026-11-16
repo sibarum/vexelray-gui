@@ -74,10 +74,9 @@ class ThemeScopeTest {
     @Test
     void aScopeLaysOutInItsOwnSteps() {
         Theme roomy = Theme.DARK
-                .shape(new Shape(Length.rem(0.3f), Length.rem(1f), Length.rem(0.5f), Length.dp(3f), Length.rem(0.1f)))
-                .density(new Density(Length.rem(0.2f), Length.rem(1f), Length.rem(0.5f), Length.dp(6f),
-                        Length.rem(0.625f), Length.rem(3f), Length.rem(2f)))
-                .type(new Type(Length.rem(0.75f), Length.rem(1.5f)));
+                .shape(Shape.STANDARD.withMedium(Length.rem(1f)).withHairline(Length.dp(3f)))
+                .density(Density.STANDARD.withMedium(Length.rem(1f)).withRow(Length.rem(3f)))
+                .type(Type.STANDARD.withBody(Length.rem(1.5f)));
         try (Gui gui = new Gui(Atchung.create())) {
             Node a = gui.box().width(Length.dp(60)).height(Density.ROW).corner(Shape.MEDIUM)
                     .border(Shape.HAIRLINE, Role.LINE).padding(Density.MEDIUM).textSize(Type.BODY);

@@ -356,8 +356,9 @@ final class Rows {
     static final class Swatches<T> extends Base {
 
         /**
-         * A colour strip's corner, inside its card's ({@code Shape.SMALL}): the editor's own, since no step of the
-         * theme's shape is it (docs/reference/theming.md, "what stays a literal").
+         * A colour strip's corner, inside its card's ({@code Shape.SMALL}) but not concentric with it (centred, and
+         * the card's corner less its border and padding would be 0.6px at 100%): the editor's own, since no step of the
+         * theme's shape is it either (docs/reference/theming.md, "what stays a literal").
          */
         private static final Length STRIP_CORNER = Length.rem(0.2f);
         private final List<Property.Swatch<T>> options;

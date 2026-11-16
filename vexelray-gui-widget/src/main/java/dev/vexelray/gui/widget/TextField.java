@@ -1263,6 +1263,14 @@ public final class TextField implements AutoCloseable {
         findBar().open(selected.indexOf('\n') < 0 ? selected : "");
     }
 
+    /** How far in the find bar stands from the field's border box: past the border, with a hair to spare. */
+    private static final Length FIND_INSET = Length.rem(0.25f);
+    /**
+     * The find bar's corner: the field's ({@link Shape#LARGE}) less the bar's inset, so the two curves run parallel
+     * in any theme, and a theme that squares the field squares the bar (docs/reference/theming.md).
+     */
+    private static final Length FIND_CORNER = Shape.LARGE.less(FIND_INSET);
+
     /**
      * The bar, built on the first ask and kept.
      *
@@ -1282,22 +1290,15 @@ public final class TextField implements AutoCloseable {
      * scrollbar, the × on it included. Docked, the field's text area and its scrollbar both start below the bar:
      * the text moves down by the bar's height and is not re-wrapped, since the width is untouched.
      */
-    /**
-     * The find bar's corner: the field's ({@code Shape.LARGE}) less the bar's inset, so the two curves run parallel.
-     * Written out because a length has no difference of two; a theme that changes the field's corner leaves this one
-     * as it was (docs/reference/theming.md, "what stays a literal").
-     */
-    private static final Length FIND_CORNER = Length.rem(0.25f);
-
     private synchronized FindBar findBar() {
         if (find == null) {
             FindBar bar = new FindBar(gui, node, new Finder());
-            // Inset past the field's border (0.1rem) with a hair to spare, its corners the well's radius less
-            // the inset so the two curves run parallel — a bar laid on the border box squared off the well.
+            // Inset past the field's border, its corners the well's radius less the inset so the two curves run
+            // parallel — a bar laid on the border box squared off the well.
             bar.strip()
                     .corner(FIND_CORNER)
                     .elevation(gui.theme().elevation(Relief.RAISED));  // lifted off the well, because it covers the first line
-            node.append(bar.inset(Length.rem(0.25f)).floatAt(Length.ZERO, Length.ZERO).dock(true));
+            node.append(bar.inset(FIND_INSET).floatAt(Length.ZERO, Length.ZERO).dock(true));
             find = bar;
         }
         return find;

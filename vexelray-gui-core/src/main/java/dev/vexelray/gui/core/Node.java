@@ -114,11 +114,23 @@ public final class Node {
      * should show it; a node still naming a closed feed draws nothing.
      */
     public Node image(Feed feed) {
+        return image(feed, null);
+    }
+
+    /**
+     * Draw the {@code region} of whichever slot of {@code feed} is shown across this node's box: one cell of a sheet
+     * held in a still feed, a crop, or the picture read the other way (a region with its corners swapped mirrors it).
+     * Everything {@link #image(Feed)} says still holds, and the region is the same for every slot, as it is for every
+     * frame of {@link #image(SampledImage, ImageRegion)}'s animation: moving it uploads nothing and lands nothing.
+     *
+     * <p>Passing a null region is {@link #image(Feed)}: the whole picture. Passing a null feed clears both.
+     */
+    public Node image(Feed feed, ImageRegion region) {
         if (feed != null && feed.deviceWritten()) {
             throw new IllegalArgumentException("a feed written on the device holds buffers a technique binds "
                     + "(TechniqueView.bind), not pictures a node shows: " + feed);
         }
-        prop(PropKey.IMAGE_REGION, null);
+        prop(PropKey.IMAGE_REGION, feed == null ? null : region);
         return prop(PropKey.IMAGE, feed);
     }
 

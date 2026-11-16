@@ -399,11 +399,37 @@ class ImageNodeTest {
             gui.root().children(node);
             node.image(new FakeImage(1), ImageRegion.cell(1, 2, 2));
 
-            node.image(null, ImageRegion.cell(3, 2, 2));
+            node.image((SampledImage) null, ImageRegion.cell(3, 2, 2));
 
             RetainedNode retained = find(Seams.of(gui).frame(W, H, ImageNodeTest::noText), node.id());
             assertNull(retained.image());
             assertNull(retained.imageRegion(), "a region of nothing is not a thing a node can hold");
+        }
+    }
+
+    @Test
+    void aFeedIsShownByRegionAsATextureIsAndClearedWithIt() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node node = gui.box();
+            gui.root().children(node);
+            dev.vexelray.gui.core.Feed sheet = dev.vexelray.gui.core.Feed.still(4, 2, false,
+                    new byte[][] {new byte[4 * 2 * 4]});
+            ImageRegion mirrored = new ImageRegion(1f, 0f, 0f, 1f);
+            node.image(sheet, mirrored);
+
+            RetainedNode retained = find(Seams.of(gui).frame(W, H, ImageNodeTest::noText), node.id());
+            assertSame(sheet, retained.image());
+            assertEquals(mirrored, retained.imageRegion(), "the slot shown, read the other way");
+
+            node.image(sheet);
+            retained = find(Seams.of(gui).frame(W, H, ImageNodeTest::noText), node.id());
+            assertNull(retained.imageRegion(), "the whole picture again");
+
+            node.image(sheet, ImageRegion.cell(1, 2, 1));
+            node.image((dev.vexelray.gui.core.Feed) null, ImageRegion.cell(0, 2, 1));
+            retained = find(Seams.of(gui).frame(W, H, ImageNodeTest::noText), node.id());
+            assertNull(retained.image());
+            assertNull(retained.imageRegion(), "a region of no feed is not a thing a node can hold");
         }
     }
 

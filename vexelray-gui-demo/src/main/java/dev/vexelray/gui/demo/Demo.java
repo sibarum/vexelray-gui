@@ -180,10 +180,10 @@ public final class Demo {
             // One seam, and every window the framework opens from here on can hear the user: its own backend,
             // attached when the window is created, pumped by the loop, released with it.
             app.input(Demo::windowInput);
-            // The dialogs get the look this window got. Modals builds a tree of its own, so anything not
-            // handed to it here is a window this application's look never reached — which is what a dialog
-            // drawn dark inside the light theme was, before the seam existed to hand it through.
-            Modals.install(app, dialog -> look(dialog, theme));
+            // The dialogs get the look this window got, on this window's bus. Modals builds a tree of its own, so
+            // anything not handed to it here is a window this application's look never reached — which is what a
+            // dialog drawn dark inside the light theme was, before the seam existed to hand it through.
+            Modals.install(app, gui.bus(), "dialogs", dialog -> look(dialog, theme));
             // Everything a chapter registered against a window it could not yet have.
             shell.stage().started(app);
             launchSwitches(driving);

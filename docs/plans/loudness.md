@@ -166,7 +166,7 @@ without proof, which is the exact failure the whole stage exists to stop.
 
 ## Stage C — one fact, one implementation
 
-FN-12 and FN-22. `SdfComposer.cameraBytes` hands six floats to generated SPIR-V and nothing exposes the inverse,
+FN-12 and FN-22. `SdfComposer.pushConstantBytes` hands the camera's six floats to generated SPIR-V and nothing exposes the inverse,
 so anything drawn *over* a marched viewport re-derives the projection in Java. The calculator's `Lens` is that
 re-derivation: a transcription of a shader expression, in a different language, in a different repo, with
 nothing holding the two together. A mismatch does not fail — labels drift off their axes as the camera turns,
@@ -176,7 +176,7 @@ The retrospective defends `LensTest` as a good test that is still two transcript
 **`supirvast` has `CoreToTruffle`, a second backend that runs the same `Function` the SPIR-V is lowered from, on
 the CPU.**
 
-- **C1.** `SdfComposer.project(world…) → uv` beside `cameraBytes`. The framework hands out the inverse it
+- **C1.** `SdfComposer.project(world…) → uv` beside `pushConstantBytes`. The framework hands out the inverse it
   already implies.
 - **C2.** `LensTest`'s hand-written Java `primaryRay` goes away; the round-trip runs against the *shipping*
   expression through the CPU backend. The forward transcription stops existing rather than being tested around.

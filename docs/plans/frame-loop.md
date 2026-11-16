@@ -17,7 +17,7 @@ step 2.
 4. **Coalescing is the application's choice.** A configurable message *secretary* per kind of message: deliver
    every one, keep the latest, accumulate, or a custom rule. Easy to set, with sensible defaults.
 5. **A frame is not redrawn while the one before it is still being drawn** (already done: one frame in flight,
-   vexelray `EngineConfig.MAX_FRAMES_IN_FLIGHT`).
+   vexelray `WindowedPresenter.FRAMES_IN_FLIGHT`).
 
 ## What happens today
 

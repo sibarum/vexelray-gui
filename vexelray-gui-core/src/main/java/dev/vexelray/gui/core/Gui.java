@@ -30,7 +30,6 @@ import dev.vexelray.gui.core.model.Reconciler;
 import dev.vexelray.gui.core.edit.History;
 import dev.vexelray.gui.core.input.ClaimScope;
 import dev.vexelray.gui.core.input.ClickEvent;
-import dev.vexelray.gui.core.input.KeyRouted;
 import dev.vexelray.gui.core.input.CursorShape;
 import dev.vexelray.gui.core.input.DragEvent;
 import dev.vexelray.gui.core.input.FocusEvent;
@@ -134,9 +133,6 @@ public final class Gui implements AutoCloseable {
      */
     private static final int MAX_NAV_FRAMES = 240;
 
-    /** Every routed key press, whatever took it — the observation channel (see {@link KeyRouted}). */
-    private final Topic<KeyRouted> keyRouteTopic;
-
     /** Where nodes come from: the id counter, the publisher seam, and the batch. See {@link Trees}. */
     private final Trees trees;
     private final Atchung bus;
@@ -210,7 +206,7 @@ public final class Gui implements AutoCloseable {
     private volatile boolean warnedWakeFailed;
     private volatile boolean tracedUnwired;
     private final Subscription mutationSub;
-    /** Navigation requests off the bus, drained on the GUI thread with everything else (see {@link #navigate}). */
+    /** Navigation requests off the bus, judged on the publisher's thread and kept only as walks this tree will take. */
     private final Subscription navSub;
     /**
      * Named places in this tree, and taking the user to one — landmarks, revealers, the walks in flight, and the
@@ -338,7 +334,7 @@ public final class Gui implements AutoCloseable {
      * ({@code tactroller-atchung}), widgets, and workers all meet the framework on one fabric.
      *
      * <p><b>Any number of trees may share a bus</b>, each under its own name: every topic a tree uses for itself — its
-     * mutations, its input, its clicks, focus and key routes, its node events — is named by the tree
+     * mutations, its input, its clicks and focus, its node events — is named by the tree
      * ({@code vexelray.gui.<tree>.mutations}), and every message its widgets publish carries an address qualified by
      * it. So two windows on one bus never hear each other's input or apply each other's edits, and a message can
      * travel between them with nothing bridging it. Navigation ({@code Address.NAVIGATE}) is the one topic they share
@@ -375,7 +371,6 @@ public final class Gui implements AutoCloseable {
         this.mutationTopic = Topic.of("vexelray.gui." + name + ".mutations", Mutation.class);
         this.clickTopic = Topic.of("vexelray.gui." + name + ".clicks", ClickEvent.class);
         this.focusEventTopic = Topic.of("vexelray.gui." + name + ".focus", FocusEvent.class);
-        this.keyRouteTopic = Topic.of("vexelray.gui." + name + ".keys", KeyRouted.class);
         this.bus = bus;
         this.pump = bus.pump();
         // One inbox for every widget, so commands to two widgets are applied in the order they were sent.
@@ -406,9 +401,6 @@ public final class Gui implements AutoCloseable {
         // the model directly.
         this.mutationSub = pump.subscribe(mutationTopic, reconciler::apply, MUTATION_MAILBOX, Backpressure.BLOCK,
                 Mutation::cell);
-        // Navigation requests arrive on the same pump, so a link clicked in another window, a macro step and a
-        // test all enter this tree at the same point in the frame the tree's own edits do — before the drain,
-        // never in the middle of one.
         // What a walk needs of the tree, and nothing more: look a node up, and issue the two commands it issues
         // through the ordinary public API a click would have gone through.
         this.navigator = new Navigator(new Navigator.Tree() {
@@ -432,7 +424,13 @@ public final class Gui implements AutoCloseable {
                 return new Node(id, sink, layoutReader);
             }
         }, bus, this::wake);
-        this.navSub = pump.subscribe(Address.NAVIGATE, navigator::accept, MUTATION_MAILBOX, Backpressure.BLOCK);
+        // Navigation requests are judged where they are published and kept only if this tree would walk them (its
+        // window, a landmark it has), so a tree whose window is not up -- a closed window, the dialogs between two
+        // questions -- holds none of the navigations every other window on the bus is sent. A pumped mailbox here
+        // held every address published to any window until this tree next ran a frame, and it was bounded and
+        // BLOCKed, so enough of them with this tree's window closed would have stopped the publisher. What is kept
+        // is a walk, stepped once per frame on the GUI thread, so it still enters the tree at one point in the frame.
+        this.navSub = bus.subscribe(Address.NAVIGATE, navigator::accept);
         // Framework input dispatch on the same bus. Every handler runs in the dispatch, on the GUI thread, inside the
         // frame and the cause of the input it answers; the frame that ran one wakes the loop (see frameBody).
         //
@@ -445,7 +443,6 @@ public final class Gui implements AutoCloseable {
             wake("layout requested");
         });
         this.input.focusTopic(focusEventTopic);
-        this.input.keyRoutedTopic(keyRouteTopic);
         // Tab reveals what it lands on, exactly as Node.scrollIntoView would: posted during dispatch, drained this
         // frame and answered after this frame's layout, so no frame shows focus out of view.
         this.input.revealSink(id -> sink.post(new Mutation.Reveal(id)));
@@ -1088,15 +1085,6 @@ public final class Gui implements AutoCloseable {
     public Gui history(History history) {
         java.util.Objects.requireNonNull(history, "history").announceOn(bus, address(History.ADDRESS));   // heard in a mailbox
         return history(root, history, ClaimScope.GLOBAL);
-    }
-
-    /**
-     * Every key press and what became of it — which node had focus, and whether a claim preempted delivery.
-     * Fires for <b>all</b> keys including ones the framework or a claim handled, so an extension can see keys it
-     * would otherwise never be told about. Observation only: subscribing cannot cancel or redirect anything.
-     */
-    public Topic<KeyRouted> keyRoutes() {
-        return keyRouteTopic;
     }
 
     /** The focus-change topic: {@code gui.bus().subscribe(gui.focusEvents(), ...)}. */
@@ -1951,17 +1939,6 @@ public final class Gui implements AutoCloseable {
     /** The registered animation clock, or {@code null} when nothing animates on one. */
     public AnimationClock animationClock() {
         return animationClock;
-    }
-
-    /**
-     * Whether a frame is owed: mutations are queued and nothing has drawn them yet.
-     *
-     * <p>For a host that wants to check rather than be told — a diagnostic, or a belt-and-braces term in
-     * a pacing supplier. {@link dev.vexelray.gui.core.spi.Seams#onWork} is the load-bearing half; this cannot close the race on its own,
-     * because work an application's logic is still doing has not published yet and so has nothing to report.
-     */
-    public boolean hasPendingWork() {
-        return pump.hasPending();
     }
 
     private RetainedNode frameBody(float viewportW, float viewportH, TextMeasurer tm) {

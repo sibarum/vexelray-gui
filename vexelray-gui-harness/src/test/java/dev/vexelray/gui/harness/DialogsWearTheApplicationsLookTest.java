@@ -52,7 +52,7 @@ class DialogsWearTheApplicationsLookTest {
         AtomicReference<Gui> dialogTree = new AtomicReference<>();
 
         try (HarnessApp harness = HarnessApp.start(gui, WindowConfig.of("harness", 400, 300));
-             Modals modals = Modals.install(harness.app(), dialog -> {
+             Modals modals = Modals.install(harness.app(), gui.bus(), "dialogs", dialog -> {
                  dialogTree.set(dialog);
                  dialog.theme(gui.theme());
              })) {
@@ -82,15 +82,15 @@ class DialogsWearTheApplicationsLookTest {
     }
 
     /**
-     * No appearance, no crash: the one-argument install is the library default look, deliberately. An
-     * application that has made no decision about how it looks has none to pass on, and that is a different
-     * thing from an application whose decision never arrived.
+     * An application that has made no decision about how it looks says so, {@code dialog -> { }}, and gets the
+     * library's own look. That is a different thing from an application whose decision never arrived, which is
+     * why there is no null for it: install refuses one.
      */
     @Test
     void installingWithoutALookLeavesTheDialogsOnTheDefault() {
         Gui gui = new Gui();
         try (HarnessApp harness = HarnessApp.start(gui, WindowConfig.of("harness", 400, 300));
-             Modals modals = Modals.install(harness.app())) {
+             Modals modals = Modals.install(harness.app(), gui.bus(), "dialogs", dialog -> { })) {
             modals.present(Modal.of("Ready", "Nothing to decide.").defaultButton("OK"));
             assertTrue(harness.await(() -> harness.windows().size() == 2, 5_000),
                     "a dialog installed without a look never got a window either");

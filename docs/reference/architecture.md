@@ -225,8 +225,9 @@ Node (handle)            RetainedNode (model)
 ```
 
 Ids are client-assigned (`AtomicLong`), stable for life — editing a node never mints a new identity, so
-attached state never orphans. Mutations: `Create · Insert · Remove · SetProp · SetText · Batch` (a
-sealed `Mutation` type). `Batch` posts one atomic group no frame boundary can split. Structural ops
+attached state never orphans. Mutations: `Create · Insert · Remove · SetProp · SetText · Batch` and a few
+more (`Mutation` is an open interface: each record says what it means by calling one method on the closed
+`Mutation.Sink` the reconciler implements, so neither side switches). `Batch` posts one atomic group no frame boundary can split. Structural ops
 never coalesce; per-key `SetProp` coalescing is a later optimization (see §5).
 
 **A node has no stored kind.** `Create` carries an id and props, and nothing else — `NodeKind` is *derived*:
@@ -375,8 +376,11 @@ window size rather than being pinned to the device grid. Resolved only at layout
 `LayoutContext{ rootEmPx, zoom, dpi, viewportW/H, emPx }`:
 
 ```java
-sealed interface Length permits Em, Rem, Dp, Percent, Vw, Vh, Grow /*flex*/, Auto, Fill { }
+interface Length { float resolve(LayoutContext ctx, float basisPx); }
+// records: Em, Rem, Dp, Percent, Vw, Vh, AtLeast; flex: Grow, Auto, Fill (resolve to FLEX)
 ```
+
+Open, like `Mutation`: each unit resolves itself, so nothing switches over the kinds and a new unit is a new record.
 
 `rem = v·rootEmPx·zoom·dpi` (the root); `em = v·` the node's own resolved text size, so a node that sets
 `textSize(rem(2))` has an em twice the root's (no cascade: text size is not inherited, so an em is never a
@@ -665,12 +669,11 @@ Two consequences worth knowing:
 - **Unclaimed keys go to the focused node**, and only then. Auto-repeat is armed on that path alone, so a
   held Tab inserts one soft tab rather than a stream.
 
-**Everything is observable, whatever the routing decided.** The raw stream was never consumed —
-`"tactroller.input"` is a plain topic and the dispatcher is one subscriber among any number. What the
-dispatcher adds is the *resolved* view: `gui.keyRoutes()` reports every key press, who held focus, and
-whether a claim preempted delivery. Strictly observational — the moment observing could veto, it would be
-`preventDefault` again with the synchronous assumption in tow. Authority lives in claims; the channel only
-reports.
+**The raw stream is observable, whatever the routing decided.** It was never consumed — each tree's input
+is a plain topic and the dispatcher is one subscriber among any number, so anything that wants to watch keys
+subscribes beside it. Watching cannot veto: the moment observing could, it would be `preventDefault` again
+with the synchronous assumption in tow. Authority lives in claims. (A resolved per-press report — who held
+focus, whether a claim took it — existed as `gui.keyRoutes()` and was removed in the v1 sweep: nothing read it.)
 
 Coordinate space and focus gating are tactroller's job (`attach`, `setCoordinateSpace(CLIENT)`,
 `setFocusGated`); the GUI consumes already-correct client-space coordinates.
@@ -901,7 +904,7 @@ exists as siblings, so those steps are *integration*, not construction.
 9. **Input preemption is declared, not cancelled (§8):** claims with a scope, resolved on the GUI thread,
    because `preventDefault` needs a synchronous handler answer that an async bus cannot give. Framework
    defaults (Tab traversal, global shortcuts) are themselves claims, so any focused element can outrank
-   them. Observation (`gui.keyRoutes()`) is separate and can never veto.
+   them. Observation (a subscriber on the raw input topic) is separate and can never veto.
 10. **Ordered state transitions run on the drain; notifications stay async (§5, §8).** You cannot have
     concurrent unordered handlers and an order-dependent transition without a serialization point, and the
     only three places to put one are the delivery, a reorder buffer at the consumer, or the transition
@@ -929,7 +932,9 @@ exists as siblings, so those steps are *integration*, not construction.
     answer at all: a winner is picked by criteria the domain chooses (a deterministic hash, an arbiter), the
     only universal requirement being that every peer applies the same criteria. Left undefined, because the
     topology is single-writer — one host owns the document, the bridge does not relay — so no conflict can
-    arise. **The trigger to revisit is a second writer, not a date.**
+    arise. **The trigger to revisit is a second writer, not a date.** The ruling stands without code today: the
+    input drain's stamp (`Conduit`/`Provenance`) existed only for the key-route report, which nothing read, and
+    both went in the v1 sweep. A message that crosses a boundary (M1) is where a stamp is next needed.
 13. **`dp` — density-independent chrome (§6).** A length that honours DPI and ignores zoom, added after
     observing that scaling the frame with the content is self-defeating: at 3× the demo's chrome consumed the
     window and starved the content region it surrounds. Justified as *splitting* §6's original rule rather than

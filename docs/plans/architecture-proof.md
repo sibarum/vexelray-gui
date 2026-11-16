@@ -169,8 +169,9 @@ is a finding to fix (e.g., replace reflection with codegen), not something to pa
   dropped intermediate snapshot is superseded; the `version` field is the replication + delta-encoding hook.
 - **`State.version` is an identity, not an order.** It counts commits to one value from one producer, so it is
   exactly right for delta encoding (same producer, "what changed since v") and says nothing whatever about how
-  two producers' events interleave. Cross-component order is carried by `Provenance(conduitId, sequence, …)`
-  instead (architecture.md §13.12); `M1` should map that, not the version, when a message crosses a boundary.
+  two producers' events interleave. Cross-component order is a `(conduit, sequence)` stamp instead
+  (architecture.md §13.12); `M1` should carry one, not the version, when a message crosses a boundary. (No such
+  stamp exists in code today: the input drain's `Provenance` had no reader and went in the v1 sweep.)
   A per-`State` counter that reads like a global order is the failure mode worth naming: it correlates well
   enough to look right until there are two producers.
 - **Deterministic network testing.** `SimTransport` + the manual-drain headless executor = replay a scenario

@@ -282,10 +282,9 @@ Tactroller API change and its Javadoc.
 the new API. Do it as one change across both repos, not two.
 
 **Risk:** `InputDispatcher` is the largest class in `-core` (977 lines) and carries the most behavioural tests.
-The conversion itself is mechanical — each `case` body becomes an override — but `handle` also sequences the
-conduit (`current = conduit.next()`) before dispatching, and that must stay exactly where it is: it runs for
-*every* edge, including ones that publish nothing. Easy to lose when the switch becomes eight methods.
-`KeyClaimTest`, `WheelScrollTest`, `DragCaptureTest`, `KeyboardFocusTest` and `TextInputTest` are the ones that
+The conversion itself is mechanical — each `case` body becomes an override — but `handle` also does work for
+*every* edge ahead of the switch (the per-frame key budget, the touchpad recogniser), and that must stay ahead
+of it. Easy to lose when the switch becomes eight methods. `KeyClaimTest`, `WheelScrollTest`, `DragCaptureTest`, `KeyboardFocusTest` and `TextInputTest` are the ones that
 would notice.
 
 ### 1.6 ~~Mechanise the second half of the rule~~ — **Done**
@@ -889,7 +888,7 @@ has none of the multi-window problem.
 
 ### 6.2 ~~`Modals` draws in the wrong theme~~ — **Done**
 
-`Modals.install(GuiApp, Consumer<Gui>)` exists and is applied to the dialogs' `Gui` before their tree is
+`Modals.install(GuiApp, Atchung, String, Consumer<Gui>)` exists (the bus and the name since 2026-11-15) and is applied to the dialogs' `Gui` before their tree is
 built, which is the load-bearing order: a role resolves at the moment a widget writes a colour, so a theme
 installed after the fact reaches nothing already in the tree. A `Consumer` and not a `Theme`, for the reason
 the note gave and the framework's `Appearance.applyTo` already embodies — how far a window zooms and what
@@ -898,10 +897,9 @@ same defect one step smaller.
 
 **Two things the note did not anticipate.**
 
-- **The one-argument `install` stayed**, delegating with a null appearance, and is documented as the library
-  default look for an application that has made no decision to pass on. That is a different thing from an
-  application whose decision never arrived, and it is only a choice rather than an accident because the other
-  overload now exists to make.
+- **The one-argument `install` stayed** at first, delegating with a null appearance as the library default look.
+  Gone in the v1 sweep (2026-11-15), with the null: an application with no look to pass says `dialog -> { }`, and
+  a null appearance is refused at install, because a forgotten argument read exactly like the choice.
 - **The look is re-derived per dialog, not only at install.** The shared tree writes the page background and
   the message colour once at construction; the buttons are rebuilt per dialog and pick the theme up as they
   go, so those two were the only parts that would still be wearing whatever the application looked like when
@@ -920,7 +918,7 @@ is the half a plausible-looking regression would get wrong. It also re-asserts t
 built, and that the dialog window was never mapped. Writing it is what found §6.11; it could not pass until
 that was fixed.
 
-**Taken.** `VexelApplication` calls `Modals.install(app, appearance::applyTo)`, so the framework's dialogs wear the
+**Taken.** `VexelApplication` calls `Modals.install` with `appearance::applyTo`, so the framework's dialogs wear the
 application's look, and the matching entry in `vexelray-framework/docs/TODO.md` is closed.
 
 ### 6.3 ~~The zoom range default is the one range nobody chose~~ — **Done**, taken as 0.5–3

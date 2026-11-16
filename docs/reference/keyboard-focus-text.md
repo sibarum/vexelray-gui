@@ -59,8 +59,8 @@ Dispatch order per `KeyPressed`, on the GUI thread during the frame drain:
 2. If nothing claimed the chord, route to the focused node's key handler (caret movement, backspace,
    selection, …). Core takes nothing for itself here.
 3. `CharTyped` (if any) goes only to the focused, editable node.
-4. Regardless of 1–3, the press is reported on `gui.keyRoutes()` — every key, who had focus, whether a
-   claim preempted it. Observation only (§3).
+
+Whatever 1–3 decide, the raw press stays on the tree's input topic for any other subscriber. Observation only (§3).
 
 Note that a newline cannot be *typed*: `'\n'` is a control character, so it rides the key channel and is
 filtered out of `CharTyped`. Multi-line text is built through Enter, which is the only path a real
@@ -144,11 +144,11 @@ the frame is over. Bubbling and cancellation are quietly paid for by an isolated
 framework gave up on purpose (architecture.md §5). Declaring preemption up front buys the same power back:
 the dispatcher reads claims on the GUI thread and decides immediately, while the command runs wherever.
 
-**Observation is separate and cannot veto.** `gui.keyRoutes()` reports every press with the focused node
-and whether a claim took it. If observing could cancel, this would be `preventDefault` again with the
-synchronous assumption in tow. Authority lives in claims; the channel only reports. (The *raw* stream was
-never consumed either — `"tactroller.input"` is a plain topic and the dispatcher is one subscriber among
-any number.)
+**Observation is separate and cannot veto.** The raw stream is never consumed — a tree's input is a plain
+topic and the dispatcher is one subscriber among any number — so whatever wants to watch keys subscribes
+beside it. If observing could cancel, this would be `preventDefault` again with the synchronous assumption
+in tow. Authority lives in claims. (A resolved report of each press, `gui.keyRoutes()`, was removed in the v1
+sweep: nothing read it.)
 
 ---
 

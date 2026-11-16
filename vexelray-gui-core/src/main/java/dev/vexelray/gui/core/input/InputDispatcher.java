@@ -300,7 +300,6 @@ public final class InputDispatcher {
      * would move the thing out from under the pointer that chose it.
      */
     private LongConsumer revealSink = id -> { };
-    private Topic<KeyRouted> keyRoutedTopic;
 
     // Held-key auto-repeat (§8.4): the last non-modifier key routed to a focused node, and when it next
     // re-fires. Synthesised on the per-frame dispatch() clock, since tactroller reports only the OS key edge.
@@ -308,17 +307,6 @@ public final class InputDispatcher {
     private static final long REPEAT_INTERVAL_NANOS = 40_000_000L; // ~25 repeats/second thereafter
     private Key repeatKey;
     private long repeatNextNanos;
-
-    /**
-     * The dispatch conduit: every input edge drained is stamped with its position here, on the one thread that
-     * drains. The order was always this — the drain is single-threaded — but it was implicit, recoverable only by
-     * knowing which thread ran what. Stated explicitly, an observer downstream can tell a dropped edge from a
-     * reordered one, which is the difference between a gap and a bug.
-     */
-    private final dev.vexelray.gui.core.Conduit conduit = new dev.vexelray.gui.core.Conduit();
-
-    /** The stamp for the edge currently being routed; set once per {@link #handle} call. */
-    private dev.vexelray.gui.core.Provenance current = new dev.vexelray.gui.core.Provenance(0L, -1L, 0L);
 
     private RetainedNode currentRoot;
     private long pressTargetId = -1;
@@ -1006,11 +994,6 @@ public final class InputDispatcher {
         claims.add(Claim.of(chord, ClaimScope.GLOBAL, -1L, command));
     }
 
-    /** The topic every routed key press is reported on (set by Gui). */
-    public void keyRoutedTopic(Topic<KeyRouted> topic) {
-        this.keyRoutedTopic = topic;
-    }
-
     /** The topic focus changes publish on (set by Gui). */
     public void focusTopic(Topic<FocusEvent> topic) {
         this.focusTopic = topic;
@@ -1471,9 +1454,6 @@ public final class InputDispatcher {
             }
             keysThisFrame++;
         }
-        // Sequence every edge, not just the ones that publish an observation: a consumer that only ever sees key
-        // routes still needs the gaps between them to be countable.
-        current = conduit.next();
         // The touchpad recogniser reads pointer and button events too (where a gesture happens, and that a click
         // is not a tap), so it sees every edge, ahead of anything below that returns early.
         feedTouchpad(e);
@@ -1688,7 +1668,6 @@ public final class InputDispatcher {
             }
             return; // a modifier keypress is not itself a chord or a command
         }
-        KeyEvent e = new KeyEvent(key, Set.copyOf(heldMods));
 
         // 1. A claim, if one applies — preemption that was declared in advance (ClaimScope). The framework's own
         //    Tab traversal is registered this way rather than intercepted here, so a focused element that claims
@@ -1697,7 +1676,6 @@ public final class InputDispatcher {
         Claim claimed = resolveClaim(pressed);
         if (claimed != null) {
             handled(() -> claimed.command().accept(pressed));
-            report(e, true);
             return;
         }
 
@@ -1706,13 +1684,13 @@ public final class InputDispatcher {
         if (focusedId != -1) {
             Consumer<KeyEvent> handler = keyHandlers.get(focusedId);
             if (handler != null) {
+                KeyEvent e = new KeyEvent(key, Set.copyOf(heldMods));
                 handled(() -> handler.accept(e));
             }
             // Arm auto-repeat: this key re-fires after the initial delay until released (§8.4).
             repeatKey = key;
             repeatNextNanos = System.nanoTime() + REPEAT_DELAY_NANOS;
         }
-        report(e, false);
     }
 
     /** The applicable claim on {@code chord} with the most specific scope, or null if none applies. */
@@ -1792,13 +1770,6 @@ public final class InputDispatcher {
             }
         }
         return false;
-    }
-
-    /** Report a routed key press to observers. Never consulted for routing — see {@link KeyRouted}. */
-    private void report(KeyEvent e, boolean claimed) {
-        if (keyRoutedTopic != null) {
-            bus.publish(keyRoutedTopic, new KeyRouted(e, focusedId, claimed, current));
-        }
     }
 
     /** Re-fire the held key's route at the repeat rate — called once per frame from {@link #dispatch}. */

@@ -212,7 +212,11 @@ public final class Navigator {
         return id == null ? Navigation.NO_NODE : id;
     }
 
-    /** A navigation request off the bus. Accepted only if it is for this window and this tree has the landmark. */
+    /**
+     * A navigation request off the bus. Accepted only if it is for this window and this tree has the landmark, and
+     * then kept as a walk the next frame steps. Callable from any thread — it is called on the publisher's — so a
+     * request for somebody else is dropped where it was made, and a tree that runs no frames holds nothing for it.
+     */
     public void accept(Address address) {
         if (address.windowNamed() && !address.window().equals(windowKey)) {
             return;
@@ -221,6 +225,7 @@ public final class Navigator {
             return;   // not ours; another window on this bus owns that name, or nobody does
         }
         walks.add(new Walk(new Navigation(address)));
+        wake.accept("navigation requested");
     }
 
     /**

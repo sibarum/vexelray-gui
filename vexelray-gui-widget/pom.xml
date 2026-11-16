@@ -22,6 +22,14 @@
             <groupId>dev.vexelray.gui</groupId>
             <artifactId>vexelray-gui-core</artifactId>
         </dependency>
+        <!-- StabilityMarks: TitleBar is held to its marks and the census as Gui is (docs/reference/stability.md). -->
+        <dependency>
+            <groupId>dev.vexelray.gui</groupId>
+            <artifactId>vexelray-gui-core</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
         <!-- Scrolling widgets place a Scroller with a Scrollbar beside it rather than scrolling implicitly. -->
         <dependency>
             <groupId>dev.vexelray.gui</groupId>

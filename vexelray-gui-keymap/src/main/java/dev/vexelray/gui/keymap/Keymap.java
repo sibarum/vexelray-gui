@@ -3,6 +3,7 @@ package dev.vexelray.gui.keymap;
 import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
+import dev.vexelray.gui.core.Stability;
 import dev.vexelray.gui.core.app.Settings;
 import dev.vexelray.gui.core.input.ClaimScope;
 import dev.vexelray.gui.core.input.Commands;
@@ -24,6 +25,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
+
+import static dev.vexelray.gui.core.Stability.Level.EXPERIMENTAL;
+import static dev.vexelray.gui.core.Stability.Level.FROZEN;
 
 /**
  * The action mapper: an application's keyboard commands, by name, with chords the user can change.
@@ -60,9 +64,11 @@ import java.util.regex.Pattern;
  * <p>Thread-safe. Writes are serialised on the keymap; an action runs on the GUI thread, in the order keys arrived,
  * as every claim does.
  */
+@Stability(FROZEN)
 public final class Keymap {
 
     /** Where {@link #persist(Settings)} keeps the overrides unless told otherwise. */
+    @Stability(EXPERIMENTAL)
     public static final String SETTINGS_KEY = "keymap";
 
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9._-]+");
@@ -119,6 +125,7 @@ public final class Keymap {
     };
 
     /** A keymap whose application-wide actions apply in {@code gui}. {@link #attach} adds more windows. */
+    @Stability(FROZEN)
     public Keymap(Gui gui) {
         State.Builder<Overrides> builder = State.of(Overrides.NONE);
         // Absolute rather than relative, unlike most mutations here, and safely so: every write is computed and
@@ -139,6 +146,7 @@ public final class Keymap {
      * @throws IllegalArgumentException if the id is taken or is not dotted words ({@code [A-Za-z0-9._-]})
      * @throws IllegalStateException    if an application-wide action already defaults to one of these chords
      */
+    @Stability(FROZEN)
     public synchronized Action action(String id, String label, Trigger... defaults) {
         if (!validId(id)) {
             throw new IllegalArgumentException("an action id is dotted words ([A-Za-z0-9._-]+); got '" + id + "'");
@@ -156,11 +164,13 @@ public final class Keymap {
     }
 
     /** The action declared as {@code id}, if any. */
+    @Stability(FROZEN)
     public synchronized Optional<Action> action(String id) {
         return Optional.ofNullable(byId.get(id));
     }
 
     /** Every action, in the order declared — the order an editor lists them in. */
+    @Stability(EXPERIMENTAL)
     public List<Action> actions() {
         return List.copyOf(actions);
     }
@@ -169,6 +179,7 @@ public final class Keymap {
      * Have application-wide actions apply in {@code gui} too — another window of the same application. Keys go
      * only to the focused window, so a command meant from everywhere has to be claimed everywhere.
      */
+    @Stability(EXPERIMENTAL)
     public synchronized Keymap attach(Gui gui) {
         if (!anchors.containsKey(gui)) {
             // A node of the keymap's own, never placed in the tree. GLOBAL claims apply whether or not their node
@@ -188,6 +199,7 @@ public final class Keymap {
      * terminal passing every key to its shell, say. Nothing is unbound: the chords are the same when it resumes,
      * and nothing is saved. A key map starts resumed.
      */
+    @Stability(FROZEN)
     public synchronized Keymap paused(boolean on) {
         if (paused != on) {
             paused = on;
@@ -197,6 +209,7 @@ public final class Keymap {
     }
 
     /** Whether {@link #paused} has every chord let go. */
+    @Stability(FROZEN)
     public boolean paused() {
         return paused;
     }
@@ -230,12 +243,14 @@ public final class Keymap {
     }
 
     /** The chords that reach {@code action} now. */
+    @Stability(FROZEN)
     public List<Trigger> chords(Action action) {
         List<Trigger> chords = effective(overrides.value()).get(action);
         return chords == null ? List.of() : chords;
     }
 
     /** The action {@code chord} reaches in the place {@code near} applies, other than {@code near} itself. */
+    @Stability(EXPERIMENTAL)
     public Optional<Action> holder(Trigger chord, Action near) {
         Map<Action, List<Trigger>> now = effective(overrides.value());
         for (Action b : actions) {
@@ -278,6 +293,7 @@ public final class Keymap {
      * Give {@code action} exactly {@code chords} (empty: unbound), taking each from whichever action in the same
      * place held it. Binding an action back to precisely its defaults forgets that it was ever changed.
      */
+    @Stability(EXPERIMENTAL)
     public synchronized Bound bind(Action action, List<Trigger> chords) {
         Overrides o = overrides.value();
         Map<Action, List<Trigger>> now = effective(o);
@@ -305,11 +321,13 @@ public final class Keymap {
     }
 
     /** Take every chord from {@code action}. */
+    @Stability(EXPERIMENTAL)
     public Bound unbind(Action action) {
         return bind(action, List.of());
     }
 
     /** Put {@code action} back on its defaults — taking them back from anything that has them now. */
+    @Stability(EXPERIMENTAL)
     public Bound reset(Action action) {
         return bind(action, action.defaults());
     }
@@ -318,6 +336,7 @@ public final class Keymap {
      * Every declared action back on its defaults. Entries for actions this run does not know are kept: they are
      * some other build's, and resetting this one is not a decision about those.
      */
+    @Stability(EXPERIMENTAL)
     public synchronized Keymap resetAll() {
         Overrides next = overrides.value();
         for (Action a : actions) {
@@ -330,43 +349,51 @@ public final class Keymap {
     // ------------------------------------------------------------------ text and settings
 
     /** What the user changed, one line per action ({@link Overrides#text()}). */
+    @Stability(EXPERIMENTAL)
     public String text() {
         return overrides.value().text();
     }
 
     /** Replace what the user changed with {@code text}, as {@link #text()} wrote it. Unreadable lines are skipped. */
+    @Stability(EXPERIMENTAL)
     public Keymap load(String text) {
         return load(Overrides.parse(text));
     }
 
     /** Replace what the user changed with {@code o} — a profile switch. */
+    @Stability(EXPERIMENTAL)
     public synchronized Keymap load(Overrides o) {
         commit(o == null ? Overrides.NONE : o);
         return this;
     }
 
     /** Load what {@code settings} holds under {@link #SETTINGS_KEY}. */
+    @Stability(EXPERIMENTAL)
     public Keymap load(Settings settings) {
         return load(settings, SETTINGS_KEY);
     }
 
     /** Load what {@code settings} holds under {@code key}. A missing key is nothing changed. */
+    @Stability(EXPERIMENTAL)
     public Keymap load(Settings settings, String key) {
         return load(Overrides.parse(settings.getList(key)));
     }
 
     /** Write what the user changed into {@code settings} under {@link #SETTINGS_KEY}, and save it. */
+    @Stability(EXPERIMENTAL)
     public Keymap save(Settings settings) {
         return save(settings, SETTINGS_KEY);
     }
 
     /** Write what the user changed into {@code settings} under {@code key}, and save it. */
+    @Stability(EXPERIMENTAL)
     public Keymap save(Settings settings, String key) {
         settings.putList(key, overrides.value().lines()).save();
         return this;
     }
 
     /** {@link #persist(Settings, String)} under {@link #SETTINGS_KEY}. */
+    @Stability(EXPERIMENTAL)
     public Keymap persist(Settings settings) {
         return persist(settings, SETTINGS_KEY);
     }
@@ -377,6 +404,7 @@ public final class Keymap {
      * crash is a person redoing their setup, so it is written as it happens rather than at exit. Calling it again
      * moves the keymap to the new store.
      */
+    @Stability(EXPERIMENTAL)
     public synchronized Keymap persist(Settings settings, String key) {
         if (persisting != null) {
             persisting.close();

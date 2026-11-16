@@ -65,6 +65,9 @@ import sibarum.atchung.State;
 import sibarum.atchung.Subscription;
 import sibarum.atchung.Topic;
 
+import static dev.vexelray.gui.core.Stability.Level.EXPERIMENTAL;
+import static dev.vexelray.gui.core.Stability.Level.FROZEN;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -95,7 +98,12 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>Tree construction is just the first batch of mutations: node factories return handles immediately with no
  * round-trip to the GUI thread, so a worker can assemble a whole subtree off-thread.
+ *
+ * <p><b>What an application may hold on to</b> is marked on each public member: {@link Stability.Level#FROZEN} where an
+ * application calls it, {@link Stability.Level#EXPERIMENTAL} otherwise (docs/reference/stability.md). What only this
+ * repo's host and widgets need is on {@link dev.vexelray.gui.core.spi.Seams}, not here.
  */
+@Stability(FROZEN)
 public final class Gui implements AutoCloseable {
 
     private static final sibarum.probe.Log LOG = sibarum.probe.Log.of("gui");
@@ -325,6 +333,7 @@ public final class Gui implements AutoCloseable {
     private volatile boolean closed;
 
     /** Create a GUI on its own private Atchung bus. */
+    @Stability(FROZEN)
     public Gui() {
         this(Atchung.create());
     }
@@ -342,6 +351,7 @@ public final class Gui implements AutoCloseable {
      *
      * <p>The tree is named {@code tree<n>}, numbered in the order this process made them; see {@link #name()}.
      */
+    @Stability(FROZEN)
     public Gui(Atchung bus) {
         this(bus, "tree" + TREES.incrementAndGet());
     }
@@ -356,6 +366,7 @@ public final class Gui implements AutoCloseable {
      * @throws IllegalStateException    when another open tree on {@code bus} already has the name: the two would
      *                                  share every topic, and each apply the other's edits
      */
+    @Stability(EXPERIMENTAL)
     public Gui(Atchung bus, String name) {
         java.util.Objects.requireNonNull(name, "name");
         if (name.isEmpty() || name.indexOf('.') >= 0) {
@@ -518,6 +529,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** The Atchung bus this GUI publishes mutations, events, and (via a bridge) input on. */
+    @Stability(FROZEN)
     public Atchung bus() {
         return bus;
     }
@@ -526,6 +538,7 @@ public final class Gui implements AutoCloseable {
      * This tree's name among the others on a bus: what its node-event topics are named by, and the first part of every
      * one of its widgets' {@link #address addresses}.
      */
+    @Stability(EXPERIMENTAL)
     public String name() {
         return treeName;
     }
@@ -536,6 +549,7 @@ public final class Gui implements AutoCloseable {
      * it, so a widget's name need only be unique in its own tree: the "path" field of two windows sharing a bus are
      * {@code "main.path"} and {@code "editor-2.path"}, and a reply to either goes to the one that spoke.
      */
+    @Stability(FROZEN)
     public String address(String widget) {
         return treeName + "." + widget;
     }
@@ -546,6 +560,7 @@ public final class Gui implements AutoCloseable {
      * is applied at the top of the next frame, so whatever restyles from the zoom runs on the GUI thread and never on
      * the caller's (see {@link #scale}).
      */
+    @Stability(FROZEN)
     public Gui zoom(float factor) {
         scale(() -> metrics.zoom(factor));
         return this;
@@ -588,6 +603,7 @@ public final class Gui implements AutoCloseable {
      *
      * <p>Re-clamps the current factor immediately, so narrowing the range cannot leave the UI outside it.
      */
+    @Stability(EXPERIMENTAL)
     public Gui zoomRange(float min, float max, float step) {
         scale(() -> metrics.zoomRange(min, max, step));
         return this;
@@ -597,6 +613,7 @@ public final class Gui implements AutoCloseable {
      * Zoom in one step, clamped to the configured maximum: gliding there if {@link #zoomGlide} is set, and from where a
      * glide is already heading, so three presses are three steps. {@link #zoom(float)} is always at once.
      */
+    @Stability(FROZEN)
     public Gui zoomIn() {
         scale(metrics::zoomIn);
         requestFrame();
@@ -604,6 +621,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** Zoom out one step, clamped to the configured minimum, as {@link #zoomIn} does. */
+    @Stability(FROZEN)
     public Gui zoomOut() {
         scale(metrics::zoomOut);
         requestFrame();
@@ -611,6 +629,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** Back to 1.0 — unscaled, gliding as a step does. */
+    @Stability(FROZEN)
     public Gui resetZoom() {
         scale(metrics::resetZoom);
         requestFrame();
@@ -648,6 +667,7 @@ public final class Gui implements AutoCloseable {
      * first-run size. The layout reports that case through {@code vexelray.diag}
      * (docs/reference/scrolling.md §2, §3).
      */
+    @Stability(EXPERIMENTAL)
     public Gui minSize(Length width, Length height) {
         metrics.minSize(width, height);
         return this;
@@ -676,17 +696,20 @@ public final class Gui implements AutoCloseable {
      * <p>{@link Length#ZERO} (the default) leaves the platform's own metric everywhere, which is what a window
      * whose content runs to its edges wants.
      */
+    @Stability(EXPERIMENTAL)
     public Gui resizeBorder(Length thickness) {
         metrics.resizeBorder(thickness);
         return this;
     }
 
     /** The latest semantic snapshot (never null; {@link SemanticSnapshot#EMPTY} before the first layout). */
+    @Stability(FROZEN)
     public SemanticSnapshot semanticSnapshot() {
         return readModels.semanticSnapshot();
     }
 
     /** The latest computed-layout snapshot (never null). Backs {@link Node#layout()}; also useful to tests/tools. */
+    @Stability(FROZEN)
     public LayoutSnapshot layoutSnapshot() {
         return readModels.layoutSnapshot();
     }
@@ -708,6 +731,7 @@ public final class Gui implements AutoCloseable {
      * same nearest-node rule as a source, and on a node that has both, the sources' items come first, so a widget's
      * defaults lead and the application's follow.
      */
+    @Stability(FROZEN)
     public Gui menu(Node node, Menu menu) {
         input.menu(node.id(), java.util.Objects.requireNonNull(menu, "menu"));
         if (!menu.isEmpty() && input.menuPresenter() == null) {
@@ -739,16 +763,19 @@ public final class Gui implements AutoCloseable {
      * publishes to, such as tactroller-atchung's {@code InputPublisher} named {@code gui.input().name()}, and what a
      * driver that types or clicks into this tree publishes on. Per tree, so two windows on one bus hear their own.
      */
+    @Stability(FROZEN)
     public Topic<sibarum.tactroller.api.InputEvent> input() {
         return input.input();
     }
 
     /** The touchpad gestures this tree's dispatcher recognises, published on its own topic: see {@link #input()}. */
+    @Stability(EXPERIMENTAL)
     public Topic<sibarum.tactroller.api.GestureEvent> gestures() {
         return input.gestures();
     }
 
     /** The click topic: {@code gui.bus().subscribe(gui.clicks(), ...)} to react to clicks anywhere (any button). */
+    @Stability(FROZEN)
     public Topic<ClickEvent> clicks() {
         return clickTopic;
     }
@@ -764,11 +791,13 @@ public final class Gui implements AutoCloseable {
      * time, so there is nothing to observe per frame. A menu that wants to grey its Paste entry reads it at the
      * moment the menu is built, which is the moment the answer matters.
      */
+    @Stability(EXPERIMENTAL)
     public Transfer transfer() {
         return transfers.held();
     }
 
     /** Put something in hand for a paste, or {@link Transfer#NONE} to drop what is held. Safe from any thread. */
+    @Stability(EXPERIMENTAL)
     public Gui transfer(Transfer held) {
         transfers.hold(held);
         return this;
@@ -784,6 +813,7 @@ public final class Gui implements AutoCloseable {
      * geometry observer — and clear focus if it held it. Removing a node does this automatically; this is for
      * releasing a node's registrations while keeping the node.
      */
+    @Stability(EXPERIMENTAL)
     public Gui releaseNode(Node node) {
         releaseNodeId(node.id());
         return this;
@@ -813,12 +843,14 @@ public final class Gui implements AutoCloseable {
     }
 
     /** Make {@code node} focusable (reachable by click and Tab) without a key handler — e.g. a button. */
+    @Stability(FROZEN)
     public Gui focusable(Node node, boolean canFocus) {
         input.setFocusable(node.id(), canFocus);
         return this;
     }
 
     /** Move keyboard focus to {@code node}. */
+    @Stability(FROZEN)
     public Gui focus(Node node) {
         input.focus(node.id());
         return this;
@@ -828,6 +860,7 @@ public final class Gui implements AutoCloseable {
      * Take the keyboard from whatever has it, and give it to nothing: keys typed next reach claims and shortcuts only.
      * A node hidden while it has the keyboard hands it on by itself; this is for letting go of it on purpose.
      */
+    @Stability(FROZEN)   // judged: the inverse of focus(Node), which applications call
     public Gui blur() {
         input.focus(-1);
         return this;
@@ -849,18 +882,21 @@ public final class Gui implements AutoCloseable {
      * {@link Address} — and re-using a name rebinds it, so a rebuilt panel naming its parts again is not an
      * error. The binding is released with the node, like every other registration keyed by node id.
      */
+    @Stability(FROZEN)
     public Gui landmark(String name, Node node) {
         navigator.landmark(name, node.id());
         return this;
     }
 
     /** Forget the landmark called {@code name}, if there is one. */
+    @Stability(FROZEN)
     public Gui clearLandmark(String name) {
         navigator.clearLandmark(name);
         return this;
     }
 
     /** The node named by {@code name}, if this tree has that landmark. */
+    @Stability(EXPERIMENTAL)
     public java.util.Optional<Node> landmarkNode(String name) {
         return navigator.landmarkNode(name);
     }
@@ -877,6 +913,7 @@ public final class Gui implements AutoCloseable {
      *
      * <p>Takes frames rather than returning done; see {@link Navigation} for why, and for the arrival.
      */
+    @Stability(EXPERIMENTAL)
     public Navigation navigate(String name) {
         return navigate(Address.of(name));
     }
@@ -886,6 +923,7 @@ public final class Gui implements AutoCloseable {
      * so it reaches that window (and, through {@code GuiApp}, opens it if it is closed); one naming this window
      * or no window at all is walked here.
      */
+    @Stability(EXPERIMENTAL)
     public Navigation navigate(Address address) {
         return navigator.navigate(address);
     }
@@ -894,12 +932,14 @@ public final class Gui implements AutoCloseable {
      * The name this GUI's window is known by, so addresses that name a window can be routed. Set by
      * {@code GuiApp} for every window it opens by name; an application embedding a {@link Gui} itself may set it.
      */
+    @Stability(EXPERIMENTAL)
     public Gui windowKey(String key) {
         navigator.windowKey(key);
         return this;
     }
 
     /** The name this GUI's window is known by, or blank if nothing has said. */
+    @Stability(EXPERIMENTAL)
     public String windowKey() {
         return navigator.windowKey();
     }
@@ -909,6 +949,7 @@ public final class Gui implements AutoCloseable {
      * pressed: {@link #claim(Node, Trigger, ClaimScope, Runnable)}'s preemption, with a message where the command was.
      * The form for an application's claims (vexelray-framework's {@code docs/threading.md}, T7.5).
      */
+    @Stability(FROZEN)
     public <T> Gui claim(Node node, Trigger chord, ClaimScope scope, sibarum.atchung.Sender<T> to, T message) {
         seams.claim(node, chord, scope, sends(to, message));
         return this;
@@ -920,6 +961,7 @@ public final class Gui implements AutoCloseable {
      * the node's, set ahead of time, so the dispatcher needs no answer when the press turns into a drag; declare it
      * again when what the node stands for changes. {@code null} makes the node not draggable.
      */
+    @Stability(EXPERIMENTAL)
     public Gui draggable(Node node, dev.vexelray.gui.core.drop.Payload payload) {
         if (payload == null) {
             input.dropDragSource(node.id());
@@ -944,6 +986,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** Drop every claim {@code node} holds on {@code chord}. */
+    @Stability(FROZEN)
     public Gui releaseClaim(Node node, Trigger chord) {
         input.releaseClaim(node.id(), chord);
         return this;
@@ -963,6 +1006,7 @@ public final class Gui implements AutoCloseable {
      * focused — the first takes the user there — and an entry that names none applies at once, as before. The
      * entry is applied on a handler thread, as a claimed command always was.
      */
+    @Stability(EXPERIMENTAL)
     public Gui history(Node node, History history, ClaimScope scope) {
         seams.claim(node, Shortcut.of(Key.Z, Modifier.CONTROL), scope, () -> undo(history));
         seams.claim(node, Shortcut.of(Key.Z, Modifier.CONTROL, Modifier.SHIFT), scope, () -> redo(history));
@@ -992,6 +1036,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** The window's history — the one bound on the root by {@link #history(History)} — or null. */
+    @Stability(FROZEN)
     public History history() {
         return boundHistories.get(root.id());
     }
@@ -1003,24 +1048,28 @@ public final class Gui implements AutoCloseable {
      * than {@link History#undo()}, which would change something out of sight. Judged in the next frame; what it
      * came to is told to {@link dev.vexelray.gui.core.spi.Seams#onUndo}.
      */
+    @Stability(EXPERIMENTAL)
     public Gui undo(History history) {
         undoing.request(java.util.Objects.requireNonNull(history, "history"), false);
         return this;
     }
 
     /** {@link #undo(History)}, in the other direction, revealing and refusing for exactly the same reasons. */
+    @Stability(EXPERIMENTAL)
     public Gui redo(History history) {
         undoing.request(java.util.Objects.requireNonNull(history, "history"), true);
         return this;
     }
 
     /** The application-wide binding: {@link #history(Node, History, ClaimScope)} on the root, always in force. */
+    @Stability(FROZEN)
     public Gui history(History history) {
         java.util.Objects.requireNonNull(history, "history").announceOn(bus, address(History.ADDRESS));   // heard in a mailbox
         return history(root, history, ClaimScope.GLOBAL);
     }
 
     /** The focus-change topic: {@code gui.bus().subscribe(gui.focusEvents(), ...)}. */
+    @Stability(FROZEN)
     public Topic<FocusEvent> focusEvents() {
         return focusEventTopic;
     }
@@ -1033,6 +1082,7 @@ public final class Gui implements AutoCloseable {
      * from registering the behaviour rather than from remembering to describe it. This is for what it cannot
      * infer: a slider and a text field both use the drag seam, so only the slider can say it is grabbable.
      */
+    @Stability(FROZEN)
     public Gui cursor(Node node, CursorShape shape) {
         input.setCursor(node.id(), shape);
         return this;
@@ -1053,6 +1103,7 @@ public final class Gui implements AutoCloseable {
      * {@link dev.vexelray.gui.core.input.DragEvent#x()} instead of reading its {@code dx()} reads nothing at
      * all once locked, so declaring this is also a promise about how the handler is written.
      */
+    @Stability(FROZEN)
     public Gui dragLocksPointer(Node node, boolean locks) {
         input.setDragLocksPointer(node.id(), locks);
         return this;
@@ -1070,12 +1121,14 @@ public final class Gui implements AutoCloseable {
      * in this tree follows it, so an application has one protocol whichever it is. Safe from any thread, and takes
      * effect from the next drag.
      */
+    @Stability(EXPERIMENTAL)
     public Gui dragRelease(dev.vexelray.gui.core.drop.DragRelease release) {
         input.dragRelease(release);
         return this;
     }
 
     /** What letting go of the button means during a drag — see {@link #dragRelease(dev.vexelray.gui.core.drop.DragRelease)}. */
+    @Stability(EXPERIMENTAL)
     public dev.vexelray.gui.core.drop.DragRelease dragRelease() {
         return input.dragRelease();
     }
@@ -1089,6 +1142,7 @@ public final class Gui implements AutoCloseable {
      * fixed distance either way — the wheel is position control, and that is not changed — only its delivery is.
      * See {@code ScrollGlide} for why the curve is a half-life and not a duration.
      */
+    @Stability(EXPERIMENTAL)
     public Gui scrollGlide(java.time.Duration halfLife) {
         glideNanos = halfLife.toNanos();
         applyMotionKnobs();
@@ -1100,6 +1154,7 @@ public final class Gui implements AutoCloseable {
      * {@code duration}. {@link java.time.Duration#ZERO} (the default) shows and hides it at once — opt-in, like
      * {@link #scrollGlide}, because the application decides how its time passes.
      */
+    @Stability(EXPERIMENTAL)
     public Gui focusFade(java.time.Duration duration) {
         focusFadeNanos = duration.toNanos();
         applyMotionKnobs();
@@ -1112,6 +1167,7 @@ public final class Gui implements AutoCloseable {
      * {@link #scrollGlide}. {@link java.time.Duration#ZERO} (the default) steps at once, which is the reduced-motion
      * setting. {@link #zoom(float)} is always at once: a restore or a slider says exactly where it wants to be.
      */
+    @Stability(EXPERIMENTAL)
     public Gui zoomGlide(java.time.Duration halfLife) {
         zoomGlideNanos = halfLife.toNanos();
         applyMotionKnobs();
@@ -1127,6 +1183,7 @@ public final class Gui implements AutoCloseable {
      * whatever room is left — a picture, a map, a canvas — where the zoom sizes the controls around it and a smaller
      * control should give that room to the content, not take it from the screen.
      */
+    @Stability(FROZEN)
     public Gui zoomSizesWindow(boolean follows) {
         zoomSizesWindow = follows;
         return this;
@@ -1144,24 +1201,30 @@ public final class Gui implements AutoCloseable {
     // -Dvexelray.reducedMotion. A run's word is final.
 
     /** The settings key a user's choice of {@link #flatShading(boolean)} is saved under. */
+    @Stability(EXPERIMENTAL)
     public static final String FLAT_SHADING = "flatShading";
 
     /** The settings key a user's choice of {@link #reducedMotion(boolean)} is saved under. */
+    @Stability(EXPERIMENTAL)
     public static final String REDUCED_MOTION = "reducedMotion";
 
     /** The settings key for {@link #simplifiedGraphics(boolean)}, both choices at once. */
+    @Stability(EXPERIMENTAL)
     public static final String SIMPLIFIED_GRAPHICS = GraphicsChoice.PRESET;
 
     /** {@code -Dvexelray.flatShading=true|false}: decides {@link #flatShading()} for one run. */
+    @Stability(EXPERIMENTAL)
     public static final String FLAT_SHADING_PROPERTY = GraphicsChoice.property(FLAT_SHADING);
 
     /** {@code -Dvexelray.reducedMotion=true|false}: decides {@link #reducedMotion()} for one run. */
+    @Stability(EXPERIMENTAL)
     public static final String REDUCED_MOTION_PROPERTY = GraphicsChoice.property(REDUCED_MOTION);
 
     /**
      * {@code -Dvexelray.simplifiedGraphics=true|false}: decides both choices for one run, except one its own property
      * decides. Prefixed like {@code vexelray.foreground}, the other framework-wide choice a run is launched with.
      */
+    @Stability(EXPERIMENTAL)
     public static final String SIMPLIFIED_GRAPHICS_PROPERTY = GraphicsChoice.property(SIMPLIFIED_GRAPHICS);
 
     /**
@@ -1172,6 +1235,7 @@ public final class Gui implements AutoCloseable {
      * reach ({@link #graphics(dev.vexelray.gui.core.app.Settings)}). Safe from any thread; takes effect from the next
      * frame. {@link #FLAT_SHADING_PROPERTY} or {@link #SIMPLIFIED_GRAPHICS_PROPERTY}, when set, wins over this.
      */
+    @Stability(EXPERIMENTAL)
     public Gui flatShading(boolean on) {
         flatShading.ask(on);
         requestFrame();
@@ -1179,6 +1243,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** Whether boxes are drawn flat — see {@link #flatShading(boolean)}. */
+    @Stability(EXPERIMENTAL)
     public boolean flatShading() {
         return flatShading.on();
     }
@@ -1194,6 +1259,7 @@ public final class Gui implements AutoCloseable {
      * and an animation already running finishes as it began. {@link #REDUCED_MOTION_PROPERTY} or
      * {@link #SIMPLIFIED_GRAPHICS_PROPERTY}, when set, wins over this.
      */
+    @Stability(FROZEN)   // judged: the setter of reducedMotion(), which applications read
     public Gui reducedMotion(boolean on) {
         reducedMotion.ask(on);
         applyMotionKnobs();
@@ -1202,6 +1268,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** Whether motion is reduced — see {@link #reducedMotion(boolean)}. */
+    @Stability(FROZEN)
     public boolean reducedMotion() {
         return reducedMotion.on();
     }
@@ -1210,12 +1277,14 @@ public final class Gui implements AutoCloseable {
      * Simplified graphics: {@link #flatShading(boolean) flat shading} and {@link #reducedMotion(boolean) reduced
      * motion} together, the setting for a machine that should spend as little as it can on drawing.
      */
+    @Stability(EXPERIMENTAL)
     public Gui simplifiedGraphics(boolean on) {
         flatShading.ask(on);
         return reducedMotion(on);
     }
 
     /** Whether both choices are on — see {@link #simplifiedGraphics(boolean)}. */
+    @Stability(EXPERIMENTAL)
     public boolean simplifiedGraphics() {
         return flatShading() && reducedMotion();
     }
@@ -1225,6 +1294,7 @@ public final class Gui implements AutoCloseable {
      * {@link #FLAT_SHADING} and {@link #REDUCED_MOTION}, each over it. A key the store does not have asks nothing,
      * so its choice stays as it was: what the code asked, or else the OS's default.
      */
+    @Stability(EXPERIMENTAL)
     public Gui graphics(dev.vexelray.gui.core.app.Settings settings) {
         if (settings.has(SIMPLIFIED_GRAPHICS)) {
             boolean both = settings.getBoolean(SIMPLIFIED_GRAPHICS, false);
@@ -1255,6 +1325,7 @@ public final class Gui implements AutoCloseable {
      * The look every widget and the renderer's own chrome resolve their colours through — {@link Theme#DARK}
      * unless replaced. There is no other source of colour in the framework.
      */
+    @Stability(FROZEN)
     public Theme theme() {
         return theme;
     }
@@ -1268,6 +1339,7 @@ public final class Gui implements AutoCloseable {
      * <p>What it cannot reach is a colour resolved early and written as one: {@code background(theme.color(role))} is
      * the same constant in every theme after it. Write the role.
      */
+    @Stability(FROZEN)   // judged: the setter of theme(), which applications read
     public Gui theme(Theme theme) {
         this.theme = theme == null ? Theme.DARK : theme;
         sink.post(new Mutation.Retheme(this.theme));
@@ -1283,38 +1355,45 @@ public final class Gui implements AutoCloseable {
      * What is left is content drawn outside the tree and shown in it: a viewport a GPU pass re-rendered (those from
      * {@code GuiApp.viewport} ask on their own), a texture rewritten under a node whose props did not move.
      */
+    @Stability(FROZEN)
     public void requestFrame() {
         frameRequested.set(true);
         wake("frame requested");
     }
 
     /** Install the clipboard implementation text widgets use (default: an in-memory, process-local one). */
+    @Stability(FROZEN)   // judged: the setter of clipboard(), which applications read
     public Gui clipboard(TextClipboard clipboard) {
         this.clipboard = clipboard == null ? new TextClipboard.InMemory() : clipboard;
         return this;
     }
 
     /** The clipboard text widgets read/write (cut/copy/paste). Never null. */
+    @Stability(FROZEN)
     public TextClipboard clipboard() {
         return clipboard;
     }
 
     /** The root node (fills the viewport). Append the UI to it. */
+    @Stability(FROZEN)
     public Node root() {
         return root;
     }
 
     /** A generic box (defaults to a row). */
+    @Stability(FROZEN)
     public Node box() {
         return trees.box();
     }
 
     /** A horizontal box. */
+    @Stability(FROZEN)
     public Node row() {
         return trees.row();
     }
 
     /** A vertical box. */
+    @Stability(FROZEN)
     public Node column() {
         return trees.column();
     }
@@ -1324,6 +1403,7 @@ public final class Gui implements AutoCloseable {
      * Place {@link Scroller#node()}; put a bar beside it, bound to {@link Scroller#x()} or {@link Scroller#y()}
      * (docs/plans/scrolling.md).
      */
+    @Stability(EXPERIMENTAL)
     public Scroller scroller(Node content) {
         return new Scroller(this, trees.scroller(), content);
     }
@@ -1345,6 +1425,7 @@ public final class Gui implements AutoCloseable {
      * <p>An empty string is still text: it is a label whose content has not arrived, and it holds its line's
      * height so the row around it does not jump when the content lands.
      */
+    @Stability(FROZEN)
     public Node text(String s) {
         return trees.text(s);
     }
@@ -1364,6 +1445,7 @@ public final class Gui implements AutoCloseable {
      *
      * @param capacity how many edges may wait for one frame
      */
+    @Stability(FROZEN)
     public <T> Subscription mailbox(Topic<T> topic, sibarum.atchung.Subscriber<T> stage, int capacity) {
         return widgetInbox.subscribe(topic, stage, capacity);
     }
@@ -1373,6 +1455,7 @@ public final class Gui implements AutoCloseable {
      * {@code keys}: a filter a view declares on a state topic (vexelray-framework's {@code docs/threading.md}, T4.8), so
      * it is never handed a message it would discard. Only a state topic has keys, so a filter on an edge is refused.
      */
+    @Stability(EXPERIMENTAL)
     public <T> Subscription mailbox(Topic<T> topic, sibarum.atchung.Subscriber<T> stage, int capacity,
                                     java.util.Set<?> keys) {
         return widgetInbox.subscribe(topic, stage, capacity, keys);
@@ -1387,6 +1470,7 @@ public final class Gui implements AutoCloseable {
      * @param name the mailbox's name, non-empty and holding no space
      * @param keys the keys it is handed, or {@code null} for every message
      */
+    @Stability(EXPERIMENTAL)
     public <T> Subscription mailbox(String name, Topic<T> topic, sibarum.atchung.Subscriber<T> stage, int capacity,
                                     java.util.Set<?> keys) {
         return widgetInbox.subscribe(java.util.Objects.requireNonNull(name, "name"), topic, stage, capacity, keys);
@@ -1400,6 +1484,7 @@ public final class Gui implements AutoCloseable {
      *
      * @throws IllegalStateException when another mailbox on {@code topic} already answers to {@code address}
      */
+    @Stability(FROZEN)
     public <T extends Addressed> Subscription mailbox(Topic<T> topic, Object address,
                                                       sibarum.atchung.Subscriber<T> stage) {
         return routes.add(topic, address, stage);
@@ -1433,6 +1518,7 @@ public final class Gui implements AutoCloseable {
      *
      * @throws IllegalStateException when the node already has its one handler of {@code kind}
      */
+    @Stability(FROZEN)
     public <E> Gui hear(Node node, NodeEvent<E> kind, sibarum.atchung.Subscriber<? super E> stage) {
         long id = node.id();
         if (kind.taken(input, this, id)) {
@@ -1481,6 +1567,7 @@ public final class Gui implements AutoCloseable {
      * <p>Nested calls join the enclosing batch rather than publishing early, so a helper that batches internally
      * composes into a caller's larger group.
      */
+    @Stability(FROZEN)
     public void batch(Runnable edits) {
         trees.batch(edits);
     }
@@ -1558,6 +1645,7 @@ public final class Gui implements AutoCloseable {
      * <p>Named for its caller's situation rather than made general on purpose: an application has no reason to
      * call this, because everything an application does to a tree goes through a mutation.
      */
+    @Stability(FROZEN)
     public void wakeForInput() {
         wake("injected input");
     }
@@ -1571,12 +1659,14 @@ public final class Gui implements AutoCloseable {
      * A source that wants to compose several transitions composes them on its own side, where it can see them
      * both.
      */
+    @Stability(EXPERIMENTAL)
     public Gui motion(LayoutMotion source) {
         this.motion = java.util.Objects.requireNonNull(source, "source");
         return this;
     }
 
     /** The attached motion source, or {@link LayoutMotion#NONE}. */
+    @Stability(EXPERIMENTAL)
     public LayoutMotion motion() {
         return motion;
     }
@@ -1586,6 +1676,7 @@ public final class Gui implements AutoCloseable {
      * {@link EnterMotion#NONE} (the default) shows every node fully the frame it is added. One source per tree, last
      * call wins, from the next edit on.
      */
+    @Stability(EXPERIMENTAL)
     public Gui enterMotion(EnterMotion source) {
         this.enterMotion = java.util.Objects.requireNonNull(source, "source");
         reconciler.presences(enterMotion, exitMotion);
@@ -1598,6 +1689,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** The attached enter motion source, or {@link EnterMotion#NONE}. */
+    @Stability(EXPERIMENTAL)
     public EnterMotion enterMotion() {
         return enterMotion;
     }
@@ -1607,6 +1699,7 @@ public final class Gui implements AutoCloseable {
      * before it is detached — see {@link ExitMotion}. {@link ExitMotion#NONE} (the default) removes at once. One
      * source per tree, last call wins, from the next removal on.
      */
+    @Stability(EXPERIMENTAL)
     public Gui exitMotion(ExitMotion source) {
         this.exitMotion = java.util.Objects.requireNonNull(source, "source");
         reconciler.presences(enterMotion, exitMotion);
@@ -1614,6 +1707,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** The attached exit motion source, or {@link ExitMotion#NONE}. */
+    @Stability(EXPERIMENTAL)
     public ExitMotion exitMotion() {
         return exitMotion;
     }
@@ -1624,6 +1718,7 @@ public final class Gui implements AutoCloseable {
      * moment it is written, which is also the reduced-motion setting. One source per tree, last call wins, as for
      * {@link #motion(LayoutMotion)}.
      */
+    @Stability(EXPERIMENTAL)
     public Gui paintMotion(dev.vexelray.gui.core.style.PaintMotion source) {
         this.paintMotion = java.util.Objects.requireNonNull(source, "source");
         // The reconciler is where a colour changes, so it is what tells the source: from the next change on.
@@ -1632,6 +1727,7 @@ public final class Gui implements AutoCloseable {
     }
 
     /** The attached paint motion source, or {@code PaintMotion.NONE}. */
+    @Stability(EXPERIMENTAL)
     public dev.vexelray.gui.core.style.PaintMotion paintMotion() {
         return paintMotion;
     }
@@ -1964,6 +2060,7 @@ public final class Gui implements AutoCloseable {
 
 
     @Override
+    @Stability(FROZEN)
     public void close() {
         closed = true;
         input.close();

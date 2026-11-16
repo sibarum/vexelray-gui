@@ -53,6 +53,11 @@ the engine's `Surface`, and renders as enclosure boxes for the reasons in
   proposing any new way onto the GUI thread, read [docs/reference/seams.md](docs/reference/seams.md); the door you
   want is probably there already.
 
+- **`Gui`, `TitleBar`, `Keymap` and `Settings` are what an application holds, so every public member says how long it
+  will stay.** Each carries `@Stability(FROZEN)` (an application calls it) or `@Stability(EXPERIMENTAL)`, and has a row
+  in [docs/reference/stability.md](docs/reference/stability.md); a test in the owning module fails on either missing.
+  A new member is experimental. One that only this repo's host or widgets need goes on `Seams`, not `Gui`.
+
 - **An application an agent starts is a background run, and that is not optional.** `CLAUDECODE`/`AI_AGENT` in the
   environment make every window cloaked, never activated and deaf to the real devices (`dev.vexelray.os.BackgroundRun`,
   [docs/plans/background-runs.md](docs/plans/background-runs.md)). Verbs and `shot` work as in a visible run. Never

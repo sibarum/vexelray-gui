@@ -7,6 +7,7 @@ import dev.vexelray.gui.core.CaptionGrid;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.IconSource;
 import dev.vexelray.gui.core.Node;
+import dev.vexelray.gui.core.Stability;
 import dev.vexelray.gui.core.WindowControls;
 import dev.vexelray.gui.core.WindowInstrument;
 import dev.vexelray.gui.core.WindowRegion;
@@ -27,6 +28,9 @@ import dev.vexelray.gui.draw.Picture;
 import dev.vexelray.gui.icons.IconView;
 import dev.vexelray.os.Icon;
 import dev.vexelray.text.TextLayout;
+
+import static dev.vexelray.gui.core.Stability.Level.EXPERIMENTAL;
+import static dev.vexelray.gui.core.Stability.Level.FROZEN;
 
 /**
  * The application's own window title bar: a draggable strip carrying a title and the minimize, maximize and
@@ -52,6 +56,7 @@ import dev.vexelray.text.TextLayout;
  * restore or snap has happened. Setting it in the click handler would be right until the first time the user
  * used the OS's own gesture, and then permanently wrong.
  */
+@Stability(FROZEN)
 public final class TitleBar {
 
     static {
@@ -111,6 +116,7 @@ public final class TitleBar {
     /** The mark's box: {@value #ICON_DP}px at 100%, zooming with the wordmark beside it. */
     private static final Length MARK_SIZE = Length.rem(1f);
     /** The landmark the mark is reached by, so a script can {@code click titlebar-mark}. */
+    @Stability(FROZEN)
     public static final String MARK = "titlebar-mark";
 
     private final Gui gui;
@@ -199,6 +205,7 @@ public final class TitleBar {
     }
 
     /** Build a title bar showing {@code title}, driving {@code controls}. */
+    @Stability(EXPERIMENTAL)
     public TitleBar(Gui gui, WindowControls controls, String title) {
         this.gui = gui;
         this.controls = controls == null ? WindowControls.NONE : controls;
@@ -332,6 +339,7 @@ public final class TitleBar {
      * The node to place in a layout — a child of the root. It docks at the top of the root's frame, so its place
      * among the root's children decides only what draws over it, and the root's flow starts below it.
      */
+    @Stability(FROZEN)
     public Node node() {
         return root;
     }
@@ -351,6 +359,7 @@ public final class TitleBar {
      * around it stay caption, as they do for minimize and close. Its mark is re-authored whenever the button's box
      * changes, because a {@link dev.vexelray.gui.draw.Picture} is in pixels and a window can be zoomed.
      */
+    @Stability(EXPERIMENTAL)
     public TitleBar instruments(java.util.List<WindowInstrument> tools) {
         // Replacing, not appending: the bar is a statement about this window, not a log of what was asked for.
         for (Node old : mounted) {
@@ -401,6 +410,7 @@ public final class TitleBar {
      * The tools this bar shows now, in order — so a contributor that arrives later (the key bindings, the automation
      * switches) states the whole strip again with itself in it, rather than replacing what the framework put there.
      */
+    @Stability(EXPERIMENTAL)
     public java.util.List<WindowInstrument> instruments() {
         return tools;
     }
@@ -452,6 +462,7 @@ public final class TitleBar {
      * Bind (or rebind) the window this bar commands — call it once the OS window exists. Every button resolves
      * the controls at click time, so a bar built before its window is not a bar wired to nothing.
      */
+    @Stability(EXPERIMENTAL)
     public TitleBar controls(WindowControls controls) {
         this.controls = controls == null ? WindowControls.NONE : controls;
         syncMaximized();
@@ -479,6 +490,7 @@ public final class TitleBar {
      * <p>Not for the <b>main</b> window: that one exists before its tree is handed over, so its bar takes
      * {@code GuiApp.controls()} directly and there is no moment to wait for.
      */
+    @Stability(EXPERIMENTAL)
     public WindowSpec commands(WindowSpec spec) {
         // Taken from the host rather than minted from the native window. A NativeWindow cannot photograph
         // itself — the pixels are in the GUI's per-window render bundle, which only GuiApp owns — so a bar that
@@ -489,6 +501,7 @@ public final class TitleBar {
     }
 
     /** Change the title shown. */
+    @Stability(FROZEN)
     public TitleBar title(String title) {
         titleText.text(title == null ? "" : title);
         return this;
@@ -503,6 +516,7 @@ public final class TitleBar {
      * anything — and takes no pointer of its own: the lockup it stands in is the target, and opens the app menu.
      * {@link #icon(GuiApp, Icon)} builds it from the {@link Icon} the window itself wears.
      */
+    @Stability(EXPERIMENTAL)
     public TitleBar icon(Node node) {
         return mark(node, null);
     }
@@ -566,6 +580,7 @@ public final class TitleBar {
      * theme's type ({@link Wordmark#of}) unless the application gave its own first; a satellite (About, settings) wears
      * the mark alone, its app menu, and then its title. Replacing, like {@link #icon(Node)}; {@code null} takes it off.
      */
+    @Stability(FROZEN)
     public TitleBar wordmark(Wordmark mark) {
         Wordmark old = wordmark;
         if (old != null) {
@@ -581,11 +596,13 @@ public final class TitleBar {
     }
 
     /** {@code name} as the wordmark, in the bar's type ({@link Wordmark#of}). */
+    @Stability(FROZEN)   // judged: sugar for wordmark(Wordmark), which applications call
     public TitleBar wordmark(String name) {
         return wordmark(Wordmark.of(gui, name));
     }
 
     /** The wordmark the lockup wears, or null for none yet. */
+    @Stability(FROZEN)   // judged: the getter of wordmark(Wordmark), which applications call
     public Wordmark wordmark() {
         return wordmark;
     }
@@ -662,6 +679,7 @@ public final class TitleBar {
      * Have the About line send {@code message} through {@code to}, saying {@code tooltip}: the form for an application,
      * as a menu item's is (vexelray-framework's {@code docs/threading.md}, T7.5).
      */
+    @Stability(EXPERIMENTAL)
     public <T> TitleBar onMark(String tooltip, Sender<T> to, T message) {
         java.util.Objects.requireNonNull(to, "to");
         java.util.Objects.requireNonNull(message, "message");
@@ -779,6 +797,7 @@ public final class TitleBar {
      * The sizes it can choose between are uploaded here, once — which is why this takes the {@code GuiApp}, is
      * called on the main thread once the window exists, and leaves the textures to close with the application.
      */
+    @Stability(EXPERIMENTAL)
     public TitleBar icon(GuiApp app, Icon mark) {
         if (mark == null) {
             return icon((Node) null);
@@ -812,6 +831,7 @@ public final class TitleBar {
      * the taskbar's raster, but sharp at every scale from the one drawing, with nothing chosen per display. What the
      * framework shows when the application's mark has an SDG beside its {@code .ico}. {@code null} takes the mark off.
      */
+    @Stability(EXPERIMENTAL)
     public TitleBar icon(dev.vexelray.gui.core.ImageSdg drawing) {
         if (drawing == null) {
             return icon((Node) null);
@@ -859,6 +879,7 @@ public final class TitleBar {
      * <p>Replacing rather than accumulating, like {@link #instruments}: the call says what the controls look like
      * now. Redrawn in place, so it can be called at any time, before the window exists or after.
      */
+    @Stability(EXPERIMENTAL)
     public TitleBar glyphs(IconSource minimize, IconSource maximize, IconSource restore, IconSource close) {
         minimizeOwn = own(minimizeGlyph, minimize);
         maximizeOwn = own(maximizeGlyph, maximize);
@@ -885,6 +906,7 @@ public final class TitleBar {
      * its own clickable parts), or the window manager will start a window drag from it instead of letting the click
      * land.
      */
+    @Stability(FROZEN)
     public TitleBar addLeading(Node node) {
         leading.append(node);
         return this;
@@ -893,6 +915,7 @@ public final class TitleBar {
     // -------------------------------------------------------------------- the application's menus
 
     /** The landmark of the application's menu named {@code name}: {@code titlebar-menu.<name>}. */
+    @Stability(EXPERIMENTAL)
     public static String menuLandmark(String name) {
         return "titlebar-menu." + name;
     }
@@ -982,6 +1005,7 @@ public final class TitleBar {
      *
      * <p>Reached by a script as {@link #menuLandmark}{@code (name)}. Any thread.
      */
+    @Stability(FROZEN)
     public synchronized TitleBar menu(String name, String label, Menu menu) {
         java.util.Objects.requireNonNull(name, "name");
         AppMenu m = menus.get(name);
@@ -1001,6 +1025,7 @@ public final class TitleBar {
      * keyboard, and the arrows and Enter go on from there ({@link ContextMenu#markFirst}). Nothing for a name not
      * declared, an empty menu, or a target not laid out yet. Called where the GUI's own handlers run.
      */
+    @Stability(FROZEN)
     public void open(String name) {
         AppMenu m;
         synchronized (this) {

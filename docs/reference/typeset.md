@@ -728,7 +728,7 @@ green against a real headless `Gui` — no window, no Vulkan, the geometry read 
 than taken on the projection's word.
 
 The budget is one node per draw and nothing else: no wrappers, no spacers, no grouping boxes, every child a leaf.
-`Gui.rootEmPx()` landed as the one-liner it was predicted to be.
+`Gui.rootEmPx()` landed as the one-liner it was predicted to be (on `Seams` since 2026-11-16, [stability.md](stability.md)).
 
 #### The container box is not the ink box
 

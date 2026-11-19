@@ -812,10 +812,17 @@ The objection recorded here — that a bare `list` role would publish a number t
 not survive contact: no role publishes a count, and a reader counting `row` nodes gets the window with or
 without one. Declaring nothing did not withhold the count, it withheld the structure.
 
-**The hard half stands.** A virtualised body has no node for a row that is off screen, so the honest description
-of a hundred-thousand-row list is not the thirty rows that happen to exist — it wants a way to say a count and a
-realized range, which no role can carry today. A reader currently sees the window and no statement about the
-rest.
+~~**The hard half stands.**~~ **Done** (2026-11-18). A virtualised body has no node for a row that is off screen,
+so the honest description of a hundred-thousand-row list is not the thirty rows that happen to exist. It now says a
+count and a place: `itemCount` on the collection, `itemIndex` on each item that has a node, `itemLevel` on a tree's
+rows — props on the node, published as `SemanticNode` fields, ARIA's `setsize` / `posinset` / `level` as the model
+(`semantic-read-model.md` §8). `ListView` writes both, so a `Table`'s body and a `Select`'s popup do too, and
+`ottermate tree` says `count=100000 realized=40..72`. Building it found three things. The realized range is not a
+field: it is the indices that exist, and a field stating it would be a second copy kept true by nobody. An index
+written once at build stays true without upkeep, because nothing in `ListView` keeps a row across a reorder — a sort
+or an insert is `items()`, which rebuilds the window. And a `role` written on its own had never republished the
+snapshot, since nothing about it moves a box; a count written alone would have been told stale until something
+else moved, so `PropKey.describes()` now republishes a description by itself.
 
 Second, smaller: the demo's `Ui` declares `toggle` for a painted text node while `Toggle` declares `switch`, so
 one word covers two different things in a reader's view of the same tree. One of them should move.

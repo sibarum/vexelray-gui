@@ -372,7 +372,10 @@ public final class ReadModels {
                 text ? n.selectStart() : -1,
                 text ? n.selectEnd() : -1,
                 cause,
-                focused && ring.shows(cause, n.editable())));
+                focused && ring.shows(cause, n.editable()),
+                // Copied as declared: the widget that realizes the window is the only party that knows the count
+                // and each row's place in it, and a reader deriving either from the children would get the window.
+                n.itemCount(), n.itemIndex(), n.itemLevel()));
         for (RetainedNode c : n.children) {
             collectSemantics(c, n.id, out);
         }

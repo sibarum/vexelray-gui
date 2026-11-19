@@ -95,6 +95,40 @@ class AutomationTest {
         }
     }
 
+    /**
+     * A collection says its count and the range that has nodes, and each item its index, so an agent reading a window
+     * of a long list knows it is a window and whether the row it wants exists yet (semantic-read-model.md §8).
+     */
+    @Test
+    void theTreeSaysACollectionsCountAndRealizedRangeAndEachItemsPlace() {
+        try (Gui gui = deterministic()) {
+            Node list = gui.column().role("list").itemCount(100_000).size(Length.FILL, Length.dp(200));
+            Node[] rows = new Node[3];
+            for (int i = 0; i < rows.length; i++) {
+                // Wrapped, as ListView wraps them: the realized range is read through boxes that declare nothing.
+                rows[i] = gui.text("item" + (40 + i)).role("listitem").itemIndex(40 + i).itemLevel(0);
+                list.append(gui.box().size(Length.FILL, Length.dp(20)).children(rows[i]));
+            }
+            Node gapped = gui.column().role("list").itemCount(10).size(Length.FILL, Length.dp(60))
+                    .children(gui.text("a").role("listitem").itemIndex(0), gui.text("b").role("listitem").itemIndex(9));
+            Node empty = gui.column().role("list").itemCount(0).size(Length.FILL, Length.dp(20));
+            gui.root().children(list, gapped, empty);
+            Seams.of(gui).frame(W, H, NO_TEXT);
+
+            String tree = new Automation(gui).command("tree");
+            assertTrue(tree.lines().anyMatch(l -> l.strip().startsWith(list.id() + " list count=100000 realized=40..42 [")),
+                    tree);
+            assertTrue(tree.lines().anyMatch(l -> l.strip().startsWith(rows[1].id() + " listitem \"item41\" index=41 level=0 [")),
+                    tree);
+            assertTrue(tree.lines().anyMatch(l -> l.strip().startsWith(gapped.id() + " list count=10 realized=2 in 0..9 [")),
+                    "a set with a hole is not said as a range: " + tree);
+            assertTrue(tree.lines().anyMatch(l -> l.strip().startsWith(empty.id() + " list count=0 realized=none [")), tree);
+
+            String found = new Automation(gui).command("find item41");
+            assertTrue(found.contains(rows[1].id() + " listitem \"item41\" index=41 level=0"), found);
+        }
+    }
+
     @Test
     void findReportsRoleNameAndTheDurableLandmark() {
         try (Gui gui = deterministic()) {

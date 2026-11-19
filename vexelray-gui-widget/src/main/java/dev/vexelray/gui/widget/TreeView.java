@@ -683,6 +683,10 @@ public final class TreeView<T> implements AutoCloseable {
                     .children(label);
             this.rowNode = gui.row()
                     .role("treeitem")
+                    // Said, because the nesting does not say it: a row is the sibling of its children's box, not their
+                    // parent, so no treeitem has a treeitem above it, and counting boxes gives twice the depth plus
+                    // the tree's own. Kept true by reseat, the one place depth changes (semantic-read-model.md §8).
+                    .itemLevel(depth)
                     .width(Length.FILL)
                     .height(ROW)
                     .corner(Shape.MEDIUM)
@@ -765,6 +769,7 @@ public final class TreeView<T> implements AutoCloseable {
             if (now != depth) {
                 depth = now;
                 spacer.width(indent(depth));
+                rowNode.itemLevel(depth);
             }
         }
 

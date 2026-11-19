@@ -715,6 +715,26 @@ public final class RetainedNode {
         return v instanceof String s ? s : "";
     }
 
+    /** How many items the collection this node is holds, or {@code -1} when it is not one (see {@link PropKey#ITEM_COUNT}). */
+    public int itemCount() {
+        return count(PropKey.ITEM_COUNT);
+    }
+
+    /** This item's 0-based position in its collection, or {@code -1} when it is not one (see {@link PropKey#ITEM_INDEX}). */
+    public int itemIndex() {
+        return count(PropKey.ITEM_INDEX);
+    }
+
+    /** This item's depth in its hierarchy, 0 at the top, or {@code -1} when undeclared (see {@link PropKey#ITEM_LEVEL}). */
+    public int itemLevel() {
+        return count(PropKey.ITEM_LEVEL);
+    }
+
+    private int count(PropKey key) {
+        Object v = props.get(key);
+        return v instanceof Integer i ? i : -1;
+    }
+
     /** Whether this node itself is disabled (see {@link PropKey#DISABLED}); {@link #disabledInTree()} is the rule. */
     public boolean disabled() {
         return Boolean.TRUE.equals(props.get(PropKey.DISABLED));

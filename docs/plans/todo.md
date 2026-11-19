@@ -772,11 +772,42 @@ of doing this first was that fifteen components should not each remember their o
   still wash. **The Cancel stays the application's** (a `Button` beside it), because what cancelling means is the
   job's. Demo: the Progress chapter. Original note: determinate and indeterminate. Deliberately distinct from `Cue`,
   which is one-shot by design; a long operation has a value that changes and usually a cancel beside it.
-- **`Toasts`.** A non-modal transient stack — the same ordering problem `ModalQueue` already solves, with a
-  timeout and no scrim.
-- ~~**`StatusBar` and `Breadcrumb`.**~~ **Done, but as projections of what the caller hands them, not of the read model** -- the question below is still open: whether `SemanticSnapshot` and `nav.Address` could have supplied them. Original note: both are projections of state that already exists (`SemanticSnapshot`,
-  `nav.Address`) rather than new state, which is the reason to build them: they are a cheap check that the read
-  model is sufficient.
+- ~~**`Toasts`.**~~ **Done (2026-11-18).** `ToastQueue` is `ModalQueue` with room for three and a hold: first asked
+  first shown, the rest waiting, and while the pointer rests on the stack nothing goes on show and every toast's time
+  stops where it is; leaving gives each back what it had, never under 1.5 s. The newest goes on *top* of a stack
+  anchored by its bottom edge, which is what makes an arrival move nothing already on show; holding is what makes a
+  departure move nothing under the pointer. A toast is a key, a message, at most one action (`ACTED`, addressed, then
+  it goes) and a timeout or none; the same key says it again in place rather than stacking a second *Saved*. Arrival
+  and departure are the window's `EnterMotion`/`ExitMotion` (the demo enrols the stack in a `Presence`), so reduced
+  motion is the clock's, and the widget times no fade. Role `toasts`, each toast `status`.
+  **Building it found a missing door, and it went on the clock rather than beside it.** A timeout is a wait, not a
+  motion, and the tree's `Clock` could only run a `Timing`: a ramp that asks for every frame of five seconds, to do
+  nothing. `Clock.after(name, delay, body)` is the door (a default answering null for a clock that keeps no schedule),
+  and `KronoGui` answers it with a named `after`, so a pending toast is the timeline's reason under `toast: <key>` and
+  `settle` waits it out or names it. It cannot be held forever: a held toast has no wait on the clock at all, and a
+  timed one's is bounded. With no clock a timed toast stays until dismissed, since one that went at once would never
+  be read. Driven in the demo's Status chapter: Save then Delete, and `settle` answered `ok` eight seconds later, when
+  the Undo toast had gone; five at once with the pointer on the stack, and `settle` answered at once with three on show
+  and two waiting. Not yet in `LookGateTest`, which compares against baselines recorded before a change, and a new
+  widget has no before. Original note: a non-modal transient stack — the same ordering problem `ModalQueue` already
+  solves, with a timeout and no scrim.
+- ~~**`StatusBar` and `Breadcrumb`.**~~ **Done, and the open question is answered by building it (2026-11-18): enough
+  for where the keyboard is, not for what a status bar is usually for.** `Breadcrumb.following(gui)` is the landmarks
+  the focused node is inside, read from `SemanticSnapshot` alone, each an `Address` that a press publishes and then
+  navigates to; `StatusBar.following(gui)` says what has the keyboard (role and name) and where its caret is
+  (`Ln 3, Col 14 (5 selected)`). Both work, and building them named what the model lacks:
+  - **No focused node.** Focus is a field on every node, so finding it is a scan; the breadcrumb asks last time's node
+    first, which makes an unchanged focus one lookup.
+  - **No label for a place.** A landmark is an identifier, and a landmarked container's derived name is the run-on text
+    of what it holds: the demo's settings panel reads *Account Journal*, its two captions joined. A breadcrumb shows
+    one or the other, and neither is what a person would call the place.
+  - **No values.** Nothing says a row is selected, a switch is on, a chip pressed, or where a slider is; and a
+    virtualised list has nodes only for the rows on screen (§4.9). Counts, selection and values — most of what a
+    status bar says — stay the application's to write into slots, which is what the widget already did.
+  - **Two things the model cannot know and the projection has to:** focus inside the breadcrumb's own buttons is not
+    a place (otherwise tabbing to one rebuilds the bar under the key), and focus nowhere leaves the chain where it was.
+  Original note: both are projections of state that already exists (`SemanticSnapshot`, `nav.Address`) rather than new
+  state, which is the reason to build them: they are a cheap check that the read model is sufficient.
 
 ### 4.7 `Scrollbar` as a widget
 
@@ -817,8 +848,12 @@ of a hundred-thousand-row list is not the thirty rows that happen to exist — i
 realized range, which no role can carry today. A reader currently sees the window and no statement about the
 rest.
 
-Second, smaller: the demo's `Ui` declares `toggle` for a painted text node while `Toggle` declares `switch`, so
-one word covers two different things in a reader's view of the same tree. One of them should move.
+~~Second, smaller: the demo's `Ui` declares `toggle` for a painted text node while `Toggle` declares `switch`, so
+one word covers two different things in a reader's view of the same tree. One of them should move.~~ **Done
+(2026-11-18): the demo's moved, to `button`.** Looked at, it was not a switch: it is a button whose label names the
+value it flips to (*Row* / *Column*), which is a chip, and the framework's chip (`Button.toggle`) already declares
+`button`. `switch` stays the on/off track, and `toggle` is no role. Neither word says whether the chip is pressed or the
+switch on; that is a value, which the read model does not carry (§4.6).
 
 Both are `semantic-read-model.md` §5's table, which is where the current state is written down.
 

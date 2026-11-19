@@ -1089,14 +1089,10 @@ public final class Automation implements Commands {
      * reported by name rather than waited out. A loop still owed at its bound while the timeline is busy goes on to
      * this wait rather than refusing: motion owes a frame at every step, so motion longer than the bound keeps it owed.
      *
-     * <p><b>And for the application's holds</b> ({@link Gui#hold}): work it started for itself and said so, which the
-     * loop and the clock cannot see. Under the timeline's bound, and named in the refusal as the clock's reasons are.
-     *
-     * <p><b>What it cannot see</b> is work the application started for itself and did not hold for — on
-     * {@code Gui.async}, on a thread of its own — which is not the loop's debt ({@link Seams#frameOwed()} says so
-     * from the other side). This is therefore exact about the frame loop, its handlers, the clock and the holds, and
-     * blind to any other application work still in flight. An agent that needs that has to wait on something the
-     * application names.
+     * <p><b>What it cannot see</b> is work the application started for itself — on {@code Gui.async}, on a
+     * thread of its own — which is not the loop's debt ({@link Seams#frameOwed()} says so from the other side).
+     * This is therefore exact about the frame loop, its handlers and the clock, and blind to application work
+     * still in flight. An agent that needs the second has to wait on something the application names.
      */
     public String settle() {
         String loop = settleLoop();
@@ -1104,7 +1100,7 @@ public final class Automation implements Commands {
         // frame's mutations, so the debt never reaches zero until the motion ends. That is the timeline's wait, under
         // the timeline's bound, not a loop that failed to catch up. About's 2.8-second intro used to fail here, and
         // only when an earlier settle had not already sat through most of it.
-        if (timeline.quiet() && Seams.of(gui).holds().isEmpty()) {
+        if (timeline.quiet()) {
             return loop != null ? loop : "ok v" + gui.semanticSnapshot().version();
         }
         String clock = settleTimeline();
@@ -1116,8 +1112,7 @@ public final class Automation implements Commands {
     }
 
     /**
-     * Poll the timeline and the holds until both are quiet, bounded — {@code null} once they are, the refusal if
-     * they never are.
+     * Poll the timeline until it is quiet, bounded — {@code null} once it is, the refusal if it never is.
      *
      * <p>Polled rather than signalled, and not a sleep in disguise: the condition is read each time, and the
      * interval only bounds how late the answer is. A signal would need the clock to announce going quiet, and a
@@ -1127,24 +1122,14 @@ public final class Automation implements Commands {
         long deadline = System.nanoTime() + timelineTimeoutMs * 1_000_000L;
         // Asked on every poll and read at the deadline: a clock answers from a tick after the question, so asking
         // once at the start read back the moment the wait began — a page's crossfade, still in flight from the
-        // click, named as the reason a page never went quiet ten seconds later. The holds are read the same way.
-        while (true) {
-            boolean clockQuiet = timeline.quiet();
-            List<String> held = Seams.of(gui).holds();
-            if (clockQuiet && held.isEmpty()) {
-                return null;
-            }
-            List<String> sinceLastPoll = clockQuiet ? List.of() : timeline.whyBusy();
+        // click, named as the reason a page never went quiet ten seconds later.
+        while (!timeline.quiet()) {
+            List<String> sinceLastPoll = timeline.whyBusy();
             if (System.nanoTime() >= deadline) {
-                String clock = clockQuiet ? ""
-                        : "the timeline did not go quiet within " + timelineTimeoutMs + "ms — "
-                          + (sinceLastPoll.isEmpty() ? "an animation or a repeating cue is still running"
-                                                     : String.join("; ", sinceLastPoll));
-                String holds = held.isEmpty() ? ""
-                        : (clockQuiet ? "the application did not go quiet within " + timelineTimeoutMs + "ms — "
-                                      : "; ")
-                          + "held: " + String.join("; ", held);
-                return "err " + clock + holds + "; wait on a landmark with await instead";
+                return "err the timeline did not go quiet within " + timelineTimeoutMs + "ms — "
+                        + (sinceLastPoll.isEmpty() ? "an animation or a repeating cue is still running"
+                                                   : String.join("; ", sinceLastPoll))
+                        + "; wait on a landmark with await instead";
             }
             try {
                 Thread.sleep(TIMELINE_POLL_MS);
@@ -1153,6 +1138,7 @@ public final class Automation implements Commands {
                 return "err interrupted";
             }
         }
+        return null;
     }
 
     /** The frame loop half of {@link #settle}: {@code null} once nothing is owed, the refusal if it stays owed. */

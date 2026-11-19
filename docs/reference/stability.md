@@ -134,7 +134,7 @@ this repo's own modules.
 
 | | Frozen | Experimental | Moved to `Seams` | Deleted |
 | --- | --- | --- | --- | --- |
-| `Gui` (and the type) | 44 | 47 | 21 | 1 |
+| `Gui` (and the type) | 44 | 45 | 21 | 1 |
 | `TitleBar` (and the type) | 9 | 11 | 0 | 0 |
 | `Keymap` (and the type) | 6 | 17 | 0 | 0 |
 | `Settings` (and the type) | 17 | 1 | 0 | 0 |
@@ -218,8 +218,6 @@ this repo's own modules.
 | `hear(Node, NodeEvent, Subscriber)` | FROZEN | Pix, calculator-vexel-demo, phasearray, pontif-framework, vexelray-inspector, vexelray-maistro |
 | `batch(Runnable)` | FROZEN | vex-suite-common, vexelray-scheduler · vexelray-gui: widget, demo |
 | `wakeForInput()` | FROZEN | vexelray-mini, vexelray-sim-physics · vexelray-gui: automation (§4: its Javadoc says applications have no reason to) |
-| `hold(String)` | EXPERIMENTAL | no application, added 2026-11-18 for `settle` (todo.md §0.2) · vexelray-gui: automation (tests). Owed: the framework's `Placement` |
-| `letGo(String)` | EXPERIMENTAL | no application, added 2026-11-18 with `hold(String)` · vexelray-gui: automation (tests) |
 | `motion(LayoutMotion)` | EXPERIMENTAL | no application · framework: shell (`WindowMotion`); vexelray-gui: demo |
 | `motion()` | EXPERIMENTAL | no application · vexelray-gui: core (tests) |
 | `enterMotion(EnterMotion)` | EXPERIMENTAL | no application · framework: shell (`WindowMotion`) |

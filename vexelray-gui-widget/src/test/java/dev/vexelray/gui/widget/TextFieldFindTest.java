@@ -49,6 +49,27 @@ class TextFieldFindTest {
         }
     }
 
+    /**
+     * The chord and the query in one burst, no frame between them, as a person who presses Ctrl+F and goes straight
+     * on typing delivers them: every letter reaches the query, and none the document underneath.
+     */
+    @Test
+    void typingStraightAfterCtrlFReachesTheQuery() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            TextField f = field(h, TEXT);
+
+            h.down(Key.LEFT_CONTROL).down(Key.F).up(Key.F).up(Key.LEFT_CONTROL);
+            "beta".codePoints().forEach(cp -> h.bus.publish(h.gui.input(),
+                    new sibarum.tactroller.api.InputEvent.CharTyped(cp, 0)));
+            h.frame().frame().frame();
+
+            assertEquals(TEXT, f.text(), "not one letter landed in the document");
+            assertEquals("beta", f.finder().query());
+            assertEquals("beta", f.document().value().selectedText());
+            f.close();
+        }
+    }
+
     /** Enter walks the matches forwards, Shift+Enter backwards, and both come round the ends. */
     @Test
     void enterStepsForwardAndShiftEnterStepsBack() {

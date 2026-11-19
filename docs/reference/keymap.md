@@ -176,6 +176,10 @@ in declared order), Up/Down move, Enter runs, Escape puts it away and gives the 
   while its node had focus (`FOCUSED`) or is in the tree (`VISIBLE`) and is not disabled. An action with no handler is
   not offered, and nor is the palette's own.
 - **Up, Down, Enter and Escape are claimed at `VISIBLE` while it is up** and released when it goes, as `Select` does.
+- **Typing straight after the chord is never lost.** Opening holds the rest of the frame's input for the next
+  (`Seams.holdRest`), so the keys after the chord reach a palette that is in the tree and drawn; Up, Down and Enter
+  rank against the query as the field holds it, not as it was last heard; and Enter before the palette has been laid
+  out chooses nothing, since nobody saw what it would run.
 - **The query has a `History` of its own**, so what was typed to find a command is never what Ctrl+Z undoes next.
 - **Nothing moves**: the list is ten rows tall however many match, and the line under it is reserved.
 - One palette per keymap, opening in the `Gui` it was built for.

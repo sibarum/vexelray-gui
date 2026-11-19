@@ -100,6 +100,12 @@ final class Headless implements AutoCloseable {
         return frame();
     }
 
+    /** Publish {@code s} as characters and step no frame: a burst, as a script or a fast typist delivers it. */
+    Headless chars(String s) {
+        s.codePoints().forEach(cp -> bus.publish(gui.input(), new InputEvent.CharTyped(cp, 0)));
+        return this;
+    }
+
     /** A left click at (x, y), pressed and released over a frame each. */
     Headless click(float x, float y) {
         bus.publish(gui.input(), new InputEvent.ButtonPressed(sibarum.tactroller.api.MouseButton.LEFT, (int) x,

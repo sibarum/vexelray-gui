@@ -824,9 +824,10 @@ of doing this first was that fifteen components should not each remember their o
 
   **The read model has no field for a state**, so the stable word is on the control (`radio`, `checkbox`) and the
   state on the part that shows it (`radio.checked`, `checkbox.mixed`) — a stopgap, recorded in
-  `semantic-read-model.md` §5. Publishing it found a core gap: `ROLE` was not geometry-affecting, so a role
-  written after the first frame was not republished until something unrelated relaid out; nor, for the same
-  reason, was a change in focusability. It is now, in `PropKey.geometryAffecting`.
+  `semantic-read-model.md` §5. Publishing it found a core gap: a role written after the first frame was not
+  republished until something unrelated relaid out. The semantic-counts work (§4.9) found the same gap the same
+  day and closed it as `PropKey.describes`, which republishes without a compute pass; that is the fix kept. **Still
+  open:** a change in focusability alone is not republished either, for the same reason, and is not in `describes`.
 
   Demo: the last card of the Choosers chapter, with a select-all over three subtitles whose mixed state the
   application computes.

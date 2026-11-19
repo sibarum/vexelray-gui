@@ -1377,8 +1377,11 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
             } catch (java.io.IOException e) {
                 // A screenshot that cannot be written is not a reason to take the application down mid-frame.
                 // Saying so once, with the path, is: the instrument is for troubleshooting, and an instrument
-                // that fails silently is the thing being troubleshot.
-                LOG.error("could not write capture to " + path, e);
+                // that fails silently is the thing being troubleshot. Through Diagnostics, as every dropped
+                // capability is (todo §6.5); every failure, with its trace, at debug.
+                Diagnostics.dropped("GuiApp.controls/captureWrite", "the screenshot asked for at " + path,
+                        "it could not be written: " + e);
+                LOG.debug("could not write capture to " + path, e);
             }
         }), this::post, tap -> {
             // On the frame loop, between frames, like the capture: the presenter is Vulkan and is only touched there.

@@ -64,8 +64,6 @@ import java.io.File;
  */
 final class GuiWindow implements AutoCloseable {
 
-    private static final sibarum.probe.Log LOG = sibarum.probe.Log.of("gui.window");
-
     /**
      * The per-window vertex buffer, in floats. Host-visible and rewritten once a frame, so it is the ceiling on
      * how complicated one window's picture may be.
@@ -81,9 +79,6 @@ final class GuiWindow implements AutoCloseable {
      * real fix is a buffer that <b>grows</b>; until it does, {@link #draw} degrades rather than throws.
      */
     private static final int CAPACITY_FLOATS = 5 * 1024 * 1024;
-
-    /** Said once, not once a frame: a window over budget is over budget for as long as it is on screen. */
-    private boolean warnedOverCapacity;
 
     /**
      * Teardown happens once. Every object below is a GPU handle whose second destruction is undefined behaviour,
@@ -671,11 +666,10 @@ final class GuiWindow implements AutoCloseable {
     private void emit(float[] vertices, int vertexCount, java.util.List<Canvas.Run> runs) {
         int room = (int) (vertexBuffer.capacityFloats() / CanvasVertex.FLOATS_PER_VERTEX);
         if (vertexCount > room) {
-            if (!warnedOverCapacity) {
-                warnedOverCapacity = true;
-                LOG.warn("window needs " + vertexCount + " vertices and the buffer holds "
-                        + room + "; drawing what fits. Raise GuiWindow.CAPACITY_FLOATS or draw less.");
-            }
+            dev.vexelray.diag.Diagnostics.dropped("GuiWindow.emit/overCapacity",
+                    "the last " + (vertexCount - room) + " of a frame's " + vertexCount + " vertices",
+                    "the window's vertex buffer holds " + room + ", so the tail of the frame (the nearest marks)"
+                            + " is not drawn. Raise GuiWindow.CAPACITY_FLOATS or draw less");
             vertexCount = room;
         }
         vertexBuffer.update(vertices, vertexCount * CanvasVertex.FLOATS_PER_VERTEX);

@@ -388,7 +388,9 @@ public final class WindowMemory {
             settings.save();
         } catch (RuntimeException e) {
             // Settings are a convenience. Failing to write them must not take the application down with it.
-            LOG.warn("could not save window placement", e);
+            dev.vexelray.diag.Diagnostics.dropped("WindowMemory.save", "the windows' placement and zoom, kept for "
+                    + "the next launch", "the settings could not be written: " + e);
+            LOG.debug("could not save window placement", e);
         }
     }
 

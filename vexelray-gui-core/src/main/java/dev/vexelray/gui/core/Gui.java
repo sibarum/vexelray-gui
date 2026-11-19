@@ -1618,11 +1618,21 @@ public final class Gui implements AutoCloseable {
         try {
             workListener.run();
         } catch (Throwable t) {
-            if (!warnedWakeFailed) {
-                warnedWakeFailed = true;
-                LOG.warn("the onWork listener threw; frames may stop arriving "
-                        + "when nothing else wakes the loop", t);
-            }
+            wakeFailed("Gui.wake/onWorkThrew", t);
+        }
+    }
+
+    /**
+     * An {@code onWork} listener threw: the wake it was to deliver is lost, so frames may stop arriving. Said through
+     * {@link Diagnostics}, once per call site for the process, as every dropped capability is; the trace once per tree,
+     * at debug.
+     */
+    private void wakeFailed(String key, Throwable t) {
+        Diagnostics.dropped(key, "the wake an edit owed the loop",
+                "the onWork listener threw (" + t + "), so frames may stop arriving when nothing else wakes the loop");
+        if (!warnedWakeFailed) {
+            warnedWakeFailed = true;
+            LOG.debug("the onWork listener threw", t);
         }
     }
 
@@ -2404,11 +2414,7 @@ public final class Gui implements AutoCloseable {
                 try {
                     listener.run();
                 } catch (Throwable t) {
-                    if (!warnedWakeFailed) {
-                        warnedWakeFailed = true;
-                        LOG.warn("the onWork listener threw; frames may stop arriving "
-                                + "when nothing else wakes the loop", t);
-                    }
+                    wakeFailed("Gui.onWork/replayThrew", t);
                 }
             }
         }

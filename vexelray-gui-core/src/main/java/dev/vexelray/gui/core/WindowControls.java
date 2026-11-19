@@ -142,7 +142,9 @@ public interface WindowControls {
      * always does, rather than having them pulled out from under a frame in flight.
      */
     static WindowControls of(dev.vexelray.os.NativeWindow window) {
-        return of(window, path -> { });
+        return of(window, path -> noCapture("WindowControls.of/noCaptureSink", path,
+                "these controls were made from the NativeWindow alone, which cannot take its own picture; the"
+                        + " host's controls for the window (GuiApp.controls(), WindowSpec.onControls) can"));
     }
 
     /**
@@ -150,8 +152,10 @@ public interface WindowControls {
      * a {@code NativeWindow} cannot take its own picture: the pixels come from the GUI's per-window render
      * bundle, which only the host owns. The host supplies a sink that posts the work to its frame loop.
      *
-     * <p>{@link #of(dev.vexelray.os.NativeWindow)} binds a sink that does nothing — correct for a window nobody
-     * has offered a capture path for, and the same posture {@link #NONE} takes.
+     * <p>{@link #of(dev.vexelray.os.NativeWindow)} binds a sink that writes nothing — correct for a window nobody
+     * has offered a capture path for, and the same posture {@link #NONE} takes — and says so through
+     * {@link dev.vexelray.diag.Diagnostics}, because a screenshot that silently never appears is the instrument
+     * failing at the one thing it was asked.
      */
     static WindowControls of(dev.vexelray.os.NativeWindow window, java.util.function.Consumer<String> capture) {
         return of(window, capture, Runnable::run);
@@ -293,7 +297,13 @@ public interface WindowControls {
 
         @Override
         public void capture(String path) {
-            // no window to photograph
+            noCapture("WindowControls.NONE/capture", path, "these are the controls of no window, so there is"
+                    + " nothing to photograph");
         }
     };
+
+    /** A screenshot asked of controls that cannot take one: written nowhere, and said so once per call site. */
+    private static void noCapture(String key, String path, String why) {
+        dev.vexelray.diag.Diagnostics.dropped(key, "the screenshot asked for at " + path, why);
+    }
 }

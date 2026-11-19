@@ -962,7 +962,43 @@ genuinely needs to — it remembers a window's *zoom*, and zoom is a `Gui` prope
 `Gui`, which is fine because `Gui` is not moving. What has gone is the one reference that had no reason to be
 there, which was the point.
 
-### 6.5 Six capability drops go to the console; one goes to `Diagnostics`
+### 6.5 ~~Six capability drops go to the console; one goes to `Diagnostics`~~ — **Done** (2026-11-18)
+
+**By the time this was taken, none of the six printed any more** — they had gone to named `sibarum.probe.Log`
+loggers in the logging sweep, which reached the log file but was still six decisions taken one at a time: each its
+own level, its own repetition, and none of them assertable. All six now go through `Diagnostics.dropped`, keyed by
+call site:
+
+| Was | Key |
+| --- | --- |
+| `GuiApp` screenshot write | `GuiApp.controls/captureWrite` |
+| `GuiWindow` truncated frame | `GuiWindow.emit/overCapacity` |
+| `WindowMemory` placement save | `WindowMemory.save` |
+| `Gui` `onWork` listener threw (two sites) | `Gui.wake/onWorkThrew`, `Gui.onWork/replayThrew` |
+| `AutomationServer` connection ended mid-session | `AutomationServer.converse/ended` |
+| the no-op capture sink | `WindowControls.of/noCaptureSink`, `WindowControls.NONE/capture` |
+
+The last was prose in `Automation.shot`; the sinks it described now say so themselves, and the prose says where.
+Warn-once is per process and per call site, which is coarser than two of the old ones (per window, per tree), so
+every occurrence is still at DEBUG on the old logger, with its stack trace — `Diagnostics` takes strings, and the
+trace was the one thing the move would otherwise have lost. `CapabilityDropsTest` watches the two that need no
+device fire.
+
+**The guard is `ConsoleGuardTest`**, in `-architecture`: a `GETSTATIC` of `System.out`/`System.err` — or of
+`FileDescriptor.out`/`.err`, the same console by another name, which is exactly how `ottermate`'s `main` was passing
+unseen — in any main class goes red, with a proof-of-life test beside it in `LayeringGuardTest`'s shape. It reads
+the framework modules and the demo, harness, format bench, link, NFD, scroll, krono and icon modules, because an
+allow-list is only honest about places that are looked at. Five entries, each with its reason in the test:
+`Ottermate.main` and `CaptureDiff.main` and `Publish.main` (command lines), the `Sockets` constructor (the
+`automation: localhost:<port>` line is protocol, read by `ottermate --launch`), and the demo's `Demo` class (an
+application's console is its own). An entry that stops matching fails the test too, so the list cannot go stale
+into a hole.
+
+**Found doing it:** `-architecture` listed `vexelray-gui-automation-cli` in `Bytecode.INSPECTED` and never depended
+on it, so `mvn -pl vexelray-gui-architecture -am test` in a fresh checkout failed every guard on a missing
+`target/classes`. It is declared now.
+
+The entry as it was:
 
 `vexelray-diagnostics` is a one-class module that depends on nothing, exists so a seam can say it silently
 dropped something a consumer asked for, and is reachable from every module here. The framework's `-shell` routes

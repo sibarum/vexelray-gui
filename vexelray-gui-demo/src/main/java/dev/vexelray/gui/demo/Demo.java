@@ -21,6 +21,7 @@ import dev.vexelray.gui.core.input.Shortcut;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Theme;
+import dev.vexelray.gui.keymap.CommandPalette;
 import dev.vexelray.gui.keymap.Keymap;
 import dev.vexelray.gui.keymap.KeymapWindow;
 import dev.vexelray.gui.krono.Fades;
@@ -110,8 +111,13 @@ public final class Demo {
         // Undo for the whole window, bound before any chapter is built, as the framework binds one on every window:
         // every control in every chapter records into it, and Ctrl+Z reaches all of them (docs/plans/undo.md).
         gui.history(new dev.vexelray.gui.core.edit.History());
-        Shell shell = new Shell(gui, krono, Gallery.chapters());
+        java.util.List<Chapter> chapters = Gallery.chapters();
+        Shell shell = new Shell(gui, krono, chapters);
         Keymap keys = zoomKeys(gui);
+        chapterKeys(gui, keys, shell, chapters);
+        // Ctrl+Shift+P: every action above, by name, with the chord it has now — so each chapter is a few letters
+        // away though none of them has a chord, and the palette's own chord is rebindable from the key button.
+        new CommandPalette(gui, keys);
         // The Vulkan clear colour: the same role the root paints, so the frame behind the tree is never a second
         // opinion about what the page is.
         Color page = gui.theme().color(Role.PAGE);
@@ -328,6 +334,21 @@ public final class Demo {
         keys.action("view.zoom-reset", "Actual size", Shortcut.of(Key.DIGIT_0, Modifier.CONTROL),
                 Shortcut.of(Key.NUMPAD_0, Modifier.CONTROL)).sends(to, Zoom.RESET);
         return keys;
+    }
+
+    /**
+     * A "Go to" action per chapter, with no chord: what the command palette exists for. An action needs no chord to
+     * be reachable from the keyboard once there is a palette, and the person may still give one a chord of its own.
+     */
+    private static void chapterKeys(Gui gui, Keymap keys, Shell shell, java.util.List<Chapter> chapters) {
+        Topic<Integer> go = Topic.edge("demo.chapter", Integer.class);
+        gui.bus().subscribe(go, shell::select);
+        Sender<Integer> to = gui.bus().tick(() -> { }).inbox("chapter-keys").sender(go);
+        for (int i = 0; i < chapters.size(); i++) {
+            String title = chapters.get(i).title();
+            String id = "chapter." + title.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
+            keys.action(id, "Go to " + title).sends(to, i);
+        }
     }
 
     /**

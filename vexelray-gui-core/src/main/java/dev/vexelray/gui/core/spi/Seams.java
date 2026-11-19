@@ -354,6 +354,14 @@ public abstract class Seams {
     public abstract Seams claimAny(Node node, ClaimScope scope, java.util.function.Consumer<Trigger> command);
 
     /**
+     * Give the keyboard to the node {@code nodeId} names, or to nothing for {@code -1} — for a transient widget that
+     * took it, handing it back to whatever had it when it came ({@code focusState().nodeId()}, read then). The
+     * answer to a question {@link Gui#focus(Node)} cannot be asked: the focus state names a node by id, and a widget
+     * that did not make the node has no handle on it. A program move, as {@link Gui#focus(Node)} is.
+     */
+    public abstract Seams focus(long nodeId);
+
+    /**
      * Hear what every {@link #undo}/{@link Gui#redo} in this tree came to, on a handler thread — the seam a
      * presenter hangs on to turn a failure into a prompt or a cue. One sink; installing another replaces it.
      */

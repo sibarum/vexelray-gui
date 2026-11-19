@@ -91,6 +91,31 @@ final class Headless implements AutoCloseable {
         return frame();
     }
 
+    /** Type {@code s} as characters, a frame apiece: the text channel, as a keyboard delivers it. */
+    Headless type(String s) {
+        s.codePoints().forEach(cp -> {
+            bus.publish(gui.input(), new InputEvent.CharTyped(cp, 0));
+            frame();
+        });
+        return frame();
+    }
+
+    /** A left click at (x, y), pressed and released over a frame each. */
+    Headless click(float x, float y) {
+        bus.publish(gui.input(), new InputEvent.ButtonPressed(sibarum.tactroller.api.MouseButton.LEFT, (int) x,
+                (int) y, 0));
+        frame();
+        bus.publish(gui.input(), new InputEvent.ButtonReleased(sibarum.tactroller.api.MouseButton.LEFT, (int) x,
+                (int) y, 0));
+        return frame();
+    }
+
+    /** Move the pointer to (x, y), and dispatch. */
+    Headless hover(float x, float y) {
+        bus.publish(gui.input(), new InputEvent.PointerMoved((int) x, (int) y, 0, 0, 0));
+        return frame();
+    }
+
     /** The text {@code node} shows as of the last frame. */
     String text(Node node) {
         RetainedNode n = find(last, node.id());

@@ -2399,6 +2399,12 @@ public final class Gui implements AutoCloseable {
         }
 
         @Override
+        public dev.vexelray.gui.core.spi.Seams focus(long nodeId) {
+            input.focus(nodeId);
+            return this;
+        }
+
+        @Override
         public dev.vexelray.gui.core.spi.Seams onUndo(java.util.function.Consumer<dev.vexelray.gui.core.edit.UndoEvent> sink) {
             undoing.sink(sink);
             return this;

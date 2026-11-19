@@ -608,7 +608,10 @@ A `sleep` verb would have been the flake this whole instrument was built to avoi
 knowledge is: [automation-cli.md](../reference/automation-cli.md) §5 **V3**. One consequence to know about: a
 timeline that **never** goes quiet — a repeating cue, a clock face — makes `settle` answer
 `err the timeline did not go quiet within 10000ms` rather than wait forever. Wait on a landmark with `await`
-in an application like that.
+in an application like that. The opposite trap is quieter: an application that beats on a timer the host does not
+count answers `ok` in the gap between two beats, and the `shot` after it is mid-change. `ok` means nothing counted is
+owed now, not that the window is still; a picture of a window that keeps changing waits on a landmark
+([automation.md](../reference/automation.md), *what `settle` does and does not promise*).
 
 ### A window behind others, or minimized, is still driven
 

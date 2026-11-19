@@ -13,7 +13,7 @@ Both were found by `vexelray-framework`'s long-running witness (W3), a generated
 ticks to itself about a hundred times a second, and are written up there in `docs/architecture.md`, *what the
 long-running witness found* and *what the pacing measurements found*. **§0.1 is a mismatch between the
 documented ceiling and shipped behaviour**, and after measuring it is a question about intent more than a defect.
-§0.2 is documented behaviour that turns out to be a trap.
+§0.2 is documented behaviour that turns out to be a trap; this repo's half of it is done and the rest is the framework's.
 
 ### 0.1 `GuiApp.maxFrameRate`'s 60 Hz is not in force, and it is not clear it should be
 
@@ -148,11 +148,18 @@ records from the other side.
 `settle` before `shot` on an animating window photographs it mid-change and is told `ok`, which is the flakiness
 `settle` was written to remove.
 
-**Two answers, and they can both be right.** An application-declared busy flag that `settle` also waits on, with
-the framework's own components (`Placement`, in `vexelray-framework`) setting it while a delivery is in flight or
-a mailbox is non-empty; or a louder sentence in `docs/reference/automation.md` that a photograph wants a landmark
-to wait on, which is what every assertion in the witness does. The first is more work and removes the trap; the
-second is a line and leaves it.
+**This repo's half is done (2026-11-16), and needed no new seam.** The busy flag is `Timeline`: it was always the
+host's predicate, and the framework's driver has handed over its shell's debt beside the clock since phase 5 (jobs
+not finished, logic-lane messages not delivered, `Shell.owesNothing`/`owed`). `Timeline`'s and `settle`'s javadoc now
+say it is the host's whole declaration of "not quiet yet", and `docs/reference/automation.md` (*what `settle` does and
+does not promise*) and the ottermate guide say loudly that `ok` is not "the window is still" and a photograph of an
+application that does not go quiet waits on a landmark.
+
+**Left, in `vexelray-framework`:** the metronome still reads as quiet between beats, because its beat is
+`Timer.every`, and a live schedule is owed by nobody until it fires. The timer has to count: a live `every` (and a
+pending `after`) owed while it stands, with a reason line naming the topic and period, folded into
+`Shell.owesNothing()` and `owed()`. Then the witness's `settle` refuses by name after 10 s, as a repeating cue does,
+instead of answering `ok`. Nothing here changes for it.
 
 ---
 

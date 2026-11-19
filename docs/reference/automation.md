@@ -755,8 +755,19 @@ nothing (2 s, then `err did not settle`, unless the timeline is busy: a tween ow
 motion longer than 2 s keeps the loop owed, and that debt is the timeline's to wait for). Then, when the host handed over a `Timeline`, it waits for the
 timeline to go quiet (10 s; a repeating cue is named rather than waited out), and for the loop once more. So it
 is exact about the frame loop, its handlers and the clock, and never a sleep. It cannot see work the
-application started for itself, on `Gui.async` or a thread of its own: that is not the loop's debt. An agent
-needing "the application has finished thinking" has to wait on something the application names.
+application started for itself, on `Gui.async` or a thread of its own: that is not the loop's debt, unless the
+host counts it into the `Timeline`, which is the host's whole declaration of "not quiet yet" and not only a clock.
+`vexelray-framework`'s driver counts its jobs and its undelivered logic-lane messages there, so a capture after a
+request waits for the answer to land. An agent needing "the application has finished thinking" past that has to
+wait on something the application names.
+
+**`ok` from `settle` does not mean the window has stopped changing.** It means nothing counted is owed at the
+instant it looked. An application whose work comes back on a timer of its own (a metronome, a poll, a live readout)
+is quiet in the gap between two beats, and `settle` answers `ok` there; a `shot` after it photographs the window
+mid-change, which is the flake `settle` exists to remove. So **a photograph of an application that does not go
+quiet wants a landmark to wait on**: `await <landmark> <text>` for the state the picture is meant to show, which is
+what every assertion in the framework's long-running witness does. A host that can count such a timer should, so
+that `settle` refuses by name after its 10 s as it does a repeating cue, rather than answer `ok` early.
 
 **`await` is how it waits on that**, and deliberately without an application-specific hook. An accessible name
 is published for every node and a landmark is already the durable way to say *which* node, so an application

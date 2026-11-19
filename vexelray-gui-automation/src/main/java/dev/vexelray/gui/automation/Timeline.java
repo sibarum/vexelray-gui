@@ -14,6 +14,15 @@ package dev.vexelray.gui.automation;
  * every host, including the ones with no clock. A host with one hands it over as
  * {@code krono::quiescentAtLastTick}.
  *
+ * <p><b>Not only a clock: it is the host's whole declaration of "not quiet yet".</b> Whatever the host counts as
+ * owed and wants a photograph to wait for belongs in {@link #quiet()} beside the clock, with its reasons in
+ * {@link #whyBusy()}. {@code vexelray-framework}'s automation driver hands over the clock <i>and</i> what its shell
+ * owes (a job not finished, a message for the logic lane not delivered), so a capture after a request waits for the
+ * answer to land. This is the application-declared busy flag docs/plans/todo.md §0.2 asked for; it needed no second
+ * seam. Work the host does not count here is invisible to settle, and the honest answer for an application that
+ * never goes quiet is a {@code false} that stays false: settle then refuses by name, as it does a repeating cue,
+ * rather than answer {@code ok} in the gap between two beats.
+ *
  * <p><b>Called from the driver's thread</b>, which is neither the timeline nor the frame loop. So an
  * implementation must be safe from any thread, and an answer a frame old is fine — {@code KronoGui}'s
  * {@code quiescentAtLastTick} is exactly that, and says why the live question is not.

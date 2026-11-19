@@ -1038,9 +1038,12 @@ public final class Automation implements Commands {
      * this wait rather than refusing: motion owes a frame at every step, so motion longer than the bound keeps it owed.
      *
      * <p><b>What it cannot see</b> is work the application started for itself — on {@code Gui.async}, on a
-     * thread of its own — which is not the loop's debt ({@link Seams#frameOwed()} says so from the other side).
-     * This is therefore exact about the frame loop, its handlers and the clock, and blind to application work
-     * still in flight. An agent that needs the second has to wait on something the application names.
+     * thread of its own — which is not the loop's debt ({@link Seams#frameOwed()} says so from the other side),
+     * unless the host counts it into the {@code Timeline} (the framework's driver counts its jobs and undelivered
+     * messages there). This is therefore exact about the frame loop, its handlers, the clock and what the host
+     * declares, and blind to anything else. {@code ok} means nothing counted is owed <i>now</i>, not that the window
+     * has stopped changing: an application whose work comes back on a timer of its own is quiet in the gap between
+     * two beats. An agent that needs the window still, or the application finished, waits on a landmark it names.
      */
     public String settle() {
         String loop = settleLoop();

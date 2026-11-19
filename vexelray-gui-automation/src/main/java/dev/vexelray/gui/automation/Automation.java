@@ -1475,8 +1475,8 @@ public final class Automation implements Commands {
      * <p>The waiting is the whole command. {@link WindowControls#capture} is asynchronous and cannot report:
      * it posts to the frame loop and returns, so a {@code shot} that replied on return said {@code ok} for a
      * window that was minimized (no pixels, and {@code GuiWindow.capture} correctly declines), for a host whose
-     * capture sink does nothing, and for a write that failed and complained to {@code System.err} where no
-     * agent on a socket can see it. That is the failure mode §6 of automation.md exists to forbid, and it is
+     * capture sink does nothing, and for a write that failed — both of which the application says through
+     * {@code Diagnostics}, into its log, where no agent on a socket can see it. That is the failure mode §6 of automation.md exists to forbid, and it is
      * worse here than elsewhere: a photograph is the one command whose entire value is that its answer can be
      * looked at, so an {@code ok} naming a file that is not there is the instrument lying about the only thing
      * it was asked.

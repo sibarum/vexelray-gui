@@ -1081,7 +1081,43 @@ genuinely needs to — it remembers a window's *zoom*, and zoom is a `Gui` prope
 `Gui`, which is fine because `Gui` is not moving. What has gone is the one reference that had no reason to be
 there, which was the point.
 
-### 6.5 Six capability drops go to the console; one goes to `Diagnostics`
+### 6.5 ~~Six capability drops go to the console; one goes to `Diagnostics`~~ — **Done** (2026-11-18)
+
+**By the time this was taken, none of the six printed any more** — they had gone to named `sibarum.probe.Log`
+loggers in the logging sweep, which reached the log file but was still six decisions taken one at a time: each its
+own level, its own repetition, and none of them assertable. All six now go through `Diagnostics.dropped`, keyed by
+call site:
+
+| Was | Key |
+| --- | --- |
+| `GuiApp` screenshot write | `GuiApp.controls/captureWrite` |
+| `GuiWindow` truncated frame | `GuiWindow.emit/overCapacity` |
+| `WindowMemory` placement save | `WindowMemory.save` |
+| `Gui` `onWork` listener threw (two sites) | `Gui.wake/onWorkThrew`, `Gui.onWork/replayThrew` |
+| `AutomationServer` connection ended mid-session | `AutomationServer.converse/ended` |
+| the no-op capture sink | `WindowControls.of/noCaptureSink`, `WindowControls.NONE/capture` |
+
+The last was prose in `Automation.shot`; the sinks it described now say so themselves, and the prose says where.
+Warn-once is per process and per call site, which is coarser than two of the old ones (per window, per tree), so
+every occurrence is still at DEBUG on the old logger, with its stack trace — `Diagnostics` takes strings, and the
+trace was the one thing the move would otherwise have lost. `CapabilityDropsTest` watches the two that need no
+device fire.
+
+**The guard is `ConsoleGuardTest`**, in `-architecture`: a `GETSTATIC` of `System.out`/`System.err` — or of
+`FileDescriptor.out`/`.err`, the same console by another name, which is exactly how `ottermate`'s `main` was passing
+unseen — in any main class goes red, with a proof-of-life test beside it in `LayeringGuardTest`'s shape. It reads
+the framework modules and the demo, harness, format bench, link, NFD, scroll, krono and icon modules, because an
+allow-list is only honest about places that are looked at. Five entries, each with its reason in the test:
+`Ottermate.main` and `CaptureDiff.main` and `Publish.main` (command lines), the `Sockets` constructor (the
+`automation: localhost:<port>` line is protocol, read by `ottermate --launch`), and the demo's `Demo` class (an
+application's console is its own). An entry that stops matching fails the test too, so the list cannot go stale
+into a hole.
+
+**Found doing it:** `-architecture` listed `vexelray-gui-automation-cli` in `Bytecode.INSPECTED` and never depended
+on it, so `mvn -pl vexelray-gui-architecture -am test` in a fresh checkout failed every guard on a missing
+`target/classes`. It is declared now.
+
+The entry as it was:
 
 `vexelray-diagnostics` is a one-class module that depends on nothing, exists so a seam can say it silently
 dropped something a consumer asked for, and is reachable from every module here. The framework's `-shell` routes
@@ -1124,13 +1160,26 @@ the busiest one on the stack.
   the existing `vertexCount()`, or a `VertexBuffer.update(Canvas)`, since `VertexBuffer.update(float[], int)`
   already takes a length and never needed the array to be tight.
 
-- **`GuiApp.bind`** (`:1159`) allocates an `ArrayList` and a `WindowedPresenter.Run` per run, every frame, per
+- ~~**`GuiApp.bind`** (`:1159`) allocates an `ArrayList` and a `WindowedPresenter.Run` per run, every frame, per
   window. Unlike the above this one is entirely ours, and the run list is short — but it is called from inside
-  the frame budget and the storage could be owned by the `GuiWindow` that asks for it.
+  the frame budget and the storage could be owned by the `GuiWindow` that asks for it.~~ — **Done** (2026-11-18).
+  Each `GuiWindow` binds into a `BoundRuns` of its own, which keeps the last answer and hands it back, by
+  identity, while every run in it is the same; when one changes, only that run is new and the list is one
+  immutable copy. Immutable is half the point: `WindowedPresenter.setRuns` and `DxgiPresenter.setRuns` both
+  `List.copyOf` what they are given, and `List.copyOf` of an immutable list is that list, so the presenter's copy
+  went with ours. `GuiApp.bind` stays as the one-shot form for captures and delegates. Measured by
+  `BoundRunsTest` with the thread's allocation counter, a twelve-run frame against the bind as it was, after
+  warm-up: **568 bytes a bind before, 0 after** (600 before in the second surefire execution's JVM). The test
+  fails if a still window's bind allocates again. Also taken: `GuiWindow.draw` asked `canvas.runs()` twice a
+  frame, and that accessor is a fresh `ArrayList` per call, so it is asked once.
 
 **Done looks like:** a still window allocates nothing per frame. Worth measuring before doing: `Probe` already
 counts vertices and runs on the DRAW lane every frame (`GuiWindow:301`), so the number that would justify this is
 one the instrument can already produce.
+
+**Still open, and upstream:** the first bullet. A frame that draws still pays `Canvas.toVertexArray()` and one
+`Canvas.runs()` copy, both `vexelray`'s; nothing here changed `Canvas`. Until that lands "a still window allocates
+nothing" holds for the bind and not for the frame.
 
 ### 6.7 ~~A fifth copy of `vkFormat`, and it is a throwing default~~ — **Done**
 
@@ -1146,7 +1195,35 @@ throw, and a Javadoc explaining that 3 components is refused deliberately rather
 ours is in another repo and was out of its reach.
 
 
-### 6.8 The capture builds its own device, and that is why viewports come out blank
+### 6.8 ~~The capture builds its own device, and that is why viewports come out blank~~ — **Done** (2026-11-18)
+
+`GuiApp.capture(Gui, int, int, String)` and `capture(Gui, int, int, Color, String)` are instance methods that settle
+and lay the tree out as the static form does and draw it on the application's own device, atlases and canvas
+shader, on the page colour or a given one. The static and instance forms share one private `offscreen(...)` — the
+render pass, tables, vertex buffer, pipeline and group passes made for the frame and closed after it — and differ
+only in whose device, fonts and images they hand it. Main thread only: called off the loop's thread (or, before
+`run`, off the thread that made the application) it throws rather than touch the device. Not a `Gui` member, so no
+`@Stability` row; `GuiApp` is not one of the four marked types.
+
+`CaptureOnDeviceTest` (harness) proves it: a 32×32 target from `app.viewport`, cleared to magenta, shown by a node
+in a tree no window shows, comes out magenta in the instance capture with no `foreignDevice` report; the same tree
+through the static capture comes out blue there and reports it; and an off-thread call is refused.
+
+**Routing the callers turned out to need nothing, and that is worth saying plainly.** None of the three the entry
+named was on the static path while an application runs. The automation `shot`, the title bar's screenshot and
+`SaveScreenshot` all go through a window's controls to `GuiWindow.capture`, which reads back the frame the window
+presented — on the application's device already, offscreen fallback included. The recorder taps presented frames
+(`WindowControls.tap`), same device. The demo's `--capture` and `--capture-zoom` run with **no** application — they
+return before `new GuiApp` — so they are the genuinely device-less case the static overload stays for, and their
+chapters register no viewports in that mode. The remaining static callers are the format bench and tests, all
+device-less. So the instance form's users are new ones: an application photographing a tree at a size of its
+choosing, or one no window shows.
+
+Not done: the static form is still `OffscreenDraw` on a device of its own, so §6.1's engine-backed headless path
+is no nearer than it was; what changed is that both captures now go through one `offscreen(...)`, which is the
+piece that would move.
+
+The entry as it was:
 
 `GuiApp.capture` (`:996`) is static and constructs a whole second world: its own `VulkanInstance`, its own
 `VulkanDevice`, its own render pass, atlas and pipeline. That is the direct cause of the one `Diagnostics` report
@@ -1228,7 +1305,29 @@ drives an application rather than a window. Recorded here as the GUI half so the
 independently — the framework's sketched `Driver.open(shell, gui, controls, offset)` is the shape this would make
 unnecessary.
 
-### 6.10 Two smaller things, from reading the same files
+### 6.10 ~~Two smaller things, from reading the same files~~ — **Done** (2026-11-18)
+
+- **The buffer grows.** `CAPACITY_FLOATS` (5M floats, unchanged so nothing that fitted pays a grow) is where a
+  window starts; a frame that needs more doubles it, up to `MAX_CAPACITY_FLOATS`, eight times that (160 MB, about
+  a quarter of a million quads). Past the ceiling, or when the device refuses the bigger buffer, the frame
+  truncates as before and says so through `Diagnostics` (`GuiWindow.emit/overCapacity`, `.../growFailed`). One
+  `fit(vertexCount)` decides for both the frame and the offscreen capture. A grow makes the new buffer first,
+  waits the device idle, closes the old one and re-points the presenter (`configureDraw`; both presenters re-read
+  the binding every frame): a hitch on the frame that needed it, logarithmically rarely. On §6.6: the upload is
+  still `VertexBuffer.update(float[], int)` with the length from `fit`, so the upstream change that stops copying
+  out of `Canvas` changes where the floats come from and nothing here about size. `WindowSurfaceAndBufferTest`
+  pins the arithmetic. **Not exercised end to end:** no test draws 32 thousand quads into a real window, so the
+  grow itself has run in no test.
+- **Present support is asked per surface.** Every window on the swapchain path asks
+  `vkGetPhysicalDeviceSurfaceSupportKHR` for the device's queue family as its surface is made, before a
+  swapchain; one that cannot present is refused through `Diagnostics` (`GuiWindow/surfaceUnsupported`) and then
+  thrown, with the surface destroyed and the window closed, because a swapchain on it is undefined behaviour. The
+  call is made by hand (`SurfaceSupport`, through `VkLoader.instanceCommand`) because supirvast's
+  `VulkanInstance.surfaceSupported` is private: **upstream should make it public and this should call it.** A
+  window a `PresenterProvider` presents (DXGI, so every window on Windows) has no Vulkan surface and is not asked,
+  which also means the native half has not run on this machine; the decision half is in the same test.
+
+The entry as it was:
 
 - **The vertex buffer does not grow.** `GuiWindow.java:77`, `CAPACITY_FLOATS`, 16 MB — and its own comment says
   *"the real fix is a buffer that grows; until it does, `draw` degrades rather than throws."* Truncation is the

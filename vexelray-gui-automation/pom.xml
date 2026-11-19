@@ -29,6 +29,12 @@
             <groupId>dev.vexelray.gui</groupId>
             <artifactId>vexelray-gui-recorder</artifactId>
         </dependency>
+        <!-- Where a dropped capability is said (a driver's connection that ended mid-session). Named rather than
+             reached through core, because this module calls it itself. -->
+        <dependency>
+            <groupId>dev.vexelray</groupId>
+            <artifactId>vexelray-diagnostics</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

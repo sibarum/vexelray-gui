@@ -468,6 +468,80 @@ class AutomationTest {
         }
     }
 
+    /**
+     * The trap in docs/plans/todo.md §0.2: a component ticking to itself goes quiet between ticks, and settle answered
+     * {@code ok} in the gap. Held, nothing is owed and the clock is quiet, and settle still waits until it is let go.
+     */
+    @Test
+    void settleWaitsWhileTheApplicationHoldsAndAnswersOkOnceLetGo() throws Exception {
+        try (Gui gui = deterministic()) {
+            gui.root().children(gui.box().size(Length.dp(10), Length.dp(10)));
+            Seams.of(gui).frame(W, H, NO_TEXT);
+            assertFalse(Seams.of(gui).frameOwed(), "the precondition: the loop has nothing outstanding");
+
+            gui.hold("metronome: ticking");
+            long letGoAt = System.nanoTime() + 150_000_000L;
+            Thread letter = new Thread(() -> {
+                while (System.nanoTime() < letGoAt) {
+                    Thread.onSpinWait();
+                }
+                gui.letGo("metronome: ticking");
+            }, "test-let-go");
+            letter.start();
+            String out = new Automation(gui, null, Timeline.NONE, 2_000L).command("settle");
+            letter.join();
+
+            assertTrue(out.startsWith("ok"), out);
+            assertTrue(System.nanoTime() >= letGoAt, "settle answered while the hold was still held");
+        }
+    }
+
+    @Test
+    void aHoldNeverLetGoIsNamedInTheRefusal() {
+        try (Gui gui = deterministic()) {
+            gui.root().children(gui.box().size(Length.dp(10), Length.dp(10)));
+            Seams.of(gui).frame(W, H, NO_TEXT);
+            gui.hold("placement: delivery in flight").hold("placement: delivery in flight").hold("image: decoding");
+
+            String out = new Automation(gui, null, Timeline.NONE, 100L).command("settle");
+
+            assertTrue(out.startsWith("err the application did not go quiet within 100ms"), out);
+            assertTrue(out.contains("held: placement: delivery in flight (x2); image: decoding"), out);
+            assertTrue(out.contains("await"), "the refusal names what to do instead: " + out);
+        }
+    }
+
+    @Test
+    void aHoldIsCountedAndALetGoOfNothingIsIgnored() {
+        try (Gui gui = deterministic()) {
+            gui.root().children(gui.box().size(Length.dp(10), Length.dp(10)));
+            Seams.of(gui).frame(W, H, NO_TEXT);
+            gui.letGo("never held");
+            gui.hold("load").hold("load").letGo("load");
+            assertEquals(java.util.List.of("load"), Seams.of(gui).holds(), "two holds need two let-gos");
+
+            assertTrue(new Automation(gui, null, Timeline.NONE, 100L).command("settle").startsWith("err"));
+            gui.letGo("load");
+            assertTrue(Seams.of(gui).holds().isEmpty());
+            assertTrue(new Automation(gui, null, Timeline.NONE, 100L).command("settle").startsWith("ok"));
+        }
+    }
+
+    @Test
+    void aBusyClockAndAHoldAreBothNamed() {
+        try (Gui gui = deterministic()) {
+            gui.root().children(gui.box().size(Length.dp(10), Length.dp(10)));
+            Seams.of(gui).frame(W, H, NO_TEXT);
+            gui.hold("image: decoding");
+            Timeline clock = Timeline.of(() -> false, () -> java.util.List.of("timeline: sprite sheet"));
+
+            String out = new Automation(gui, null, clock, 100L).command("settle");
+
+            assertTrue(out.startsWith("err the timeline did not go quiet within 100ms"), out);
+            assertTrue(out.contains("sprite sheet; held: image: decoding;"), out);
+        }
+    }
+
     @Test
     void withNoClockSettleIsAboutTheFrameLoopAlone() {
         try (Gui gui = deterministic()) {

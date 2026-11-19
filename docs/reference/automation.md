@@ -703,7 +703,7 @@ whether the run succeeded.
 | `type <text>` | One code point at a time, through the ordinary character channel. |
 | `key <NAME>`, `key <MOD+...+NAME>` | Press and release a named `Key`; or a chord (`key CTRL+SHIFT+W`): each modifier's left-hand key down in the order written, the key down and up, the modifiers up in reverse — the dispatcher derives what is held from the modifier keys it has seen go down, so this is how a chord reaches a claim. Modifiers `CONTROL`\|`CTRL`, `SHIFT`, `ALT`, `SUPER`\|`META`\|`WIN`\|`CMD`, any case. A modifier `keydown` already holds is left held. |
 | `keydown <[MOD+...+]NAME>` / `keyup [MOD+...+NAME]` | Hold keys across commands: `keydown SHIFT`, then `click`, `key` or `shot` as often as wanted, then `keyup SHIFT`. `keyup` releases in reverse; alone, it releases everything held. Refuses a key already held (down) or not held (up) before touching anything. The reply ends `held: <keys>`. **Everything held is released when the hand is let go** — `quit`, a dropped connection, `hand release` — last pressed first. A held non-modifier key auto-repeats as a real one does (the dispatcher's own repeat). |
-| `settle` | Wait for the loop to catch up with everything published so far, and any animation to finish. |
+| `settle` | Wait for the loop to catch up with everything published so far, any animation to finish, and every `Gui.hold` to be let go. `ok` is not "finished": before a `shot`, `await` a landmark that names the state (below). |
 | `await <landmark> <text>` | Wait until that landmark's name contains the text — how an application's own readiness is waited on. |
 | `await <landmark>` | Wait until a node with that landmark exists (hidden counts), and answer `ok <ref> "<name>" @<landmark>`. The first wait of a scene, where `settle` straight after launch can answer before the tree is built. Same 30 s bound and refusal as the form with text. |
 | `shot [path]` | PNG of the window this driver is attached to: its tree presented, then that frame read back from the presenter's image, so it is the screen's pixels, not a second drawing. Not the desktop compositor's: the window border and anything the compositor does are outside it. Clears the target, waits for the file, `err` if none arrives. |
@@ -757,6 +757,19 @@ timeline to go quiet (10 s; a repeating cue is named rather than waited out), an
 is exact about the frame loop, its handlers and the clock, and never a sleep. It cannot see work the
 application started for itself, on `Gui.async` or a thread of its own: that is not the loop's debt. An agent
 needing "the application has finished thinking" has to wait on something the application names.
+
+**An application can say it is not done: `gui.hold(reason)` and `gui.letGo(reason)`.** `settle` waits, under the
+same 10 s, until no hold is held, and a refusal names each reason still held (`held: image: decoding (x2)`). A hold
+is counted by name, safe from any thread, and read only when a driver asks (`Seams.holds()`). It is for work that
+neither the loop nor the clock can see: a load on a thread of the application's own, a component ticking to itself,
+a delivery still in a mailbox. Without one, such a component goes quiet between two ticks and `settle` answers `ok`
+in the gap. The framework's own components do not take holds yet (todo.md §0.2).
+
+**`ok` from `settle` is not "the picture is finished".** It means the loop, the clock and the holds were all quiet
+at one moment. An application that ticks to itself without a hold is quiet between ticks, and a `settle` landing
+there answers `ok` while the next change is on its way. **A script that photographs waits on a landmark first**:
+`await <landmark> <text>` for the state it means to show, then `settle`, then `shot`. That is what every assertion
+in the framework's witness does. `settle` alone is enough after a click whose whole effect is the GUI's own.
 
 **`await` is how it waits on that**, and deliberately without an application-specific hook. An accessible name
 is published for every node and a landmark is already the durable way to say *which* node, so an application

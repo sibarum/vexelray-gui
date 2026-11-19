@@ -137,7 +137,23 @@ backends need the same look before they are assumed to behave.
 `vexelray-gui-harness` is the right place for the assertion: frames counted across a pulse against the intended
 rate.
 
-### 0.2 `settle` answers `ok` for an application that never goes quiet
+### 0.2 ~~`settle` answers `ok` for an application that never goes quiet~~ — **Done** here (2026-11-18); `Placement` owed upstream
+
+**Both answers landed on the GUI side.** `gui.hold(reason)` and `gui.letGo(reason)` (`@Stability(EXPERIMENTAL)`, rows
+in [stability.md](../reference/stability.md)) say the tree is not done, counted by name and safe from any thread.
+`Seams.holds()` is the read side, and `Automation.settle` waits on it under the timeline's 10 s, beside the clock. A
+refusal names what is still held, as it names the clock's reasons (§9.2): `err the application did not go quiet
+within 10000ms — held: image: decoding (x2); wait on a landmark with await instead`. The write side is on `Gui`, not
+`Seams`, because an application is the one that knows its work is in flight, and the framework reaches `Gui` as well.
+`AutomationTest` holds it: settle waits while held, answers `ok` once let go, and names a hold it gave up on. The
+louder sentence is in [automation.md](../reference/automation.md) §5: `ok` from `settle` is not "the picture is
+finished", and a script that photographs `await`s a landmark first.
+
+**Owed upstream:** the framework's `Placement` (`vexelray-framework`) does not take a hold yet. It should hold while a
+delivery is in flight or a mailbox is non-empty, and let go in a `finally`. Until it does, the witness's metronome is
+quiet between ticks to `settle` exactly as before.
+
+The original entry, kept for the record:
 
 The witness's metronome ticks to itself and `Automation.settle` answered `ok`, in the gap between two ticks. That
 is what its Javadoc says — *"exact about the frame loop and the clock, and blind to application work still in
@@ -1182,7 +1198,17 @@ found the following. §7.1's first item is the one that matters: it is the featu
 
 ### 7.1 Whitespace marks
 
-- **Blanks at a soft wrap are never dotted.** `TextLayout.breakLineSpans` (engine, `vexelray-text`) drops the
+- ~~**Blanks at a soft wrap are never dotted.**~~ **Done (2026-11-18), on the GUI side:** the gap belongs to the row
+  before it, as the breaker's javadoc says, and the engine is unchanged. `TextGeometry` gives each `VisualLine` its
+  `cells`, the mark positions from `start` to `gapEnd()`, which run on past the row's last caret over the dropped
+  blanks; `drawMarks` walks `[start, gapEnd)`. The caret, the click and the selection still stop at `end`. A row the
+  breaker filled to the wrap width leaves the gap no room in the text area, where an editor's clip would cut its dots
+  off, so the row's trailing blanks and the gap share the room from its last ink to the area's right edge, a quarter
+  em apart at the least. Left: a row whose *ink* reaches the wrap width has no room at all, and its gap's dots fall
+  past the edge and are clipped in an editor. `WhitespaceTest.blanksAtASoftWrapAreMarked` is written and passing, with
+  four more beside it, and `aWrappedRowIsJudgedAgainstItsHardLine` now means something: the rows' mark ranges tile the
+  hard line, so its hand-picked contiguous ranges are the ones the renderer walks (`rowsTileTheirHardLine`).
+  The original item: `TextLayout.breakLineSpans` (engine, `vexelray-text`) drops the
   spaces and tabs at a wrap point out of *both* rows — its own javadoc says consecutive spans leave a gap — and
   `drawMarks` only walks `[line.start, line.end)`. So with word wrap on, trailing blanks and runs that cross the
   wrap width get no marks, which are exactly the blanks the feature exists to show. `WhitespaceTest
@@ -1194,9 +1220,9 @@ found the following. §7.1's first item is the one that matters: it is the featu
 - ~~**No-break spaces are not whitespace to it.**~~ **Done (2026-10-18):** `blank` also takes `Character.isSpaceChar`.
 - ~~**`switch (this)` with a `default` that means `BOUNDARY`.**~~ **Done (2026-10-18):** each constant implements
   `shows`.
-- **Nothing turns it on.** The `TextGeometry`-backed test with wrap on landed (2026-10-18,
-  `WhitespaceTest.wrappedRowsAreJudgedAgainstTheirHardLine`), with `blanksAtASoftWrapAreMarked` written and
-  `@Disabled` until the first item is decided. The demo toggle is still to do.
+- ~~**Nothing turns it on.**~~ **Done (2026-11-18):** the demo's Text chapter has a *Blanks* toggle beside *Wrap* and
+  *Numbers*, off by default, which sets the editor's marks to `BOUNDARY`. The `TextGeometry`-backed test with wrap on
+  landed earlier (2026-10-18, `WhitespaceTest.wrappedRowsAreJudgedAgainstTheirHardLine`).
 
 ### 7.2 ~~Stopped lanes~~ — **Done** (2026-10-18)
 

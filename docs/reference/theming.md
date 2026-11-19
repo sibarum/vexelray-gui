@@ -156,6 +156,7 @@ comment; this is the list.
 | `Tabs` | `HEADER_HEIGHT`, `HEADER_PAD_X` | `rem(2.25)`, `dp(14)` | the bar's own |
 | `TitleBar` | `LABEL_H`, `LABEL_CORNER`, `LEADING_PAD`, `PLATE_CORNER`, caption metrics | 1.5, 0.3125, 0.25 rem; `dp(5)`; `dp(46)`×`dp(32)` | the bar's own; the caption buttons are the platform's metric |
 | `Toggle` | `KNOB_INSET`, knob and track corners | `rem(0.1)`; half each box | a circle and a pill |
+| `Toasts` | `MARGIN` | `dp(16)` | the stack's room from the window's edges: chrome that holds under zoom, wider than any step |
 | `Tooltip` | `EDGE`, `PAD_Y`, `PAD_X` | `rem(0.08)`, `dp(4)`, `dp(10)` | finer and tighter than the steps |
 | `TreeView` | `ROW_INSET`, `FRAME_PAD`, `CHECK_CORNER` | `dp(4)`, `dp(4)`, `rem(0.2)` | the tree's own geometry |
 | `ChordView` | every size | multiples of the key's side | a key cap is a drawing: its proportions are geometry |

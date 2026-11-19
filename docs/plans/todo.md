@@ -711,7 +711,6 @@ of doing this first was that fifteen components should not each remember their o
   it sized its window to the whole application and built rows behind a closed panel. `ListView.showing(boolean)`
   is the owner saying which it is; the counter on the page reads `0 rows exist` while shut, and that number is
   the demonstration.
-<<<<<<< HEAD
 - ~~**`MenuBar`, submenus, checkable items.**~~ **Done** (2026-11-18). §3 has the submenus, ticks and opening
   by key. `MenuBar` is the new part: a row of declared `Menu`s, each one dropped by the same
   `ContextMenu.drop` the title bar's menus use. Every line works as it does in a context menu, and one press
@@ -732,15 +731,6 @@ of doing this first was that fifteen components should not each remember their o
   from one open menu to the next under the pointer, as desktop bars do; it waits for a click. The demo's
   `MenuChapter` shows the bar, a declared context menu that Shift+F10 reaches, nested submenus, ticks, radio
   dots, and chord hints read from the keymap.
-- **`CommandPalette`.** `FindBar` is the precedent: a transient, claim-scoped strip over a filtered result list.
-  Small once `ListView` exists, and it is how every action becomes keyboard-reachable without waiting on the menu
-  work above.
-=======
-- **`MenuBar`, submenus, checkable items.** §3 already names all three halves and they stay accurate. `MenuItem`
-  wants a tick and an accelerator hint (fields on the record, rows in the presenter); a submenu needs `MenuSink`
-  to be able to say "these items, under that one" without a `MenuItem` growing children, which is how a menu
-  stops being a list. Opening a menu from the keyboard belongs next to `Gui.onContextMenu`, positioned from the
-  focused node's box in the layout read-model — not from the last pointer position, and not in the widget.
 - ~~**`CommandPalette`.**~~ **Done** (2026-11-18), in `vexelray-gui-keymap` beside the editor rather than in
   `-widget`, because the registry it reads is the keymap and nothing else. `FindBar` was the right precedent and
   `ListView` made it small: a query, a list, a reserved status line, Up/Down/Enter/Escape claimed at `VISIBLE` on
@@ -767,7 +757,6 @@ of doing this first was that fifteen components should not each remember their o
   window opens the first window's palette from there. Shortcuts claimed outside the keymap (the demo's Ctrl+1..9)
   are not actions and are not offered; that is the argument for declaring them as actions, not for the palette
   reading claims.
->>>>>>> worktree-agent-ac7d67a803ec73bf3
 
 ### 4.4 Commit protocol
 

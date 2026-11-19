@@ -120,6 +120,7 @@ Declared by `-widget`:
 | `columnheader` / `columngrip` | one header cell / the boundary a drag resizes it by |
 | `rowgroup` | the `ListView` a `Table` uses as its body |
 | `menu` / `menuitem` | `ContextMenu`'s column / each row |
+| `menubar` / `menubar-item` | `MenuBar`'s row / each menu's target |
 | `tooltip`, `titlebar`, `popout` | those widgets' roots |
 | `colorpicker` | `ColorPicker`'s panel |
 | `colorpicker.field` / `.hue` / `.alpha` | its three draggable ramps |

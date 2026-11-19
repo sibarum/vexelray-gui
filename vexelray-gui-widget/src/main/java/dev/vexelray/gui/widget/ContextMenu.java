@@ -58,8 +58,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p><b>The keyboard walks it.</b> While open it also claims Up and Down (to the line before or after, past rules,
  * headings and greyed lines, round the ends), Home and End, Enter (choose, or open a submenu), Right (into a submenu)
  * and Left (back out). The line under the keyboard is painted as the pointer would paint it, and the pointer resting on
- * a line moves the keyboard there. A menu opened by the pointer marks nothing until a key; one dropped by a key
- * ({@code TitleBar.open}) starts on its first line ({@link #markFirst}).
+ * a line moves the keyboard there: one highlighted line, whichever hand moved it last. A menu opened by the pointer
+ * marks nothing until a key; one dropped by a key ({@code TitleBar.open}, {@link MenuBar}) or opened for the focused
+ * node by Shift+F10 ({@link #presentFromKey}) starts on its first line ({@link #markFirst}). In a menu a
+ * {@link MenuBar} dropped, Right on a line that opens nothing and Left on the menu's own panel go on to the menu
+ * beside it in the bar.
  *
  * <p><b>Dismissal is claims and observation, not modality.</b> While open, the menu claims Escape at
  * {@link ClaimScope#VISIBLE} — released on hide with the walking keys, because a hidden node keeps its claims. Click-away rides the
@@ -276,6 +279,7 @@ public final class ContextMenu implements MenuPresenter {
         // after this returns).
         hidden();
         opener = where;
+        across = null;   // the bar that dropped the last menu sets it again for its own (MenuBar)
         closeSubmenus(0);
         keyAt = -1;
         rebuild(menuItems);
@@ -309,7 +313,32 @@ public final class ContextMenu implements MenuPresenter {
         }
     }
 
+    /**
+     * Show {@code menuItems} for the focused node, opened by Shift+F10: as {@link #present}, with the first line that
+     * can be chosen under the keyboard, as a menu dropped by a key starts ({@link #markFirst}).
+     */
+    @Override
+    public synchronized void presentFromKey(ClickEvent where, List<MenuItem> menuItems) {
+        present(where, menuItems);
+        markFirst();
+    }
+
     // ------------------------------------------------------------------ the keyboard
+
+    /**
+     * What Right and Left do past the menu's own edges: Right on a line that opens nothing, Left on the menu's own
+     * panel. A {@link MenuBar} sets it for the menu it dropped, to go to the menu beside it, told {@code +1} or
+     * {@code -1}; any opening clears it, and so does closing. Null for a menu that is no bar's, where both keys do
+     * nothing there. Guarded by {@code this}; run outside it.
+     */
+    private java.util.function.IntConsumer across;
+
+    /** Let the menu open now hand Right and Left past its edges to {@code step}: see {@link #across}. */
+    synchronized void across(java.util.function.IntConsumer step) {
+        if (shown) {
+            across = step;
+        }
+    }
 
     /**
      * Put the keyboard on the menu's first line that can be chosen: what a menu opened by a key does, so the next key
@@ -514,39 +543,66 @@ public final class ContextMenu implements MenuPresenter {
         action.run();   // on the GUI thread, in the dispatch of the key, as a click's is in the click's
     }
 
-    /** Right: open the marked line's submenu, and put the keyboard on its first line. */
-    private synchronized void into() {
-        clamp();
-        if (!shown || keyAt < 0) {
-            return;
+    /**
+     * Right: open the marked line's submenu, and put the keyboard on its first line. On a line that opens nothing, or
+     * with nothing marked, it goes past the menu's edge: to the next menu of the bar that dropped this one, if a bar
+     * did ({@link #across}).
+     */
+    private void into() {
+        java.util.function.IntConsumer beyond;
+        synchronized (this) {
+            clamp();
+            if (!shown) {
+                return;
+            }
+            MenuItem item = keyAt < 0 ? null : itemsAt(keyDepth).get(keyAt);
+            if (item != null && item.submenu()) {
+                if (!item.enabled()) {
+                    return;
+                }
+                int at = keyDepth;
+                openSubmenu(at, rowsAt(at).get(keyAt), item);
+                if (depth > at) {
+                    keyAt = -1;   // the row it opened from stays lit as the way to what is open
+                    keyDepth = at + 1;
+                    edge(true);
+                }
+                return;
+            }
+            beyond = across;
         }
-        MenuItem item = itemsAt(keyDepth).get(keyAt);
-        if (!item.submenu() || !item.enabled()) {
-            return;
-        }
-        int at = keyDepth;
-        openSubmenu(at, rowsAt(at).get(keyAt), item);
-        if (depth > at) {
-            keyAt = -1;   // the row it opened from stays lit as the way to what is open
-            keyDepth = at + 1;
-            edge(true);
+        if (beyond != null) {
+            beyond.accept(1);   // outside the lock: it opens another menu, which takes the lock again
         }
     }
 
-    /** Left: close the submenu the keyboard is in, and put it back on the line that opened it. */
-    private synchronized void outOf() {
-        clamp();
-        if (!shown || keyDepth == 0) {
-            return;
+    /**
+     * Left: close the submenu the keyboard is in, and put it back on the line that opened it. On the menu's own panel
+     * it goes past the menu's edge: to the menu before it in the bar that dropped this one, if a bar did.
+     */
+    private void outOf() {
+        java.util.function.IntConsumer beyond;
+        synchronized (this) {
+            clamp();
+            if (!shown) {
+                return;
+            }
+            if (keyDepth > 0) {
+                int parent = keyDepth - 1;
+                Node opener = levels.get(parent).opener;
+                unmark();
+                closeSubmenus(parent);
+                int i = rowsAt(parent).indexOf(opener);
+                keyDepth = parent;
+                if (i >= 0) {
+                    mark(parent, i);
+                }
+                return;
+            }
+            beyond = across;
         }
-        int parent = keyDepth - 1;
-        Node opener = levels.get(parent).opener;
-        unmark();
-        closeSubmenus(parent);
-        int i = rowsAt(parent).indexOf(opener);
-        keyDepth = parent;
-        if (i >= 0) {
-            mark(parent, i);
+        if (beyond != null) {
+            beyond.accept(-1);
         }
     }
 
@@ -566,6 +622,7 @@ public final class ContextMenu implements MenuPresenter {
         }
         shown = false;
         synchronized (this) {
+            across = null;
             settle();
             closeSubmenus(0);
             menu.hitInert(true).opacity(0f);
@@ -1013,7 +1070,7 @@ public final class ContextMenu implements MenuPresenter {
     }
 
     /** Whether the menu open now was opened at node {@code id}: {@link #drop}'s toggle, which closes only its own. */
-    private boolean openedFrom(long id) {
+    boolean openedFrom(long id) {
         ClickEvent o = opener;
         return o != null && o.nodeId() == id;
     }

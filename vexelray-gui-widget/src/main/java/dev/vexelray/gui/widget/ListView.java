@@ -261,7 +261,9 @@ public final class ListView<T> implements AutoCloseable {
         // its focus — is what an application places and focuses: the box with the bar.
         this.scrolling = Scrollbars.vertical(gui, content);
         this.root = scrolling.scroller().node();
-        this.box = scrolling.node().role(containerRole).width(Length.FILL).height(Length.FILL)
+        // The count rides on the node that says what the list is: an empty list is a list of none, said rather than
+        // left for a reader to infer from there being no rows, which is also what a list scrolled far enough says.
+        this.box = scrolling.node().role(containerRole).itemCount(0).width(Length.FILL).height(Length.FILL)
                 .background(Role.WELL);
         this.spacerTop = gui.box().width(Length.FILL).height(Length.ZERO);
         this.spacerBottom = gui.box().width(Length.FILL).height(Length.ZERO);
@@ -401,6 +403,10 @@ public final class ListView<T> implements AutoCloseable {
             // Rows are rebuilt against the new items rather than reused: a row's position no longer implies its
             // item, and reusing by position is precisely how a list comes to show the wrong row's contents.
             clearWindow();
+            // The list's count, not the window's: the one fact about a virtualised list a reader cannot get by
+            // counting what is in the tree (semantic-read-model.md §8). Written under the lock with the items, so a
+            // count and the rows built against it never come from two different lists.
+            box.itemCount(this.items.size());
         }
         selection.retainAll(items);
         update();
@@ -815,9 +821,13 @@ public final class ListView<T> implements AutoCloseable {
         // declared without the other becoming a second, anonymous row in the tree. The contents win, because a
         // node's accessible name is derived from the text below it and the wrapper is one level too far up:
         // declared here, every row in a table reads as `row "3 item-00023 binary"` instead of `row ""`.
+        // Its index goes on the same node, for the same reason: it is the row a reader addresses. Written once, at
+        // build, and true for as long as the row lives, because a row outlives nothing that moves its item — a scroll
+        // keeps it at the same index, and a sort, an insert or any other new list goes through items(), which drops
+        // every row and builds them again against the new positions (semantic-read-model.md §8).
         // A press on a row's button is the row's item chosen, announced as the menu's lines are.
         Nodes nodes = new Nodes(gui, "list", action -> gui.bus().publish(CHOSEN, new Chosen(name.address(), action, item)));
-        row.append(builder.build(nodes, item).role(itemRole));
+        row.append(builder.build(nodes, item).role(itemRole).itemIndex(index));
         Seams.of(gui).onClick(row, e -> onRowClick(item, e));
         // The second click has already selected the row, so this activates what a click just chose.
         Seams.of(gui).onDoubleClick(row, () -> activated(item));

@@ -1992,7 +1992,8 @@ public final class Gui implements AutoCloseable {
             // The theme likewise: its focus ring decides ringShown.
             dev.vexelray.gui.core.input.FocusState focusNow = input.focusState();
             boolean focusMoved = !focusNow.equals(publishedFocus) || theme != publishedTheme;
-            if (geometryChanged || moving || offsetMoved || focusMoved || departing) {
+            // A role or an item's place in its collection written with nothing moved is still a different description.
+            if (geometryChanged || moving || offsetMoved || focusMoved || departing || reconciler.semanticDirty()) {
                 // Last of the compute phase, because it is a fact about the rects everything above just
                 // finished writing: displacement moves a node after layout placed it, and a clip resolved
                 // before that would describe a frame nobody sees.

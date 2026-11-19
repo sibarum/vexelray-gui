@@ -95,21 +95,21 @@ already shared, exactly.
 | Field | Default | What uses it |
 | --- | --- | --- |
 | `small` | `rem(0.3)` | `Select`'s strip and popup, `Segment`'s frame, `Property` swatch cards, `ColorPicker`'s history slots, `KeymapEditor`'s chips |
-| `medium` | `rem(0.4)` | `Button`, `ListView` and `TreeView` rows (and the row a drag carries), `Tooltip`, `ColorPicker`'s preview |
+| `medium` | `rem(0.4)` | `Button`, `ListView` and `TreeView` rows (and the row a drag carries), `Tooltip`, `ColorPicker`'s preview, `MenuBar` targets |
 | `large` | `rem(0.5)` | `TextField`, `TreeView`'s frame, `Tabs`' header shoulders and page, `Rail`'s bar and panel, `ContextMenu` rows, `ColorPicker`, dialog buttons (`Modals`) |
-| `hairline` | `dp(1)` | every outline one device-independent pixel at any zoom: `Button`, `ContextMenu` panel and rows, `IconButton` badge, `Inspector` cards and badge, `ListView` lead row, `Property` cards, `Rail`, `Segment`, `Select`, `Toggle`'s track, `Board`'s pad |
+| `hairline` | `dp(1)` | every outline one device-independent pixel at any zoom: `Button`, `ContextMenu` panel and rows, `IconButton` badge, `Inspector` cards and badge, `ListView` lead row, `Property` cards, `Rail`, `Segment`, `Select`, `Toggle`'s track, `Board`'s pad, `MenuBar` targets |
 | `stroke` | `rem(0.1)` | every outline that grows with its text: `TextField`, `TreeView`'s frame and check boxes, dialog buttons, `ColorPicker`, `KeymapEditor`'s chips |
 
 ### `Density` — how much room
 
 | Field | Default | What uses it |
 | --- | --- | --- |
-| `small` | `rem(0.2)` | `Select`'s top and bottom, `Inspector` rows and badge, `Property` swatch cards, `KeymapEditor` rows |
+| `small` | `rem(0.2)` | `Select`'s top and bottom, `MenuBar`'s edge, `Inspector` rows and badge, `Property` swatch cards, `KeymapEditor` rows |
 | `medium` | `rem(0.35)` | `Button`'s and `Breadcrumb`'s top and bottom, `Rail`'s panel edge |
-| `large` | `rem(0.5)` | a label's sides: `Select` and its rows, `Breadcrumb`, `Inspector` badge, `TitleBar` labels, `KeymapEditor` chips; `ColorPicker`'s edge |
+| `large` | `rem(0.5)` | a label's sides: `Select` and its rows, `Breadcrumb`, `Inspector` badge, `TitleBar` labels, `MenuBar` targets, `KeymapEditor` chips; `ColorPicker`'s edge |
 | `inset` | `dp(6)` | chrome that holds its size under zoom: `ContextMenu`'s edge (and the submenu placement that follows it), its rows' and headings' top and bottom, `Tabs` headers' top and bottom, `Popout`'s header sides |
 | `rowInset` | `rem(0.625)` | a row's sides: `ListView` and `TreeView` rows |
-| `row` | `rem(1.75)` | a `TreeView` row's height, and the arithmetic of its open/close animation, which now counts rows rather than ems |
+| `row` | `rem(1.75)` | a `TreeView` row's height and a `MenuBar` target's, and the arithmetic of its open/close animation, which now counts rows rather than ems |
 | `control` | `rem(2)` | a one-line control's height: dialog buttons (`Modals.BUTTON_H`), the title bar's floor (`TitleBar.BAR_H`) |
 
 ### `Type` — how large
@@ -122,7 +122,7 @@ already shared, exactly.
 And every other text size a widget sets, as a fraction of `body`: `Button` 0.8125 and its badge 0.6875,
 `Breadcrumb` 0.875, `FindBar` 0.85, `IconButton`'s badge 0.6875, `Inspector` 0.72 / 0.66 / 0.6 / 0.78 / 0.58,
 `ListView` and `TreeView` carried rows 0.9375, the dialogs' buttons 0.95, `Popout`'s title 0.8, `Rail` 0.62 and 0.6,
-`Segment` 0.62, `TitleBar` 0.85, `Tooltip` 0.9375, `KeymapEditor` 0.8125.
+`Segment` 0.62, `MenuBar` 0.9375, `TitleBar` 0.85, `Tooltip` 0.9375, `KeymapEditor` 0.8125.
 
 There is no heading or display size: no widget sets one, so neither had a size to reproduce, and inventing one would
 be a decision with nothing behind it. An application's own headings are its own; if two applications turn out to

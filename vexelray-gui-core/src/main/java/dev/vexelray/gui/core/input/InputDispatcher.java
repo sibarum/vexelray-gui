@@ -396,7 +396,17 @@ public final class InputDispatcher {
         // unclaimed by such elements, which is what keeps a way out of the field.
         claimInternal(Shortcut.of(Key.TAB), () -> moveFocus(1));
         claimInternal(Shortcut.of(Key.TAB, Modifier.SHIFT), () -> moveFocus(-1));
+        // The context menu from the keyboard is a default of the same kind: Shift+F10 opens the menu the focused node
+        // would open on a right click. A claim, so anything nearer the person (a focused field that wants Shift+F10)
+        // outranks it.
+        claimInternal(OPEN_FOCUSED_MENU, this::openFocusedMenu);
     }
+
+    /**
+     * The chord that opens the focused node's context menu: Shift+F10, as every desktop has it. The Menu key that
+     * keyboards also carry is not one tactroller reports yet, so it is not claimed beside it.
+     */
+    private static final Shortcut OPEN_FOCUSED_MENU = Shortcut.of(Key.F10, Modifier.SHIFT);
 
     /** Register a click handler for {@code nodeId}; replaces any prior handler for that node. */
     public void onClick(long nodeId, Runnable handler) {
@@ -2326,8 +2336,49 @@ public final class InputDispatcher {
     private void fireContextClick(RetainedNode target, float x, float y) {
         ClickEvent e = new ClickEvent(target.id, MouseButton.RIGHT, x, y, heldMods);
         bubble(contextHandlers, target, e);
-        openMenu(target, e);
+        openMenu(target, e, false);
         bus.publish(clicks, e);
+    }
+
+    /**
+     * The keyboard's way to a context menu ({@link #OPEN_FOCUSED_MENU}): the menu the focused node would open on a
+     * right click, found by the same leaf→root walk, hung from the lower left of the focused node's box as the layout
+     * last placed it. Not from the pointer, which may be anywhere and is not what the person is pointing at with the
+     * keys; and not in the presenter, which is told only where and what, as for a click. Nothing is focused, or
+     * nothing on the way up has a menu: nothing opens.
+     *
+     * <p>Not a click, so nothing is published on {@code clicks()} and no {@code onContextClick} handler hears it: a
+     * row that selects itself on a right click is selected already if it has the keyboard. The presenter is told that
+     * a key opened it ({@link MenuPresenter#presentFromKey}), so it starts with its first line under the keyboard.
+     */
+    private void openFocusedMenu() {
+        if (focusedId == -1) {
+            return;
+        }
+        RetainedNode n = nodes.apply(focusedId);
+        if (n == null) {
+            n = find(currentRoot, focusedId);
+        }
+        if (n == null) {
+            return;
+        }
+        openMenu(n, new ClickEvent(n.id, MouseButton.RIGHT, n.x, n.y + n.h, heldMods), true);
+    }
+
+    private static RetainedNode find(RetainedNode n, long id) {
+        if (n == null) {
+            return null;
+        }
+        if (n.id == id) {
+            return n;
+        }
+        for (RetainedNode c : n.children) {
+            RetainedNode found = find(c, id);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     /** Hand {@code e} to the nearest ancestor-or-self of {@code target} with a handler in {@code handlers}. */
@@ -2352,7 +2403,7 @@ public final class InputDispatcher {
      * empty panel is never flashed — and with no presenter installed nothing is collected, which is said once if a
      * node on the way up has a menu that therefore goes undrawn.
      */
-    private void openMenu(RetainedNode target, ClickEvent e) {
+    private void openMenu(RetainedNode target, ClickEvent e, boolean byKey) {
         MenuPresenter presenter = menuPresenter;
         if (presenter == null) {
             for (RetainedNode n = target; n != null; n = n.parent) {
@@ -2385,7 +2436,12 @@ public final class InputDispatcher {
                     collector.item(item);
                 }
                 java.util.List<MenuItem> items = collector.build();
-                if (!items.isEmpty()) {
+                if (items.isEmpty()) {
+                    return;
+                }
+                if (byKey) {
+                    presenter.presentFromKey(e, items);
+                } else {
                     presenter.present(e, items);
                 }
             });

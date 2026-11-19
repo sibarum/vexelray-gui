@@ -122,6 +122,7 @@ Declared by `-widget`:
 | `rowgroup` | the `ListView` a `Table` uses as its body, carrying `itemCount` |
 | `combobox` / `listbox` / `option` | `Select`'s control / its popup's `ListView`, carrying `itemCount` / each realized option, carrying `itemIndex` |
 | `menu` / `menuitem` | `ContextMenu`'s column / each row |
+| `menubar` / `menubar-item` | `MenuBar`'s row / each menu's target |
 | `tooltip`, `titlebar`, `popout` | those widgets' roots |
 | `colorpicker` | `ColorPicker`'s panel |
 | `colorpicker.field` / `.hue` / `.alpha` | its three draggable ramps |

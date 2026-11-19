@@ -426,22 +426,45 @@ Wanted eventually, deliberately not now.
 - **Global constraint solve across the tree.** Tree-local layout is free under the current SPI (multi-pass within
   a box, fixed-point over a subtree — a force-directed graph is one box). A constraint between a node in one box
   and a node in another needs collect-then-solve-then-place: a different engine shape, not an extension.
-- **A context menu the keyboard can reach.** Menus are pointer-only: a right click opens one, and the
-  pointer chooses from it. Two halves are missing, and they are separable. *Opening* one from the
-  keyboard (Shift+F10, the Menu key) needs a position, and the honest one is the focused node's box
-  from the layout read-model rather than the last pointer position — so it belongs next to
-  `Gui.onContextMenu` as a "open the menu for the focused node" dispatch path, not in the widget.
-  *Walking* one (Up/Down/Home/End, Enter to choose, Escape already works) belongs in `ContextMenu`,
-  which would claim those chords at `ClaimScope.VISIBLE` exactly as it claims Escape, and needs a
-  highlighted-row notion that hover and the keyboard share. Neither is hard; both were out of scope
-  the day the menu became declarative. Sequenced in §4.3.
-- **Checkable and nested items.** `MenuItem` is a label, an action and an enabled flag. A tick ("Word
-  wrap ✓"), an accelerator hint ("Copy   Ctrl+C") and a submenu are the three things a real menu adds
-  next. The first two are fields on the record and rows in the presenter. A submenu is not: it is a
-  second panel, a hover-open delay, and a hit region that spans both — the overlay primitive handles
-  the drawing, but nothing in `MenuSink` can express "these items, under that one" yet, and the
-  temptation to model it as a `MenuItem` with children is exactly how a menu stops being a list.
-  Sequenced in §4.3.
+- ~~**A context menu the keyboard can reach.**~~ **Done** (2026-11-18). The walking half had landed already
+  (`afd2dbb`), as this entry said it should. `ContextMenu` claims Up, Down, Home, End, Enter, Right and Left at
+  `VISIBLE` beside Escape. It has one marked line, and the pointer resting on a line moves the mark there. The
+  opening half is now a dispatch path next to `onContextMenu`. Shift+F10 is the dispatcher's third default
+  claim, after Tab and Shift+Tab. It walks up from the focused node exactly as a right click walks up from the
+  node it hit, and hangs the menu from the lower left of that node's box as the layout last placed it. The
+  presenter needed one more word for this, `MenuPresenter.presentFromKey` (a default that shows the menu as a
+  click would), so that `ContextMenu` starts with its first line marked. Nothing is published on `clicks()`,
+  because no click happened.
+
+  **Building it found a gap in what "the focused node" means.** `ListView` and `TreeView` hold focus on the
+  container, but their menus are on the rows (`ListView.java` and `TreeView.java`, `onContextMenu(row, ...)`).
+  So Shift+F10 on a focused list finds no menu on the way up. The lead row is the node the keys are on, and
+  nothing tells the dispatcher so. The fix probably belongs on `Seams`, as a way for a widget to say which of
+  its nodes stands for it when the keyboard asks. That is a new door, so it was not added.
+
+  **Left:** the Menu key, because tactroller's `Key` has no constant for it (VK_APPS). It needs to be appended
+  there before it can be claimed beside Shift+F10.
+- ~~**Checkable and nested items.**~~ **Done**, mostly before this entry was closed, and not in the shape it
+  asked for. Ticks and radio dots (`7dd75f3b`, `MenuItem.Choice`) and chord hints (`014c9a5b`) are fields on
+  the record and rows in the presenter, as the entry said. A chord hint names a command when it can
+  (`MenuItem.command`, `073cde9d`), so the keymap's current binding is what the menu shows, through the
+  `Commands` the `Keymap` installs. A hint that names no command is typed in by the caller. The demo's View
+  menu shows the difference: three lines name `view.zoom-*`, and none of those chords appears anywhere in the
+  chapter's source.
+
+  **The submenu went the way this entry warned against, and it has held up.** `MenuSink.submenu(label, sink ->
+  ...)` lets the sink say "these items, under that one", the same vocabulary at any depth. But what it builds
+  is a `MenuItem` with `children` (`860b8fa6`). The list survived anyway, because the presenter never walks a
+  tree. Each panel is the list of one line's children, kept per depth, and the keyboard's mark is a (depth,
+  index) pair. The risk this entry named, a row widget recursing over items, has not appeared. Taking
+  `children` back off the record would break every declared `Menu.Builder.submenu` downstream for no
+  behaviour gained, so it stays. The author should decide whether it stays for good.
+
+  **One part conflicts with the no-hover rule and is left as it is:** a submenu still opens once the pointer
+  has rested on its line for 250 ms (`8ccd580c`, `ContextMenu.HOVER_MILLIS`). That is the "hover-open delay"
+  this entry named, and it is the one place in the framework where something appears because the hand passed
+  by. Click, Enter and Right all open a submenu without it. Taking the hover path out is a one-line change in
+  `ContextMenu.row`, but it reverses a decision made by driving the IDE, so it was not taken here.
 - ~~**A theme swapped at runtime.**~~ **Node paints done (2026-10-19); the rest is a plan** — see
   [runtime-themes.md](runtime-themes.md). A node holds a `Paint` and a `Finish`, resolved per frame, which is the
   "right one" below; where interaction state is applied was answered by `Role.at(state)`, so the handler still says
@@ -688,11 +711,26 @@ of doing this first was that fifteen components should not each remember their o
   it sized its window to the whole application and built rows behind a closed panel. `ListView.showing(boolean)`
   is the owner saying which it is; the counter on the page reads `0 rows exist` while shut, and that number is
   the demonstration.
-- **`MenuBar`, submenus, checkable items.** §3 already names all three halves and they stay accurate. `MenuItem`
-  wants a tick and an accelerator hint (fields on the record, rows in the presenter); a submenu needs `MenuSink`
-  to be able to say "these items, under that one" without a `MenuItem` growing children, which is how a menu
-  stops being a list. Opening a menu from the keyboard belongs next to `Gui.onContextMenu`, positioned from the
-  focused node's box in the layout read-model — not from the last pointer position, and not in the widget.
+- ~~**`MenuBar`, submenus, checkable items.**~~ **Done** (2026-11-18). §3 has the submenus, ticks and opening
+  by key. `MenuBar` is the new part: a row of declared `Menu`s, each one dropped by the same
+  `ContextMenu.drop` the title bar's menus use. Every line works as it does in a context menu, and one press
+  goes from one open menu to the next. F10 is claimed at `VISIBLE` while the bar is in the tree. It drops the
+  first menu that has anything on it, with its first line marked, and F10 again closes it. An empty menu stays
+  in place, greyed. The targets are not focusable, so Tab never stops on them.
+
+  **The bar needed one thing from the menu, and it was smaller than expected:** a say in what Right and Left
+  do past the menu's edges. In a menu the bar dropped, Right on a line that opens nothing and Left on the
+  menu's own panel move to the neighbouring menu, wrapping and skipping empty ones. Right on a chevron and Left
+  in a submenu keep their meaning. The bar lends this to the menu for one opening (`ContextMenu.across`), and
+  any later opening or the menu closing clears it. A context menu's Left and Right are therefore unchanged,
+  and no second menu was built.
+
+  **Left:** **Alt on its own.** The dispatcher routes a modifier pressed alone nowhere, and keymap.md §2 states
+  this as a rule. An Alt tap needs a trigger the dispatcher does not have ("pressed and released with nothing
+  between"), and adding one is a decision about the dispatcher, not about the bar. The bar also does not slide
+  from one open menu to the next under the pointer, as desktop bars do; it waits for a click. The demo's
+  `MenuChapter` shows the bar, a declared context menu that Shift+F10 reaches, nested submenus, ticks, radio
+  dots, and chord hints read from the keymap.
 - **`CommandPalette`.** `FindBar` is the precedent: a transient, claim-scoped strip over a filtered result list.
   Small once `ListView` exists, and it is how every action becomes keyboard-reachable without waiting on the menu
   work above.

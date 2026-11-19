@@ -677,9 +677,32 @@ of doing this first was that fifteen components should not each remember their o
   to be able to say "these items, under that one" without a `MenuItem` growing children, which is how a menu
   stops being a list. Opening a menu from the keyboard belongs next to `Gui.onContextMenu`, positioned from the
   focused node's box in the layout read-model — not from the last pointer position, and not in the widget.
-- **`CommandPalette`.** `FindBar` is the precedent: a transient, claim-scoped strip over a filtered result list.
-  Small once `ListView` exists, and it is how every action becomes keyboard-reachable without waiting on the menu
-  work above.
+- ~~**`CommandPalette`.**~~ **Done** (2026-11-18), in `vexelray-gui-keymap` beside the editor rather than in
+  `-widget`, because the registry it reads is the keymap and nothing else. `FindBar` was the right precedent and
+  `ListView` made it small: a query, a list, a reserved status line, Up/Down/Enter/Escape claimed at `VISIBLE` on
+  opening and released on closing, as `Select` does. It opens on `palette.open`, an action like any other
+  (Ctrl+Shift+P until rebound), and choosing is `Action.run()` — the call the chord makes, so the history records
+  the same entry. Ranking is five tiers a person can learn (prefix, word start, substring, letters in order, id),
+  ties in declared order.
+
+  **There was no second registry to find, and none was made.** `Seams.commands()` answers "which chord does this
+  name have", which a menu needs and a palette does not; the list of what exists is `Keymap.actions()`. What a
+  palette offers is narrower than that list, and the narrowing is the dispatcher's own rule rather than a filter
+  of the palette's: an action nothing handles is not offered (its chord is not claimed either), and one narrowed by
+  `within` is offered only where its chord would reach it from where the keyboard was — so Indent is in the
+  palette from the editor and not from the search field.
+
+  **Building it found one missing seam and one missing word.** A transient strip that takes the keyboard has to
+  give it back, and `FocusState` names what had it by id while `Gui.focus` takes a handle a widget that did not
+  make the node does not have; `FindBar` never met this because it only ever gives the keyboard back to its owner.
+  `Seams.focus(long)` is that hand-back. And a face cannot draw a chord, because `ChordView` wants the `Gui` a face
+  is denied: `Nodes.chord` draws one the way a menu line does. The query keeps a `History` of its own, so the
+  letters typed to find a command are never what the window's Ctrl+Z reaches after running it.
+
+  Not done: one palette per keymap, opening in the `Gui` it was built for, so a keymap `attach`ed to a second
+  window opens the first window's palette from there. Shortcuts claimed outside the keymap (the demo's Ctrl+1..9)
+  are not actions and are not offered; that is the argument for declaring them as actions, not for the palette
+  reading claims.
 
 ### 4.4 Commit protocol
 

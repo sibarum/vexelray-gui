@@ -180,8 +180,8 @@ its claims. `ContextMenu` claims Escape, Up, Down, Home, End, Enter, Numpad Ente
   stops on them. **A lone Alt is not wired.** The dispatcher routes a modifier pressed alone nowhere, by design
   (§2 of [keymap.md](keymap.md)). Making an Alt tap a trigger is a dispatcher decision, and nobody has made it.
 - **Nothing opens on hover.** A bar does not slide from one open menu to the next under the pointer; it waits
-  for a click. The one exception is older: within an open menu, a submenu still opens once the pointer has
-  rested on its line for 250 ms (`ContextMenu.HOVER_MILLIS`).
+  for a click. Within an open menu a submenu opens on a click, Right or Enter, never because the pointer rested
+  on its line, and an open submenu does not close because the pointer moved on. Pointing only moves the mark.
 
 ---
 

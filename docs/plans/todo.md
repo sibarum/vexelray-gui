@@ -444,11 +444,10 @@ Wanted eventually, deliberately not now.
   `children` back off the record would break every declared `Menu.Builder.submenu` downstream for no
   behaviour gained, so it stays. The author should decide whether it stays for good.
 
-  **One part conflicts with the no-hover rule and is left as it is:** a submenu still opens once the pointer
-  has rested on its line for 250 ms (`8ccd580c`, `ContextMenu.HOVER_MILLIS`). That is the "hover-open delay"
-  this entry named, and it is the one place in the framework where something appears because the hand passed
-  by. Click, Enter and Right all open a submenu without it. Taking the hover path out is a one-line change in
-  `ContextMenu.row`, but it reverses a decision made by driving the IDE, so it was not taken here.
+  **The hover-open delay is gone (2026-11-19, the author's call).** A submenu used to open once the pointer had
+  rested on its line for 250 ms (`8ccd580c`), and pointing at a command closed one after the same rest. Both were
+  the one place in the framework where something appeared or went because the hand passed by. Now a submenu opens
+  on a click, Right or Enter, and closes on a click elsewhere, Left or Escape; pointing only moves the mark.
 - ~~**A theme swapped at runtime.**~~ **Node paints done (2026-10-19); the rest is a plan** — see
   [runtime-themes.md](runtime-themes.md). A node holds a `Paint` and a `Finish`, resolved per frame, which is the
   "right one" below; where interaction state is applied was answered by `Role.at(state)`, so the handler still says

@@ -426,6 +426,8 @@ public enum PropKey {
      * therefore the baked caret x positions) is a function of it: moving the caret with an arrow key reflows
      * nothing, but it does move the view. {@link #H_ALIGN} and {@link #V_ALIGN} do too: the box keeps its size, but
      * the alignment indent is baked into each visual line's x positions, so the old indent would go on being drawn.
+     * {@link #ROLE} does not: it is in the semantic snapshot and nowhere in the geometry, so it republishes through
+     * {@link #describes()} without asking for a compute pass.
      */
     public boolean geometryAffecting() {
         return layoutAffecting || this == CARET || this == H_ALIGN || this == V_ALIGN;

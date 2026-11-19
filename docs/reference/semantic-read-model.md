@@ -129,6 +129,10 @@ Declared by `-widget`:
 | `colorpicker.preview` / `.recents` / `.swatch` | the sample, the recents strip, each slot in it |
 | `switch` | `Toggle`'s track |
 | `segment` / `segment-option` | `Segment`'s bar / each cell |
+| `radiogroup` / `radio` | `RadioGroup`'s column / each option's row (only the chosen row is `focusable`: one tab stop) |
+| `radio.checked` / `radio.unchecked` | the dot in each option — its state, see below |
+| `checkbox` | `Check`'s row (box and label) |
+| `checkbox.checked` / `checkbox.unchecked` / `checkbox.mixed` | the mark in the box — its state, see below |
 | `swatches` / `swatch` | a `Property.swatches` column / each colour-map card in it |
 | `inspector`, `inspector-section`, `inspector-row` | `Inspector`'s panel, a section heading, one labelled row |
 | `inspector-card` / `inspector-card-head` | a folding card / the heading that folds it |
@@ -154,6 +158,14 @@ describe. Two decisions inside it are worth keeping:
 **The hard half is closed too**, and not by a role. A virtualised body has no node for a row that is off screen,
 so the honest description of a hundred-thousand-row list is not the thirty rows that happen to exist. The list now
 says its count, and each row that exists says its place in it: §8.
+
+**A state is published on the part that shows it.** `SemanticNode` has no checked, selected or mixed field, so
+`RadioGroup` and `Check` keep the stable word on the control (`radio`, `checkbox` — what a reader searches by) and
+put the state on the dot or mark inside it, whose role changes with it. That is a role naming a state rather than
+a thing, and it is a stopgap: a state field on `SemanticNode` is the honest shape, and when it exists these marks
+move onto it. A role changing after the first frame republishes the snapshot because `ROLE` is one of the props
+that describe a node (`PropKey.describes`, §8), without counting as geometry; before, a changed role was read as
+the old one until something unrelated relaid out.
 
 Declared by the demo (`Ui`): `button`, for its plain buttons and for its two-state one alike. The gallery composes
 those controls from bare nodes on purpose — `Ui` says why — and declares the role itself, which is the seam working as

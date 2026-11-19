@@ -760,10 +760,36 @@ of doing this first was that fifteen components should not each remember their o
 
 ### 4.4 Commit protocol
 
-- **`Field<T>`.** Parse, validate, clamp, and commit-or-revert: Enter commits, Escape restores, focus loss
-  commits, an invalid value never reaches the application. `TextField` owns text; nothing owns "this text means a
-  number between 0 and 1". `NumberField`, and a `Slider` with a typed entry beside it, are both instances of it
-  rather than separate widgets.
+- ~~**`Field<T>`.**~~ **Done** (2026-11-18). Parse, validate, clamp, and commit-or-revert: Enter commits, Escape
+  restores, focus loss commits, an invalid value never reaches the application. `TextField` owns text; nothing
+  owned "this text means a number between 0 and 1". `NumberField`, and a `Slider` with a typed entry beside it,
+  are both instances of it rather than separate widgets.
+
+  `NumberField` is now a `Field<BigDecimal>` with a `double` face, and its tests passed unchanged. The second
+  instance is a hex colour (`Field<Color>` over `Hex.parse` / `Hex.format`, which already answered with an
+  `Optional` for the same reason a field needs one), and the slider's typed entry turned out to need no widget at
+  all: a `Field<Integer>` beside a `Slider`, each `show`ing what the other agreed. A third widget there would have
+  been a wrapper whose only content was the rule that the two must sync, not notify — and `show` already is that
+  rule. Four things building it settled:
+
+  **The order is parse, validate, clamp, and the two last are different verbs.** Validation *refuses* — a colour
+  with alpha in an opaque-only field is put back — and a clamp *moves* — 250% becomes 100%, and the user sees
+  where it went. Every route in takes the last two, so a bound holds for typing, stepping and `value(T)` alike.
+
+  **Equality is a third question beside the two types the `NumberField` entry separated.** `canonical` says which
+  values are one value (`3` and `3.0`), and both "did anything change" and "does this undo step still apply" ask
+  it. Without it the conflict `ValueUndo` was already guarding against comes back for every `T`.
+
+  **One commit is one undo step, and steps are a run.** `NumberField` folded typed commits into the arrow keys'
+  run, so two numbers typed and entered were one Ctrl+Z. A commit is now recorded alone (barriers either side), a
+  run of arrows still folds, and a commit that changes nothing is neither a message nor a step — it only tidies the
+  text to what was agreed all along.
+
+  **Escape is heard, not claimed.** The field reverts on an Escape that reaches it, after the text field has let
+  go of any selection. Claiming it at `FOCUSED` would have outranked a dialog's `VISIBLE` Escape, so a dialog with a
+  field in it could no longer be dismissed from the keyboard. The cost: inside a dialog Escape closes the dialog
+  rather than reverting first. That is the conservative half; a two-stage Escape wants a claim taken only while the
+  text differs from what was agreed.
 
   ~~**`NumberField`.**~~ **Done** — as the concrete case, not yet as `Field<T>`. The generic type is still worth
   extracting and this is the evidence for what its contract has to be, because writing it turned up the rule the
@@ -779,9 +805,31 @@ of doing this first was that fifteen components should not each remember their o
   read what it read before. The value handed out is a `double` because that is what the callers plot with; the
   arithmetic getting there is not obliged to lose the same digits. `Field<T>` will need that distinction — the
   agreed value's type and the arithmetic's type are not the same question.
-- **`RadioGroup`, and a tri-state `Check`.** Trivial to draw, which is why they look like application code and
-  are not: exclusivity across siblings, arrow keys traversing *within* the group while Tab leaves it entirely,
-  and indeterminate resolving to checked — never to unchecked — on click.
+- ~~**`RadioGroup`, and a tri-state `Check`.**~~ **Done** (2026-11-18). Trivial to draw, which is why they look
+  like application code and are not: exclusivity across siblings, arrow keys traversing *within* the group while
+  Tab leaves it entirely, and indeterminate resolving to checked — never to unchecked — on click.
+
+  **One tab stop is a roving focusable.** Only the chosen option is focusable, so Tab and Shift+Tab land on it
+  and the next Tab leaves; each row keeps its key handler, so the arrows walk (wrapping) and choose as they go, and
+  the keyboard is moved with the choice. A choice made any other way — a click, a sync, an undo — moves the keyboard
+  too if it was on the old option, or it would be left on a stop Tab cannot come back to. Options are
+  `(label, value)` by `equals`, as `Segment`'s are. A click is an undo step alone and a walk is one run, for the
+  slider's reason: walking is how the keyboard reaches the option it wants.
+
+  **The rule lives on the state.** `Check.State.toggled()` is the one place a click reads, `MIXED` and `OFF` both
+  go to `ON`, and a click can make only two of the three: mixed is something the application says, because it is
+  a fact about other boxes only it can see. Undoing the click that resolved a mixed box puts it back to mixed.
+  `TreeView.Check` is the same three words with the same rule; the two enums should become one, and that is a
+  change to `TreeView`'s public API, so it is left for whoever next touches the tree.
+
+  **The read model has no field for a state**, so the stable word is on the control (`radio`, `checkbox`) and the
+  state on the part that shows it (`radio.checked`, `checkbox.mixed`) — a stopgap, recorded in
+  `semantic-read-model.md` §5. Publishing it found a core gap: `ROLE` was not geometry-affecting, so a role
+  written after the first frame was not republished until something unrelated relaid out; nor, for the same
+  reason, was a change in focusability. It is now, in `PropKey.geometryAffecting`.
+
+  Demo: the last card of the Choosers chapter, with a select-all over three subtitles whose mixed state the
+  application computes.
 
 ### 4.5 Space and structure
 

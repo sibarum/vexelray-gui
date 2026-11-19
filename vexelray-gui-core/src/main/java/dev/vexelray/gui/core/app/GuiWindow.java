@@ -121,6 +121,8 @@ final class GuiWindow implements AutoCloseable {
     private final Canvas canvas;
     /** Bound at the image set for every span that draws no image -- see {@link AtlasTexture#placeholder}. */
     private final DeviceImages images;
+    /** This window's bound run list, kept between frames so a still window binds without allocating (§6.6). */
+    private final BoundRuns boundRuns;
     private final TextMeasurer measurer;
     private final boolean clientChrome;
     /** The floor last told to the window, so it is told only when the tree's floor moves. */
@@ -202,6 +204,7 @@ final class GuiWindow implements AutoCloseable {
         this.device = device;
         this.fonts = fonts;
         this.images = images;
+        this.boundRuns = new BoundRuns(images::resolve, images.placeholder(), fonts.textures());
         this.gui = gui;
         this.measurer = fonts.faces();
         this.window = window;
@@ -579,7 +582,7 @@ final class GuiWindow implements AutoCloseable {
         Color page = Seams.of(gui).drawnTheme().color(Role.PAGE);
         dev.vexelray.vulkan.present.Recorder groups = groupPasses.prepare(canvas, vertexCount, vertexBuffer.handle());
         java.util.List<dev.vexelray.vulkan.present.WindowedPresenter.Run> captured =
-                GuiApp.bind(canvas.runs(), vertexCount, images, fonts.textures());
+                boundRuns.bind(canvas.runs(), vertexCount);
         byte[] rgba = OffscreenDraw.toRgba(device, capturePass.handle(), capturePipeline, w, h,
                 vertexBuffer.handle(), fonts.first().descriptorSet(), tables.buffer().descriptorSet(),
                 captured, page.r(), page.g(), page.b(), 1f, DeviceImages.then(images.takeLandings(), groups));
@@ -587,7 +590,7 @@ final class GuiWindow implements AutoCloseable {
         // The vertex buffer now holds the capture's geometry and the presenter's run list still describes the
         // last presented frame. Nothing reads either until the next frame rewrites both, but leaving the two
         // disagreeing is the kind of state that is only ever fine until something else is added here.
-        presenter.setRuns(GuiApp.bind(canvas.runs(), vertexCount, images, fonts.textures()));
+        presenter.setRuns(captured);
         return rgba;
     }
 
@@ -639,9 +642,11 @@ final class GuiWindow implements AutoCloseable {
             }
             // The number the truncation warning below is about, recorded every frame rather than only when it
             // overflows: a buffer that is nearly full is the frame before the one that draws wrong.
+            // Canvas.runs() is a fresh copy per call (the engine's, like toVertexArray), so it is asked once a frame.
+            java.util.List<Canvas.Run> runs = canvas.runs();
             Probe.count(Lane.DRAW, "vertices", canvas.vertexCount());
-            Probe.count(Lane.DRAW, "runs", canvas.runs().size());
-            emit(canvas.toVertexArray(), canvas.vertexCount(), canvas.runs());
+            Probe.count(Lane.DRAW, "runs", runs.size());
+            emit(canvas.toVertexArray(), canvas.vertexCount(), runs);
             tables.upload(images.looks(), canvas);
         }
         // The draw's own row, after the zone that timed it: its number, apart from the pass's, and the causes of the
@@ -675,8 +680,7 @@ final class GuiWindow implements AutoCloseable {
         vertexBuffer.update(vertices, vertexCount * CanvasVertex.FLOATS_PER_VERTEX);
         // groups first: their targets are given here, and the frame's own runs read them
         dev.vexelray.vulkan.present.Recorder groups = groupPasses.prepare(canvas, vertexCount, vertexBuffer.handle());
-        java.util.List<dev.vexelray.vulkan.present.WindowedPresenter.Run> bound =
-                GuiApp.bind(runs, vertexCount, images, fonts.textures());
+        java.util.List<dev.vexelray.vulkan.present.WindowedPresenter.Run> bound = boundRuns.bind(runs, vertexCount);
         // device feeds' slots shown for the first time land before the groups, which may draw them too
         presenter.prePass(DeviceImages.then(images.takeLandings(), groups));
         presenter.setRuns(bound);

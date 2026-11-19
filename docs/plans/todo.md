@@ -1041,13 +1041,26 @@ the busiest one on the stack.
   the existing `vertexCount()`, or a `VertexBuffer.update(Canvas)`, since `VertexBuffer.update(float[], int)`
   already takes a length and never needed the array to be tight.
 
-- **`GuiApp.bind`** (`:1159`) allocates an `ArrayList` and a `WindowedPresenter.Run` per run, every frame, per
+- ~~**`GuiApp.bind`** (`:1159`) allocates an `ArrayList` and a `WindowedPresenter.Run` per run, every frame, per
   window. Unlike the above this one is entirely ours, and the run list is short — but it is called from inside
-  the frame budget and the storage could be owned by the `GuiWindow` that asks for it.
+  the frame budget and the storage could be owned by the `GuiWindow` that asks for it.~~ — **Done** (2026-11-18).
+  Each `GuiWindow` binds into a `BoundRuns` of its own, which keeps the last answer and hands it back, by
+  identity, while every run in it is the same; when one changes, only that run is new and the list is one
+  immutable copy. Immutable is half the point: `WindowedPresenter.setRuns` and `DxgiPresenter.setRuns` both
+  `List.copyOf` what they are given, and `List.copyOf` of an immutable list is that list, so the presenter's copy
+  went with ours. `GuiApp.bind` stays as the one-shot form for captures and delegates. Measured by
+  `BoundRunsTest` with the thread's allocation counter, a twelve-run frame against the bind as it was, after
+  warm-up: **568 bytes a bind before, 0 after** (600 before in the second surefire execution's JVM). The test
+  fails if a still window's bind allocates again. Also taken: `GuiWindow.draw` asked `canvas.runs()` twice a
+  frame, and that accessor is a fresh `ArrayList` per call, so it is asked once.
 
 **Done looks like:** a still window allocates nothing per frame. Worth measuring before doing: `Probe` already
 counts vertices and runs on the DRAW lane every frame (`GuiWindow:301`), so the number that would justify this is
 one the instrument can already produce.
+
+**Still open, and upstream:** the first bullet. A frame that draws still pays `Canvas.toVertexArray()` and one
+`Canvas.runs()` copy, both `vexelray`'s; nothing here changed `Canvas`. Until that lands "a still window allocates
+nothing" holds for the bind and not for the frame.
 
 ### 6.7 ~~A fifth copy of `vkFormat`, and it is a throwing default~~ — **Done**
 

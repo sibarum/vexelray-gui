@@ -2353,25 +2353,13 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
      *
      * <p>A {@link dev.vexelray.gui.core.Pixels} is uploaded to this device here, the first frame it is drawn: this is
      * the one place that has both the run and the device.
+     *
+     * <p>This is the one-shot form, for a capture. A window binds every frame, into storage of its own that hands
+     * the same answer back while nothing changed ({@link BoundRuns}, todo §6.6).
      */
     static List<WindowedPresenter.Run> bind(List<Canvas.Run> runs, int vertexCount, DeviceImages images,
                                             List<? extends SampledImage> atlases) {
-        SampledImage noImage = images.placeholder();
-        List<WindowedPresenter.Run> out = new ArrayList<>(runs.size());
-        for (Canvas.Run r : runs) {
-            if (r.firstVertex() >= vertexCount) {
-                break;   // runs are in submission order, so the first one past the end ends the frame
-            }
-            int count = Math.min(r.vertexCount(), vertexCount - r.firstVertex());
-            long set = images.resolve(r.image()) instanceof SampledImage img
-                    && bindable(img.device(), noImage.device())
-                    ? img.descriptorSet()
-                    : noImage.descriptorSet();
-            // Set 0 is the atlas of the face the run's glyphs came from. Every face id a canvas can name is one this
-            // application's FontSet gave out, and every face of that set was uploaded, so it is always in range.
-            out.add(new WindowedPresenter.Run(atlases.get(r.face()).descriptorSet(), set, r.firstVertex(), count));
-        }
-        return out;
+        return new BoundRuns(images::resolve, images.placeholder(), atlases).bind(runs, vertexCount);
     }
 
     /**

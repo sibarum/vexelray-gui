@@ -131,6 +131,11 @@ Declared by `-widget`:
 | `inspector-card` / `inspector-card-head` | a folding card / the heading that folds it |
 | `rail`, `rail-item`, `rail-action` | `Rail`'s icon column, a page icon, a non-page action |
 | `rail-panel` / `rail-panel-head` | the panel beside it / its heading |
+| `toasts` / `status` | `Toasts`' stack / each toast: advisory, read without being focused, a live region |
+| `status` / `statusitem` | `StatusBar`'s strip / each slot — the same word as a toast's, for the same meaning |
+| `navigation` / `current` / `separator` | `Breadcrumb`'s bar / the place you are in / a chevron between segments |
+| `progressbar` | `Progress`'s track |
+| `button` | `Button`'s box, a chip (`Button.toggle`) included |
 
 **`ListView` and `Table` declare their parts now**, which was the easy half of the gap this section used to
 describe. Two decisions inside it are worth keeping:
@@ -149,12 +154,17 @@ to carry a count and a realized range — the same shape of problem as §6's hid
 "no such node" is not an answer. Until then a reader sees the rows in the window and no statement about the
 rest. Tracked in `todo.md` §4.9.
 
-Declared by the demo (`Ui`): `button`, `toggle`. **There is no `Button` widget in the framework**, deliberately
-— `Ui` says why — so applications compose their own and declare the role themselves. That is the seam working as
-intended rather than a gap: `Node.role` is how an application says what it built. The demo's `toggle` and the
-framework's `switch` are two different things wearing similar words: the demo paints a text node that flips, and
-`Toggle` is the widget under **Widgets** in the README. A reader should not have to know which one it is looking
-at, and a later pass should reconcile the two words. Tracked in `todo.md` §4.9.
+Declared by the demo (`Ui`): `button`, for its plain buttons and for its two-state one alike. The gallery composes
+those controls from bare nodes on purpose — `Ui` says why — and declares the role itself, which is the seam working as
+intended rather than a gap: `Node.role` is how an application says what it built.
+
+**One word, one thing (2026-11-18).** The demo's two-state control used to declare `toggle`, beside the framework's
+`switch`, so a reader of one tree met two words for what looked like one kind of thing, and could not tell from either
+which one it had. They are not one kind: the demo's is a button whose label names the value it flips to (*Row* /
+*Column*, *Wrap: on* / *Wrap: off*), which is a chip, and a pressed chip (`Button.toggle`) already declares `button`;
+`switch` is the on/off track `Toggle` draws. So the demo now says `button`, and `toggle` is no role. What neither word
+carries is whether the chip is pressed or the switch on: the snapshot has no checked or pressed field, and that is a
+value, not a role (`todo.md` §4.6, on what the read model does not hold).
 
 ## 6. Two things that will bite
 

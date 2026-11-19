@@ -96,7 +96,9 @@ public final class StabilityMarks {
     public static Map<String, String> census(Class<?> type) {
         String page;
         try {
-            page = Files.readString(CENSUS);
+            // Line endings normalised: with core.autocrlf on, a fresh Windows checkout has CRLF, and the heading and
+            // row matching below are written in \n.
+            page = Files.readString(CENSUS).replace("\r\n", "\n");
         } catch (IOException e) {
             throw new UncheckedIOException("the census " + CENSUS.toAbsolutePath() + " could not be read", e);
         }

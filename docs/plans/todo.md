@@ -417,22 +417,44 @@ Wanted eventually, deliberately not now.
 - **Global constraint solve across the tree.** Tree-local layout is free under the current SPI (multi-pass within
   a box, fixed-point over a subtree — a force-directed graph is one box). A constraint between a node in one box
   and a node in another needs collect-then-solve-then-place: a different engine shape, not an extension.
-- **A context menu the keyboard can reach.** Menus are pointer-only: a right click opens one, and the
-  pointer chooses from it. Two halves are missing, and they are separable. *Opening* one from the
-  keyboard (Shift+F10, the Menu key) needs a position, and the honest one is the focused node's box
-  from the layout read-model rather than the last pointer position — so it belongs next to
-  `Gui.onContextMenu` as a "open the menu for the focused node" dispatch path, not in the widget.
-  *Walking* one (Up/Down/Home/End, Enter to choose, Escape already works) belongs in `ContextMenu`,
-  which would claim those chords at `ClaimScope.VISIBLE` exactly as it claims Escape, and needs a
-  highlighted-row notion that hover and the keyboard share. Neither is hard; both were out of scope
-  the day the menu became declarative. Sequenced in §4.3.
-- **Checkable and nested items.** `MenuItem` is a label, an action and an enabled flag. A tick ("Word
-  wrap ✓"), an accelerator hint ("Copy   Ctrl+C") and a submenu are the three things a real menu adds
-  next. The first two are fields on the record and rows in the presenter. A submenu is not: it is a
-  second panel, a hover-open delay, and a hit region that spans both — the overlay primitive handles
-  the drawing, but nothing in `MenuSink` can express "these items, under that one" yet, and the
-  temptation to model it as a `MenuItem` with children is exactly how a menu stops being a list.
-  Sequenced in §4.3.
+- ~~**A context menu the keyboard can reach.**~~ **Done** (2026-11-18). The walking half had landed already
+  (`afd2dbb`), as this entry said it should. `ContextMenu` claims Up, Down, Home, End, Enter, Right and Left at
+  `VISIBLE` beside Escape. It has one marked line, and the pointer resting on a line moves the mark there. The
+  opening half is now a dispatch path next to `onContextMenu`. Shift+F10 is the dispatcher's third default
+  claim, after Tab and Shift+Tab. It walks up from the focused node exactly as a right click walks up from the
+  node it hit, and hangs the menu from the lower left of that node's box as the layout last placed it. The
+  presenter needed one more word for this, `MenuPresenter.presentFromKey` (a default that shows the menu as a
+  click would), so that `ContextMenu` starts with its first line marked. Nothing is published on `clicks()`,
+  because no click happened.
+
+  **Building it found a gap in what "the focused node" means.** `ListView` and `TreeView` hold focus on the
+  container, but their menus are on the rows (`ListView.java` and `TreeView.java`, `onContextMenu(row, ...)`).
+  So Shift+F10 on a focused list finds no menu on the way up. The lead row is the node the keys are on, and
+  nothing tells the dispatcher so. The fix probably belongs on `Seams`, as a way for a widget to say which of
+  its nodes stands for it when the keyboard asks. That is a new door, so it was not added.
+
+  **Left:** the Menu key, because tactroller's `Key` has no constant for it (VK_APPS). It needs to be appended
+  there before it can be claimed beside Shift+F10.
+- ~~**Checkable and nested items.**~~ **Done**, mostly before this entry was closed, and not in the shape it
+  asked for. Ticks and radio dots (`7dd75f3b`, `MenuItem.Choice`) and chord hints (`014c9a5b`) are fields on
+  the record and rows in the presenter, as the entry said. A chord hint names a command when it can
+  (`MenuItem.command`, `073cde9d`), so the keymap's current binding is what the menu shows, through the
+  `Commands` the `Keymap` installs. A hint that names no command is typed in by the caller. The demo's View
+  menu shows the difference: three lines name `view.zoom-*`, and none of those chords appears anywhere in the
+  chapter's source.
+
+  **The submenu went the way this entry warned against, and it has held up.** `MenuSink.submenu(label, sink ->
+  ...)` lets the sink say "these items, under that one", the same vocabulary at any depth. But what it builds
+  is a `MenuItem` with `children` (`860b8fa6`). The list survived anyway, because the presenter never walks a
+  tree. Each panel is the list of one line's children, kept per depth, and the keyboard's mark is a (depth,
+  index) pair. The risk this entry named, a row widget recursing over items, has not appeared. Taking
+  `children` back off the record would break every declared `Menu.Builder.submenu` downstream for no
+  behaviour gained, so it stays. The author should decide whether it stays for good.
+
+  **The hover-open delay is gone (2026-11-19, the author's call).** A submenu used to open once the pointer had
+  rested on its line for 250 ms (`8ccd580c`), and pointing at a command closed one after the same rest. Both were
+  the one place in the framework where something appeared or went because the hand passed by. Now a submenu opens
+  on a click, Right or Enter, and closes on a click elsewhere, Left or Escape; pointing only moves the mark.
 - ~~**A theme swapped at runtime.**~~ **Node paints done (2026-10-19); the rest is a plan** — see
   [runtime-themes.md](runtime-themes.md). A node holds a `Paint` and a `Finish`, resolved per frame, which is the
   "right one" below; where interaction state is applied was answered by `Role.at(state)`, so the handler still says
@@ -679,21 +701,85 @@ of doing this first was that fifteen components should not each remember their o
   it sized its window to the whole application and built rows behind a closed panel. `ListView.showing(boolean)`
   is the owner saying which it is; the counter on the page reads `0 rows exist` while shut, and that number is
   the demonstration.
-- **`MenuBar`, submenus, checkable items.** §3 already names all three halves and they stay accurate. `MenuItem`
-  wants a tick and an accelerator hint (fields on the record, rows in the presenter); a submenu needs `MenuSink`
-  to be able to say "these items, under that one" without a `MenuItem` growing children, which is how a menu
-  stops being a list. Opening a menu from the keyboard belongs next to `Gui.onContextMenu`, positioned from the
-  focused node's box in the layout read-model — not from the last pointer position, and not in the widget.
-- **`CommandPalette`.** `FindBar` is the precedent: a transient, claim-scoped strip over a filtered result list.
-  Small once `ListView` exists, and it is how every action becomes keyboard-reachable without waiting on the menu
-  work above.
+- ~~**`MenuBar`, submenus, checkable items.**~~ **Done** (2026-11-18). §3 has the submenus, ticks and opening
+  by key. `MenuBar` is the new part: a row of declared `Menu`s, each one dropped by the same
+  `ContextMenu.drop` the title bar's menus use. Every line works as it does in a context menu, and one press
+  goes from one open menu to the next. F10 is claimed at `VISIBLE` while the bar is in the tree. It drops the
+  first menu that has anything on it, with its first line marked, and F10 again closes it. An empty menu stays
+  in place, greyed. The targets are not focusable, so Tab never stops on them.
+
+  **The bar needed one thing from the menu, and it was smaller than expected:** a say in what Right and Left
+  do past the menu's edges. In a menu the bar dropped, Right on a line that opens nothing and Left on the
+  menu's own panel move to the neighbouring menu, wrapping and skipping empty ones. Right on a chevron and Left
+  in a submenu keep their meaning. The bar lends this to the menu for one opening (`ContextMenu.across`), and
+  any later opening or the menu closing clears it. A context menu's Left and Right are therefore unchanged,
+  and no second menu was built.
+
+  **Left:** **Alt on its own.** The dispatcher routes a modifier pressed alone nowhere, and keymap.md §2 states
+  this as a rule. An Alt tap needs a trigger the dispatcher does not have ("pressed and released with nothing
+  between"), and adding one is a decision about the dispatcher, not about the bar. The bar also does not slide
+  from one open menu to the next under the pointer, as desktop bars do; it waits for a click. The demo's
+  `MenuChapter` shows the bar, a declared context menu that Shift+F10 reaches, nested submenus, ticks, radio
+  dots, and chord hints read from the keymap.
+- ~~**`CommandPalette`.**~~ **Done** (2026-11-18), in `vexelray-gui-keymap` beside the editor rather than in
+  `-widget`, because the registry it reads is the keymap and nothing else. `FindBar` was the right precedent and
+  `ListView` made it small: a query, a list, a reserved status line, Up/Down/Enter/Escape claimed at `VISIBLE` on
+  opening and released on closing, as `Select` does. It opens on `palette.open`, an action like any other
+  (Ctrl+Shift+P until rebound), and choosing is `Action.run()` — the call the chord makes, so the history records
+  the same entry. Ranking is five tiers a person can learn (prefix, word start, substring, letters in order, id),
+  ties in declared order.
+
+  **There was no second registry to find, and none was made.** `Seams.commands()` answers "which chord does this
+  name have", which a menu needs and a palette does not; the list of what exists is `Keymap.actions()`. What a
+  palette offers is narrower than that list, and the narrowing is the dispatcher's own rule rather than a filter
+  of the palette's: an action nothing handles is not offered (its chord is not claimed either), and one narrowed by
+  `within` is offered only where its chord would reach it from where the keyboard was — so Indent is in the
+  palette from the editor and not from the search field.
+
+  **Building it found one missing seam and one missing word.** A transient strip that takes the keyboard has to
+  give it back, and `FocusState` names what had it by id while `Gui.focus` takes a handle a widget that did not
+  make the node does not have; `FindBar` never met this because it only ever gives the keyboard back to its owner.
+  `Seams.focus(long)` is that hand-back. And a face cannot draw a chord, because `ChordView` wants the `Gui` a face
+  is denied: `Nodes.chord` draws one the way a menu line does. The query keeps a `History` of its own, so the
+  letters typed to find a command are never what the window's Ctrl+Z reaches after running it.
+
+  Not done: one palette per keymap, opening in the `Gui` it was built for, so a keymap `attach`ed to a second
+  window opens the first window's palette from there. Shortcuts claimed outside the keymap (the demo's Ctrl+1..9)
+  are not actions and are not offered; that is the argument for declaring them as actions, not for the palette
+  reading claims.
 
 ### 4.4 Commit protocol
 
-- **`Field<T>`.** Parse, validate, clamp, and commit-or-revert: Enter commits, Escape restores, focus loss
-  commits, an invalid value never reaches the application. `TextField` owns text; nothing owns "this text means a
-  number between 0 and 1". `NumberField`, and a `Slider` with a typed entry beside it, are both instances of it
-  rather than separate widgets.
+- ~~**`Field<T>`.**~~ **Done** (2026-11-18). Parse, validate, clamp, and commit-or-revert: Enter commits, Escape
+  restores, focus loss commits, an invalid value never reaches the application. `TextField` owns text; nothing
+  owned "this text means a number between 0 and 1". `NumberField`, and a `Slider` with a typed entry beside it,
+  are both instances of it rather than separate widgets.
+
+  `NumberField` is now a `Field<BigDecimal>` with a `double` face, and its tests passed unchanged. The second
+  instance is a hex colour (`Field<Color>` over `Hex.parse` / `Hex.format`, which already answered with an
+  `Optional` for the same reason a field needs one), and the slider's typed entry turned out to need no widget at
+  all: a `Field<Integer>` beside a `Slider`, each `show`ing what the other agreed. A third widget there would have
+  been a wrapper whose only content was the rule that the two must sync, not notify — and `show` already is that
+  rule. Four things building it settled:
+
+  **The order is parse, validate, clamp, and the two last are different verbs.** Validation *refuses* — a colour
+  with alpha in an opaque-only field is put back — and a clamp *moves* — 250% becomes 100%, and the user sees
+  where it went. Every route in takes the last two, so a bound holds for typing, stepping and `value(T)` alike.
+
+  **Equality is a third question beside the two types the `NumberField` entry separated.** `canonical` says which
+  values are one value (`3` and `3.0`), and both "did anything change" and "does this undo step still apply" ask
+  it. Without it the conflict `ValueUndo` was already guarding against comes back for every `T`.
+
+  **One commit is one undo step, and steps are a run.** `NumberField` folded typed commits into the arrow keys'
+  run, so two numbers typed and entered were one Ctrl+Z. A commit is now recorded alone (barriers either side), a
+  run of arrows still folds, and a commit that changes nothing is neither a message nor a step — it only tidies the
+  text to what was agreed all along.
+
+  **Escape is heard, not claimed.** The field reverts on an Escape that reaches it, after the text field has let
+  go of any selection. Claiming it at `FOCUSED` would have outranked a dialog's `VISIBLE` Escape, so a dialog with a
+  field in it could no longer be dismissed from the keyboard. The cost: inside a dialog Escape closes the dialog
+  rather than reverting first. That is the conservative half; a two-stage Escape wants a claim taken only while the
+  text differs from what was agreed.
 
   ~~**`NumberField`.**~~ **Done** — as the concrete case, not yet as `Field<T>`. The generic type is still worth
   extracting and this is the evidence for what its contract has to be, because writing it turned up the rule the
@@ -709,9 +795,32 @@ of doing this first was that fifteen components should not each remember their o
   read what it read before. The value handed out is a `double` because that is what the callers plot with; the
   arithmetic getting there is not obliged to lose the same digits. `Field<T>` will need that distinction — the
   agreed value's type and the arithmetic's type are not the same question.
-- **`RadioGroup`, and a tri-state `Check`.** Trivial to draw, which is why they look like application code and
-  are not: exclusivity across siblings, arrow keys traversing *within* the group while Tab leaves it entirely,
-  and indeterminate resolving to checked — never to unchecked — on click.
+- ~~**`RadioGroup`, and a tri-state `Check`.**~~ **Done** (2026-11-18). Trivial to draw, which is why they look
+  like application code and are not: exclusivity across siblings, arrow keys traversing *within* the group while
+  Tab leaves it entirely, and indeterminate resolving to checked — never to unchecked — on click.
+
+  **One tab stop is a roving focusable.** Only the chosen option is focusable, so Tab and Shift+Tab land on it
+  and the next Tab leaves; each row keeps its key handler, so the arrows walk (wrapping) and choose as they go, and
+  the keyboard is moved with the choice. A choice made any other way — a click, a sync, an undo — moves the keyboard
+  too if it was on the old option, or it would be left on a stop Tab cannot come back to. Options are
+  `(label, value)` by `equals`, as `Segment`'s are. A click is an undo step alone and a walk is one run, for the
+  slider's reason: walking is how the keyboard reaches the option it wants.
+
+  **The rule lives on the state.** `Check.State.toggled()` is the one place a click reads, `MIXED` and `OFF` both
+  go to `ON`, and a click can make only two of the three: mixed is something the application says, because it is
+  a fact about other boxes only it can see. Undoing the click that resolved a mixed box puts it back to mixed.
+  `TreeView.Check` is the same three words with the same rule; the two enums should become one, and that is a
+  change to `TreeView`'s public API, so it is left for whoever next touches the tree.
+
+  **The read model has no field for a state**, so the stable word is on the control (`radio`, `checkbox`) and the
+  state on the part that shows it (`radio.checked`, `checkbox.mixed`) — a stopgap, recorded in
+  `semantic-read-model.md` §5. Publishing it found a core gap: a role written after the first frame was not
+  republished until something unrelated relaid out. The semantic-counts work (§4.9) found the same gap the same
+  day and closed it as `PropKey.describes`, which republishes without a compute pass; that is the fix kept. **Still
+  open:** a change in focusability alone is not republished either, for the same reason, and is not in `describes`.
+
+  Demo: the last card of the Choosers chapter, with a select-all over three subtitles whose mixed state the
+  application computes.
 
 ### 4.5 Space and structure
 
@@ -779,11 +888,42 @@ of doing this first was that fifteen components should not each remember their o
   still wash. **The Cancel stays the application's** (a `Button` beside it), because what cancelling means is the
   job's. Demo: the Progress chapter. Original note: determinate and indeterminate. Deliberately distinct from `Cue`,
   which is one-shot by design; a long operation has a value that changes and usually a cancel beside it.
-- **`Toasts`.** A non-modal transient stack — the same ordering problem `ModalQueue` already solves, with a
-  timeout and no scrim.
-- ~~**`StatusBar` and `Breadcrumb`.**~~ **Done, but as projections of what the caller hands them, not of the read model** -- the question below is still open: whether `SemanticSnapshot` and `nav.Address` could have supplied them. Original note: both are projections of state that already exists (`SemanticSnapshot`,
-  `nav.Address`) rather than new state, which is the reason to build them: they are a cheap check that the read
-  model is sufficient.
+- ~~**`Toasts`.**~~ **Done (2026-11-18).** `ToastQueue` is `ModalQueue` with room for three and a hold: first asked
+  first shown, the rest waiting, and while the pointer rests on the stack nothing goes on show and every toast's time
+  stops where it is; leaving gives each back what it had, never under 1.5 s. The newest goes on *top* of a stack
+  anchored by its bottom edge, which is what makes an arrival move nothing already on show; holding is what makes a
+  departure move nothing under the pointer. A toast is a key, a message, at most one action (`ACTED`, addressed, then
+  it goes) and a timeout or none; the same key says it again in place rather than stacking a second *Saved*. Arrival
+  and departure are the window's `EnterMotion`/`ExitMotion` (the demo enrols the stack in a `Presence`), so reduced
+  motion is the clock's, and the widget times no fade. Role `toasts`, each toast `status`.
+  **Building it found a missing door, and it went on the clock rather than beside it.** A timeout is a wait, not a
+  motion, and the tree's `Clock` could only run a `Timing`: a ramp that asks for every frame of five seconds, to do
+  nothing. `Clock.after(name, delay, body)` is the door (a default answering null for a clock that keeps no schedule),
+  and `KronoGui` answers it with a named `after`, so a pending toast is the timeline's reason under `toast: <key>` and
+  `settle` waits it out or names it. It cannot be held forever: a held toast has no wait on the clock at all, and a
+  timed one's is bounded. With no clock a timed toast stays until dismissed, since one that went at once would never
+  be read. Driven in the demo's Status chapter: Save then Delete, and `settle` answered `ok` eight seconds later, when
+  the Undo toast had gone; five at once with the pointer on the stack, and `settle` answered at once with three on show
+  and two waiting. Not yet in `LookGateTest`, which compares against baselines recorded before a change, and a new
+  widget has no before. Original note: a non-modal transient stack — the same ordering problem `ModalQueue` already
+  solves, with a timeout and no scrim.
+- ~~**`StatusBar` and `Breadcrumb`.**~~ **Done, and the open question is answered by building it (2026-11-18): enough
+  for where the keyboard is, not for what a status bar is usually for.** `Breadcrumb.following(gui)` is the landmarks
+  the focused node is inside, read from `SemanticSnapshot` alone, each an `Address` that a press publishes and then
+  navigates to; `StatusBar.following(gui)` says what has the keyboard (role and name) and where its caret is
+  (`Ln 3, Col 14 (5 selected)`). Both work, and building them named what the model lacks:
+  - **No focused node.** Focus is a field on every node, so finding it is a scan; the breadcrumb asks last time's node
+    first, which makes an unchanged focus one lookup.
+  - **No label for a place.** A landmark is an identifier, and a landmarked container's derived name is the run-on text
+    of what it holds: the demo's settings panel reads *Account Journal*, its two captions joined. A breadcrumb shows
+    one or the other, and neither is what a person would call the place.
+  - **No values.** Nothing says a row is selected, a switch is on, a chip pressed, or where a slider is; and a
+    virtualised list has nodes only for the rows on screen (§4.9). Counts, selection and values — most of what a
+    status bar says — stay the application's to write into slots, which is what the widget already did.
+  - **Two things the model cannot know and the projection has to:** focus inside the breadcrumb's own buttons is not
+    a place (otherwise tabbing to one rebuilds the bar under the key), and focus nowhere leaves the chain where it was.
+  Original note: both are projections of state that already exists (`SemanticSnapshot`, `nav.Address`) rather than new
+  state, which is the reason to build them: they are a cheap check that the read model is sufficient.
 
 ### 4.7 `Scrollbar` as a widget
 
@@ -819,13 +959,24 @@ The objection recorded here — that a bare `list` role would publish a number t
 not survive contact: no role publishes a count, and a reader counting `row` nodes gets the window with or
 without one. Declaring nothing did not withhold the count, it withheld the structure.
 
-**The hard half stands.** A virtualised body has no node for a row that is off screen, so the honest description
-of a hundred-thousand-row list is not the thirty rows that happen to exist — it wants a way to say a count and a
-realized range, which no role can carry today. A reader currently sees the window and no statement about the
-rest.
+~~**The hard half stands.**~~ **Done** (2026-11-18). A virtualised body has no node for a row that is off screen,
+so the honest description of a hundred-thousand-row list is not the thirty rows that happen to exist. It now says a
+count and a place: `itemCount` on the collection, `itemIndex` on each item that has a node, `itemLevel` on a tree's
+rows — props on the node, published as `SemanticNode` fields, ARIA's `setsize` / `posinset` / `level` as the model
+(`semantic-read-model.md` §8). `ListView` writes both, so a `Table`'s body and a `Select`'s popup do too, and
+`ottermate tree` says `count=100000 realized=40..72`. Building it found three things. The realized range is not a
+field: it is the indices that exist, and a field stating it would be a second copy kept true by nobody. An index
+written once at build stays true without upkeep, because nothing in `ListView` keeps a row across a reorder — a sort
+or an insert is `items()`, which rebuilds the window. And a `role` written on its own had never republished the
+snapshot, since nothing about it moves a box; a count written alone would have been told stale until something
+else moved, so `PropKey.describes()` now republishes a description by itself.
 
-Second, smaller: the demo's `Ui` declares `toggle` for a painted text node while `Toggle` declares `switch`, so
-one word covers two different things in a reader's view of the same tree. One of them should move.
+~~Second, smaller: the demo's `Ui` declares `toggle` for a painted text node while `Toggle` declares `switch`, so
+one word covers two different things in a reader's view of the same tree. One of them should move.~~ **Done
+(2026-11-18): the demo's moved, to `button`.** Looked at, it was not a switch: it is a button whose label names the
+value it flips to (*Row* / *Column*), which is a chip, and the framework's chip (`Button.toggle`) already declares
+`button`. `switch` stays the on/off track, and `toggle` is no role. Neither word says whether the chip is pressed or the
+switch on; that is a value, which the read model does not carry (§4.6).
 
 Both are `semantic-read-model.md` §5's table, which is where the current state is written down.
 
@@ -969,7 +1120,43 @@ genuinely needs to — it remembers a window's *zoom*, and zoom is a `Gui` prope
 `Gui`, which is fine because `Gui` is not moving. What has gone is the one reference that had no reason to be
 there, which was the point.
 
-### 6.5 Six capability drops go to the console; one goes to `Diagnostics`
+### 6.5 ~~Six capability drops go to the console; one goes to `Diagnostics`~~ — **Done** (2026-11-18)
+
+**By the time this was taken, none of the six printed any more** — they had gone to named `sibarum.probe.Log`
+loggers in the logging sweep, which reached the log file but was still six decisions taken one at a time: each its
+own level, its own repetition, and none of them assertable. All six now go through `Diagnostics.dropped`, keyed by
+call site:
+
+| Was | Key |
+| --- | --- |
+| `GuiApp` screenshot write | `GuiApp.controls/captureWrite` |
+| `GuiWindow` truncated frame | `GuiWindow.emit/overCapacity` |
+| `WindowMemory` placement save | `WindowMemory.save` |
+| `Gui` `onWork` listener threw (two sites) | `Gui.wake/onWorkThrew`, `Gui.onWork/replayThrew` |
+| `AutomationServer` connection ended mid-session | `AutomationServer.converse/ended` |
+| the no-op capture sink | `WindowControls.of/noCaptureSink`, `WindowControls.NONE/capture` |
+
+The last was prose in `Automation.shot`; the sinks it described now say so themselves, and the prose says where.
+Warn-once is per process and per call site, which is coarser than two of the old ones (per window, per tree), so
+every occurrence is still at DEBUG on the old logger, with its stack trace — `Diagnostics` takes strings, and the
+trace was the one thing the move would otherwise have lost. `CapabilityDropsTest` watches the two that need no
+device fire.
+
+**The guard is `ConsoleGuardTest`**, in `-architecture`: a `GETSTATIC` of `System.out`/`System.err` — or of
+`FileDescriptor.out`/`.err`, the same console by another name, which is exactly how `ottermate`'s `main` was passing
+unseen — in any main class goes red, with a proof-of-life test beside it in `LayeringGuardTest`'s shape. It reads
+the framework modules and the demo, harness, format bench, link, NFD, scroll, krono and icon modules, because an
+allow-list is only honest about places that are looked at. Five entries, each with its reason in the test:
+`Ottermate.main` and `CaptureDiff.main` and `Publish.main` (command lines), the `Sockets` constructor (the
+`automation: localhost:<port>` line is protocol, read by `ottermate --launch`), and the demo's `Demo` class (an
+application's console is its own). An entry that stops matching fails the test too, so the list cannot go stale
+into a hole.
+
+**Found doing it:** `-architecture` listed `vexelray-gui-automation-cli` in `Bytecode.INSPECTED` and never depended
+on it, so `mvn -pl vexelray-gui-architecture -am test` in a fresh checkout failed every guard on a missing
+`target/classes`. It is declared now.
+
+The entry as it was:
 
 `vexelray-diagnostics` is a one-class module that depends on nothing, exists so a seam can say it silently
 dropped something a consumer asked for, and is reachable from every module here. The framework's `-shell` routes
@@ -1012,13 +1199,26 @@ the busiest one on the stack.
   the existing `vertexCount()`, or a `VertexBuffer.update(Canvas)`, since `VertexBuffer.update(float[], int)`
   already takes a length and never needed the array to be tight.
 
-- **`GuiApp.bind`** (`:1159`) allocates an `ArrayList` and a `WindowedPresenter.Run` per run, every frame, per
+- ~~**`GuiApp.bind`** (`:1159`) allocates an `ArrayList` and a `WindowedPresenter.Run` per run, every frame, per
   window. Unlike the above this one is entirely ours, and the run list is short — but it is called from inside
-  the frame budget and the storage could be owned by the `GuiWindow` that asks for it.
+  the frame budget and the storage could be owned by the `GuiWindow` that asks for it.~~ — **Done** (2026-11-18).
+  Each `GuiWindow` binds into a `BoundRuns` of its own, which keeps the last answer and hands it back, by
+  identity, while every run in it is the same; when one changes, only that run is new and the list is one
+  immutable copy. Immutable is half the point: `WindowedPresenter.setRuns` and `DxgiPresenter.setRuns` both
+  `List.copyOf` what they are given, and `List.copyOf` of an immutable list is that list, so the presenter's copy
+  went with ours. `GuiApp.bind` stays as the one-shot form for captures and delegates. Measured by
+  `BoundRunsTest` with the thread's allocation counter, a twelve-run frame against the bind as it was, after
+  warm-up: **568 bytes a bind before, 0 after** (600 before in the second surefire execution's JVM). The test
+  fails if a still window's bind allocates again. Also taken: `GuiWindow.draw` asked `canvas.runs()` twice a
+  frame, and that accessor is a fresh `ArrayList` per call, so it is asked once.
 
 **Done looks like:** a still window allocates nothing per frame. Worth measuring before doing: `Probe` already
 counts vertices and runs on the DRAW lane every frame (`GuiWindow:301`), so the number that would justify this is
 one the instrument can already produce.
+
+**Still open, and upstream:** the first bullet. A frame that draws still pays `Canvas.toVertexArray()` and one
+`Canvas.runs()` copy, both `vexelray`'s; nothing here changed `Canvas`. Until that lands "a still window allocates
+nothing" holds for the bind and not for the frame.
 
 ### 6.7 ~~A fifth copy of `vkFormat`, and it is a throwing default~~ — **Done**
 
@@ -1034,7 +1234,35 @@ throw, and a Javadoc explaining that 3 components is refused deliberately rather
 ours is in another repo and was out of its reach.
 
 
-### 6.8 The capture builds its own device, and that is why viewports come out blank
+### 6.8 ~~The capture builds its own device, and that is why viewports come out blank~~ — **Done** (2026-11-18)
+
+`GuiApp.capture(Gui, int, int, String)` and `capture(Gui, int, int, Color, String)` are instance methods that settle
+and lay the tree out as the static form does and draw it on the application's own device, atlases and canvas
+shader, on the page colour or a given one. The static and instance forms share one private `offscreen(...)` — the
+render pass, tables, vertex buffer, pipeline and group passes made for the frame and closed after it — and differ
+only in whose device, fonts and images they hand it. Main thread only: called off the loop's thread (or, before
+`run`, off the thread that made the application) it throws rather than touch the device. Not a `Gui` member, so no
+`@Stability` row; `GuiApp` is not one of the four marked types.
+
+`CaptureOnDeviceTest` (harness) proves it: a 32×32 target from `app.viewport`, cleared to magenta, shown by a node
+in a tree no window shows, comes out magenta in the instance capture with no `foreignDevice` report; the same tree
+through the static capture comes out blue there and reports it; and an off-thread call is refused.
+
+**Routing the callers turned out to need nothing, and that is worth saying plainly.** None of the three the entry
+named was on the static path while an application runs. The automation `shot`, the title bar's screenshot and
+`SaveScreenshot` all go through a window's controls to `GuiWindow.capture`, which reads back the frame the window
+presented — on the application's device already, offscreen fallback included. The recorder taps presented frames
+(`WindowControls.tap`), same device. The demo's `--capture` and `--capture-zoom` run with **no** application — they
+return before `new GuiApp` — so they are the genuinely device-less case the static overload stays for, and their
+chapters register no viewports in that mode. The remaining static callers are the format bench and tests, all
+device-less. So the instance form's users are new ones: an application photographing a tree at a size of its
+choosing, or one no window shows.
+
+Not done: the static form is still `OffscreenDraw` on a device of its own, so §6.1's engine-backed headless path
+is no nearer than it was; what changed is that both captures now go through one `offscreen(...)`, which is the
+piece that would move.
+
+The entry as it was:
 
 `GuiApp.capture` (`:996`) is static and constructs a whole second world: its own `VulkanInstance`, its own
 `VulkanDevice`, its own render pass, atlas and pipeline. That is the direct cause of the one `Diagnostics` report
@@ -1116,7 +1344,29 @@ drives an application rather than a window. Recorded here as the GUI half so the
 independently — the framework's sketched `Driver.open(shell, gui, controls, offset)` is the shape this would make
 unnecessary.
 
-### 6.10 Two smaller things, from reading the same files
+### 6.10 ~~Two smaller things, from reading the same files~~ — **Done** (2026-11-18)
+
+- **The buffer grows.** `CAPACITY_FLOATS` (5M floats, unchanged so nothing that fitted pays a grow) is where a
+  window starts; a frame that needs more doubles it, up to `MAX_CAPACITY_FLOATS`, eight times that (160 MB, about
+  a quarter of a million quads). Past the ceiling, or when the device refuses the bigger buffer, the frame
+  truncates as before and says so through `Diagnostics` (`GuiWindow.emit/overCapacity`, `.../growFailed`). One
+  `fit(vertexCount)` decides for both the frame and the offscreen capture. A grow makes the new buffer first,
+  waits the device idle, closes the old one and re-points the presenter (`configureDraw`; both presenters re-read
+  the binding every frame): a hitch on the frame that needed it, logarithmically rarely. On §6.6: the upload is
+  still `VertexBuffer.update(float[], int)` with the length from `fit`, so the upstream change that stops copying
+  out of `Canvas` changes where the floats come from and nothing here about size. `WindowSurfaceAndBufferTest`
+  pins the arithmetic. **Not exercised end to end:** no test draws 32 thousand quads into a real window, so the
+  grow itself has run in no test.
+- **Present support is asked per surface.** Every window on the swapchain path asks
+  `vkGetPhysicalDeviceSurfaceSupportKHR` for the device's queue family as its surface is made, before a
+  swapchain; one that cannot present is refused through `Diagnostics` (`GuiWindow/surfaceUnsupported`) and then
+  thrown, with the surface destroyed and the window closed, because a swapchain on it is undefined behaviour. The
+  call is made by hand (`SurfaceSupport`, through `VkLoader.instanceCommand`) because supirvast's
+  `VulkanInstance.surfaceSupported` is private: **upstream should make it public and this should call it.** A
+  window a `PresenterProvider` presents (DXGI, so every window on Windows) has no Vulkan surface and is not asked,
+  which also means the native half has not run on this machine; the decision half is in the same test.
+
+The entry as it was:
 
 - **The vertex buffer does not grow.** `GuiWindow.java:77`, `CAPACITY_FLOATS`, 16 MB — and its own comment says
   *"the real fix is a buffer that grows; until it does, `draw` degrades rather than throws."* Truncation is the

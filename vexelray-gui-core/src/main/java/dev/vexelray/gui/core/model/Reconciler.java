@@ -47,6 +47,10 @@ public final class Reconciler implements Mutation.Sink {
     // the caret is the standing example. layoutDirty implies geometryDirty; the converse doesn't hold, so a caret
     // move republishes the read-model without paying for a relayout (docs/reference/layout-read-model.md §2.3).
     private boolean geometryDirty = true;
+    // What a node says it is changed and nothing about where it is: a role, or an item's count, index or level
+    // (PropKey.describes). Nothing to recompute, only the read-models to republish, so a list whose count changed with
+    // no box moving is not described with the old count until something else happens to move.
+    private boolean semanticDirty;
     // Whether anything a frame would draw differently has changed since a frame was last drawn — the "something
     // changed" of render-on-change (docs/plans/frame-loop.md). Set only by an edit that actually changed the tree:
     // writing a prop the value it already has leaves it alone. Cleared by whoever draws, which is not the layout:
@@ -462,9 +466,18 @@ public final class Reconciler implements Mutation.Sink {
         return geometryDirty || layoutDirty;
     }
 
+    /**
+     * Whether only what a node says it is changed since the last publish ({@link PropKey#describes}): the read-models
+     * must be republished, with nothing to lay out or resolve first.
+     */
+    public boolean semanticDirty() {
+        return semanticDirty;
+    }
+
     public void clearDirty() {
         layoutDirty = false;
         geometryDirty = false;
+        semanticDirty = false;
     }
 
     /** Force a relayout next frame — used when scroll offsets change (which reposition without a tree mutation). */
@@ -866,6 +879,8 @@ public final class Reconciler implements Mutation.Sink {
                 layoutDirty = true;
             } else if (key.geometryAffecting()) {
                 geometryDirty = true;
+            } else if (key.describes()) {
+                semanticDirty = true;
             }
         }
     }

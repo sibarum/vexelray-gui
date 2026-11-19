@@ -66,6 +66,14 @@ public final class Nodes {
     }
 
     /**
+     * {@code chord} as key caps beside text {@code textRem} rem high, in {@code tint}: {@link ChordView}, the way a
+     * menu line says its chord, for an item that is a command (a command palette's row).
+     */
+    public Node chord(dev.vexelray.gui.core.input.Trigger chord, float textRem, dev.vexelray.gui.core.style.Role tint) {
+        return ChordView.of(gui, chord, textRem, tint);
+    }
+
+    /**
      * A small icon button on the item: a press is announced as {@link ListView.Chosen} with {@code action} and the
      * item, on the widget's own topic ({@link ListView#CHOSEN}), and the view does the work. Whether it is offered at
      * all, its icon and whether it can be pressed are the face's to decide per item, like everything else it draws.

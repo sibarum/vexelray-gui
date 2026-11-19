@@ -8,6 +8,7 @@ import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Theme;
 import dev.vexelray.gui.core.text.Span;
+import dev.vexelray.gui.core.text.Whitespace;
 import dev.vexelray.gui.demo.Chapter;
 import dev.vexelray.gui.demo.Console;
 import dev.vexelray.gui.demo.Stage;
@@ -156,7 +157,14 @@ public final class TextChapter implements Chapter {
                     notes.wordWrap(on);
                     console.note("word wrap " + (on ? "on" : "off"));
                 }),
-                Ui.toggle(gui, "Numbers: on", "Numbers: off", true, notes::lineNumbers)));
+                Ui.toggle(gui, "Numbers: on", "Numbers: off", true, notes::lineNumbers),
+                Ui.toggle(gui, "Blanks: on", "Blanks: off", false, on -> {
+                    // Whitespace marks: faint dots over indentation, trailing blanks and runs of two or more, but
+                    // not the single space between words. They measure nothing, so turning them on moves no
+                    // glyph. With wrap on, the blanks a wrap breaks at are dotted at the end of the row before it.
+                    notes.whitespace(on ? Whitespace.BOUNDARY : Whitespace.NONE);
+                    console.note("whitespace marks " + (on ? "on" : "off"));
+                })));
 
         return gui.column().width(Length.FILL).height(Length.FILL).gap(Ui.GAP)
                 .children(editor, tools);

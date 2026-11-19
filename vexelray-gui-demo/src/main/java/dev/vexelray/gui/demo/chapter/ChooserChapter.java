@@ -11,7 +11,13 @@ import dev.vexelray.gui.demo.Chapter;
 import dev.vexelray.gui.demo.Console;
 import dev.vexelray.gui.demo.Stage;
 import dev.vexelray.gui.demo.Ui;
+import dev.vexelray.canvas.Color;
+import dev.vexelray.gui.core.style.Hex;
+import dev.vexelray.gui.widget.Check;
+import dev.vexelray.gui.widget.Field;
 import dev.vexelray.gui.widget.Lattice;
+import dev.vexelray.gui.widget.NumberField;
+import dev.vexelray.gui.widget.RadioGroup;
 import dev.vexelray.gui.widget.Segment;
 import dev.vexelray.gui.widget.Select;
 import dev.vexelray.gui.widget.SelectionModel;
@@ -45,6 +51,10 @@ import java.util.function.DoubleFunction;
  * <p>The console separates the two events every chooser has and most conflate. Moving through the options prints
  * a <em>preview</em>; the popup closing on a choice prints one <em>commit</em>. Escape prints neither and puts
  * back what the popup opened with, which is why a preview can be free with itself.
+ *
+ * <p>The last card is the commit protocol ({@code Field}): a hex colour, a number and a slider's typed entry, each
+ * agreeing a value only on Enter or focus leaving and putting it back on Escape or nonsense — beside a
+ * {@code RadioGroup} and a select-all {@code Check} whose mixed state the application computes.
  */
 public final class ChooserChapter implements Chapter {
 
@@ -70,7 +80,8 @@ public final class ChooserChapter implements Chapter {
     public String blurb() {
         return "One of a handful with all of them on show, one of ten thousand behind a chevron, and several at "
                 + "once — which is the same control in a different mode, not a different control. And a number "
-                + "that may only rest on a lattice, with the lattice on the track.";
+                + "that may only rest on a lattice, with the lattice on the track. Then typed values that commit or "
+                + "revert, a radio group that is one tab stop, and a box with a third state.";
     }
 
     @Override
@@ -203,7 +214,125 @@ public final class ChooserChapter implements Chapter {
                         Ui.strip(gui, Ui.heading(gui, "Several of these — the same control, a different mode"),
                                 field(gui, "Tags", Length.rem(18), tags.node())),
                         numbers,
+                        commits(gui, console),
                         notes);
+    }
+
+    // ---- commit or revert --------------------------------------------------------------------------------------
+
+    /**
+     * Typed values, a radio group and a tri-state box: the commit protocol, and the two choosers whose invariants are
+     * about the keyboard and about a third state rather than about how they look.
+     */
+    private static Node commits(Gui gui, Console console) {
+        // A colour typed as hex: a Field of Color, the same protocol as a NumberField with a different T.
+        Field<Color> tint = new Field<>(gui, Hex.parse("#ff8800").orElseThrow(),
+                Field.Format.of(Hex::parse, Hex::format)).name("tint");
+        tint.node().width(Length.rem(7));
+        gui.mailbox(Field.CHANGED, tint.address(), c -> console.good("tint agreed: " + Hex.format((Color) c.value())));
+
+        NumberField width = new NumberField(gui, 1.5, 0.1, 0, 10).name("width");
+        gui.mailbox(NumberField.CHANGED, width.address(), c -> console.good("width agreed: " + c.value()));
+
+        // A slider with a typed entry beside it: two views of one value, each showing what the other agreed.
+        Slider level = new Slider(gui, 0.5f).lattice(Lattice.intervals(100));
+        Field<Integer> entry = new Field<>(gui, 50, Field.Format.of(ChooserChapter::percent, v -> v + "%"))
+                .clamp(v -> Math.clamp(v, 0, 100))
+                .step((v, direction) -> v + direction)
+                .name("level");
+        entry.node().width(Length.rem(4));
+        gui.mailbox(Field.CHANGED, entry.address(), c -> {
+            level.show((Integer) c.value() / 100f);
+            console.good("level typed: " + c.value() + "%");
+        });
+        gui.mailbox(Slider.CHANGED, level.address(), c -> entry.show((int) Math.round(c.value() * 100)));
+
+        Node typed = gui.row().width(Length.FILL).height(Length.AUTO).gap(Ui.GAP)
+                .alignItems(AlignItems.START).scroll(false, false)
+                .children(
+                        field(gui, "Tint (hex)", Length.rem(8), tint.node()),
+                        field(gui, "Width (0–10)", Length.rem(6), width.node()),
+                        field(gui, "Level", Length.grow(1), gui.row().width(Length.FILL).height(Length.AUTO)
+                                .gap(Length.rem(0.75f)).alignItems(AlignItems.CENTER).scroll(false, false)
+                                .children(level.node().width(Length.grow(1)), entry.node())));
+
+        RadioGroup<String> units = new RadioGroup<String>(gui)
+                .option("Millimetres", "mm").option("Centimetres", "cm").option("Inches", "in")
+                .name("units");
+        gui.mailbox(RadioGroup.CHANGED, units.address(), c -> console.good("units: " + c.value()));
+
+        // A select-all over three: mixed is the application's to say, because only it can see the three.
+        Check all = new Check(gui, "All subtitles", Check.State.OFF).name("all");
+        List<Check> each = List.of(
+                new Check(gui, "English", Check.State.ON).name("english"),
+                new Check(gui, "Deutsch", Check.State.OFF).name("deutsch"),
+                new Check(gui, "Français", Check.State.OFF).name("francais"));
+        Runnable summarise = () -> {
+            long on = each.stream().filter(Check::checked).count();
+            all.show(on == 0 ? Check.State.OFF : on == each.size() ? Check.State.ON : Check.State.MIXED);
+        };
+        summarise.run();
+        gui.mailbox(Check.CHANGED, all.address(), c -> {
+            // The box resolved by a click: checked from mixed, never unchecked. The three follow it.
+            each.forEach(one -> one.show(c.state()));
+            console.good("all subtitles: " + c.state().word());
+        });
+        for (Check one : each) {
+            gui.mailbox(Check.CHANGED, one.address(), c -> {
+                summarise.run();
+                console.note(c.check().substring(c.check().lastIndexOf('.') + 1) + ": " + c.state().word() + ", so all is " + all.state().word());
+            });
+        }
+        Node checks = gui.column().width(Length.AUTO).height(Length.AUTO).gap(Length.rem(0.25f))
+                .scroll(false, false)
+                .children(all.node(),
+                        gui.column().width(Length.AUTO).height(Length.AUTO).gap(Length.rem(0.25f))
+                                .padding(Length.rem(0), Length.rem(1.2f)).scroll(false, false)
+                                .children(each.stream().map(Check::node).toArray(Node[]::new)));
+
+        // Named, so a driver can reach each one by what it is rather than by a ref that means nothing next run.
+        gui.landmark("commit.tint", tint.node());
+        gui.landmark("commit.width", width.node());
+        gui.landmark("commit.level", entry.node());
+        gui.landmark("commit.units", units.node());
+        gui.landmark("commit.all", all.node());
+        gui.landmark("commit.english", each.get(0).node());
+        gui.landmark("commit.deutsch", each.get(1).node());
+        gui.landmark("commit.francais", each.get(2).node());
+
+        Node pickers = gui.row().width(Length.FILL).height(Length.AUTO).gap(Ui.GAP)
+                .alignItems(AlignItems.START).scroll(false, false)
+                .children(
+                        field(gui, "Units", Length.rem(10), units.node()),
+                        field(gui, "Subtitles", Length.rem(12), checks));
+
+        return Ui.strip(gui,
+                Ui.heading(gui, "Commit or revert"),
+                typed,
+                Ui.prose(gui, "What is on screen and what has been agreed are two things. Type half a colour into "
+                        + "Tint — #ff8 is not one yet — and nothing is judged until Enter or a click elsewhere; "
+                        + "type nonsense and the agreed value comes back; press Escape and it comes back without "
+                        + "committing. Up and Down step Width and Level, exactly, and each typed commit is one "
+                        + "Ctrl+Z. The slider and the entry beside it are two views of one value, and each only "
+                        + "shows what the other agreed."),
+                pickers,
+                Ui.prose(gui, "Tab reaches the units once, on the chosen one, and the next Tab leaves; the arrow "
+                        + "keys walk within them and choose as they go. Tick one subtitle and All goes mixed — "
+                        + "the application said so, because only it can see the three. Click a mixed All and it "
+                        + "checks, never unchecks."));
+    }
+
+    /** {@code "40"}, {@code "40%"} or {@code " 40 % "} as forty; anything else is no percentage. */
+    private static java.util.Optional<Integer> percent(String text) {
+        String s = text.strip();
+        if (s.endsWith("%")) {
+            s = s.substring(0, s.length() - 1).strip();
+        }
+        try {
+            return java.util.Optional.of(Integer.parseInt(s));
+        } catch (NumberFormatException e) {
+            return java.util.Optional.empty();
+        }
     }
 
     /** A captioned slider on {@code lattice}, with its value read out beside it in the caller's words. */

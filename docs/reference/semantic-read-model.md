@@ -53,6 +53,7 @@ snapshot does not describe, and `root()` gives a reader somewhere to start.
 | `hitInert`, `floating` | Pointer-transparent; placed by `floatAt` rather than by flow. |
 | `focusable`, `focused` | Whether it can take keyboard focus, and whether it holds it. |
 | `editable`, `text`, `caret`, `selectStart`, `selectEnd` | The text node's own state. |
+| `itemCount`, `itemIndex`, `itemLevel` | Where it stands in a collection: how many items a collection holds, an item's 0-based position among all of them, an item's depth. `-1` where undeclared — see §8. |
 
 Read it as a coalesced `State` via `Gui.semantics()`, or take the latest lock-free via `Gui.semanticSnapshot()`
 — the same two-door pattern `Gui.layout()` / `Gui.layoutSnapshot()` offers.
@@ -113,24 +114,35 @@ Declared by `-widget`:
 | `textfield` | `TextField`'s editable node |
 | `slider` | `Slider`'s track |
 | `tabs` / `tab` | `Tabs`' root / each header |
-| `tree` / `treeitem` | `TreeView`'s root / each row |
-| `list` / `listitem` | `ListView`'s root / each row — the words are an argument, see below |
-| `table` | `Table`'s root |
-| `row` | its header, and (via `ListView.roles`) each body row |
+| `tree` / `treeitem` | `TreeView`'s root / each row, which carries `itemLevel` (§8) |
+| `list` / `listitem` | `ListView`'s root, carrying `itemCount` / each realized row, carrying `itemIndex` (§8) — the words are an argument, see below |
+| `table` | `Table`'s root — no count of its own; the body's is the count (§8) |
+| `row` | its header, and (via `ListView.roles`) each body row, which carries `itemIndex` |
 | `columnheader` / `columngrip` | one header cell / the boundary a drag resizes it by |
-| `rowgroup` | the `ListView` a `Table` uses as its body |
+| `rowgroup` | the `ListView` a `Table` uses as its body, carrying `itemCount` |
+| `combobox` / `listbox` / `option` | `Select`'s control / its popup's `ListView`, carrying `itemCount` / each realized option, carrying `itemIndex` |
 | `menu` / `menuitem` | `ContextMenu`'s column / each row |
+| `menubar` / `menubar-item` | `MenuBar`'s row / each menu's target |
 | `tooltip`, `titlebar`, `popout` | those widgets' roots |
 | `colorpicker` | `ColorPicker`'s panel |
 | `colorpicker.field` / `.hue` / `.alpha` | its three draggable ramps |
 | `colorpicker.preview` / `.recents` / `.swatch` | the sample, the recents strip, each slot in it |
 | `switch` | `Toggle`'s track |
 | `segment` / `segment-option` | `Segment`'s bar / each cell |
+| `radiogroup` / `radio` | `RadioGroup`'s column / each option's row (only the chosen row is `focusable`: one tab stop) |
+| `radio.checked` / `radio.unchecked` | the dot in each option — its state, see below |
+| `checkbox` | `Check`'s row (box and label) |
+| `checkbox.checked` / `checkbox.unchecked` / `checkbox.mixed` | the mark in the box — its state, see below |
 | `swatches` / `swatch` | a `Property.swatches` column / each colour-map card in it |
 | `inspector`, `inspector-section`, `inspector-row` | `Inspector`'s panel, a section heading, one labelled row |
 | `inspector-card` / `inspector-card-head` | a folding card / the heading that folds it |
 | `rail`, `rail-item`, `rail-action` | `Rail`'s icon column, a page icon, a non-page action |
 | `rail-panel` / `rail-panel-head` | the panel beside it / its heading |
+| `toasts` / `status` | `Toasts`' stack / each toast: advisory, read without being focused, a live region |
+| `status` / `statusitem` | `StatusBar`'s strip / each slot — the same word as a toast's, for the same meaning |
+| `navigation` / `current` / `separator` | `Breadcrumb`'s bar / the place you are in / a chevron between segments |
+| `progressbar` | `Progress`'s track |
+| `button` | `Button`'s box, a chip (`Button.toggle`) included |
 
 **`ListView` and `Table` declare their parts now**, which was the easy half of the gap this section used to
 describe. Two decisions inside it are worth keeping:
@@ -143,18 +155,29 @@ describe. Two decisions inside it are worth keeping:
   and its rows are rows, not list items. The alternative was the composing widget declaring a second role over
   the top of the first, which is two nodes claiming to be the same row.
 
-**The hard half is still open.** A virtualised body has no node for a row that is off screen, so the honest
-description of a hundred-thousand-row list is not the thirty rows that happen to exist. That wants a role able
-to carry a count and a realized range — the same shape of problem as §6's hidden nodes, and for the same reason:
-"no such node" is not an answer. Until then a reader sees the rows in the window and no statement about the
-rest. Tracked in `todo.md` §4.9.
+**The hard half is closed too**, and not by a role. A virtualised body has no node for a row that is off screen,
+so the honest description of a hundred-thousand-row list is not the thirty rows that happen to exist. The list now
+says its count, and each row that exists says its place in it: §8.
 
-Declared by the demo (`Ui`): `button`, `toggle`. **There is no `Button` widget in the framework**, deliberately
-— `Ui` says why — so applications compose their own and declare the role themselves. That is the seam working as
-intended rather than a gap: `Node.role` is how an application says what it built. The demo's `toggle` and the
-framework's `switch` are two different things wearing similar words: the demo paints a text node that flips, and
-`Toggle` is the widget under **Widgets** in the README. A reader should not have to know which one it is looking
-at, and a later pass should reconcile the two words. Tracked in `todo.md` §4.9.
+**A state is published on the part that shows it.** `SemanticNode` has no checked, selected or mixed field, so
+`RadioGroup` and `Check` keep the stable word on the control (`radio`, `checkbox` — what a reader searches by) and
+put the state on the dot or mark inside it, whose role changes with it. That is a role naming a state rather than
+a thing, and it is a stopgap: a state field on `SemanticNode` is the honest shape, and when it exists these marks
+move onto it. A role changing after the first frame republishes the snapshot because `ROLE` is one of the props
+that describe a node (`PropKey.describes`, §8), without counting as geometry; before, a changed role was read as
+the old one until something unrelated relaid out.
+
+Declared by the demo (`Ui`): `button`, for its plain buttons and for its two-state one alike. The gallery composes
+those controls from bare nodes on purpose — `Ui` says why — and declares the role itself, which is the seam working as
+intended rather than a gap: `Node.role` is how an application says what it built.
+
+**One word, one thing (2026-11-18).** The demo's two-state control used to declare `toggle`, beside the framework's
+`switch`, so a reader of one tree met two words for what looked like one kind of thing, and could not tell from either
+which one it had. They are not one kind: the demo's is a button whose label names the value it flips to (*Row* /
+*Column*, *Wrap: on* / *Wrap: off*), which is a chip, and a pressed chip (`Button.toggle`) already declares `button`;
+`switch` is the on/off track `Toggle` draws. So the demo now says `button`, and `toggle` is no role. What neither word
+carries is whether the chip is pressed or the switch on: the snapshot has no checked or pressed field, and that is a
+value, not a role (`todo.md` §4.6, on what the read model does not hold).
 
 ## 6. Two things that will bite
 
@@ -181,3 +204,53 @@ in the tree at all", `visibleRect` for "and is any of it on screen".
 `LabelGeometryTest`: the snapshot exists so that something which is not the renderer can use it, and every claim
 that makes it usable is checkable today, with no such consumer present. The ones that are not checked are the
 ones that quietly stop being true.
+
+`CollectionSemanticsTest`, beside it, holds §8 to the same standard.
+
+## 8. Counts and places
+
+A virtualised container realizes a window of its items. Counting its children answers "how big is the window",
+and nothing in the tree answered "how big is the list" — the same failure as §6's hidden nodes, where "no such
+node" is the wrong answer to a question about something that exists. So a collection says its count, and every
+item that has a node says where it stands:
+
+| Field | On | Says | `Node` setter |
+|---|---|---|---|
+| `itemCount` | the node carrying the collection's role | how many items it holds — all of them, not how many have nodes | `itemCount(int)` |
+| `itemIndex` | the node carrying the item's role | its 0-based position among *all* the collection's items | `itemIndex(int)` |
+| `itemLevel` | the node carrying the item's role | its depth in a hierarchy, 0 at the top | `itemLevel(int)` |
+
+`-1` means undeclared; a negative passed to a setter clears it. ARIA is the model — `setsize` / `posinset`,
+`rowcount` / `rowindex`, `level` — with one deliberate difference: positions are 0-based, as `ListView`'s items and
+every index in this framework are, and a reader that wants ARIA's numbering adds one.
+
+**The realized range is not a field.** It is the indices present below the collection, which a reader reads off the
+items that exist, stopping at any collection nested inside — and that is all it could honestly be. A field saying
+`realized=40..72` would be a second statement of a fact the items already state, kept true by nobody. `tree` derives
+it as `count=100000 realized=40..72` (automation.md §5), and says `realized=3 in 0..9` rather than a range when the
+indices have a hole.
+
+**Honest, three ways, and each is the writer's to keep:**
+
+- **The count is the list's.** `ListView` writes `items.size()` on its own node, under the same lock and in the same
+  call that replaces the items, so a count and the rows built against it never come from two lists. An empty list
+  says `0`; a list that is shut and holds no rows still says its count, because its items have not gone anywhere.
+- **An index is the item's position in the list.** Written once, when the row is built, and true for the row's life,
+  because a row outlives nothing that moves its item: a scroll keeps a row at its index, and a sort, an insert or any
+  other new list goes through `ListView.items`, which drops every row and builds them again. A widget that kept rows
+  across a reorder would owe a rewrite of every index it moved; this one is never in that position.
+- **Nothing is published for a row that does not exist.** The fields are props on nodes, so an item with no node has
+  no index by construction — there is no list of indices kept anywhere that could drift from the rows.
+
+**Who declares it.** `ListView` — and so a `Table`'s body (`rowgroup` / `row`) and a `Select`'s popup (`listbox` /
+`option`), both of which are one. A `Table` declares no count on the `table` node: its header is a row too, and one
+count on the body is a statement with one meaning, where a second on the table would leave a reader to guess whether
+it included the header. `TreeView` declares `itemLevel` on each row, because its nesting does not state its depth (a
+row is its children's box's sibling, not its parent) and the indent is pixels; it declares no index or count, since
+it is not virtualised and every row it has is in the tree to be counted — a position among siblings would be a
+second, hand-maintained copy of the structure the snapshot already publishes.
+
+**A description is republished on its own.** None of these props, nor `role`, moves a box, so on their own they did
+not use to trigger a publish: a role written alone waited for something unrelated to move. `PropKey.describes()`
+marks them, and the reconciler's `semanticDirty` republishes both snapshots — at the shared version, as always (§3) —
+with nothing laid out or resolved first.

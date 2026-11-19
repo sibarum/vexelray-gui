@@ -375,7 +375,30 @@ public enum PropKey {
      * widgets this module has never heard of, and it must be able to say what they are without editing a core
      * enum. Nothing in core branches on the value, so an unrecognised role costs nothing.
      */
-    ROLE(false);
+    ROLE(false),
+    /**
+     * How many items the collection this node <b>is</b> holds — all of them, not how many have a node. An
+     * {@code Integer}, absent on anything that is not such a collection. Declared by a container that realizes only a
+     * window of its items ({@code ListView}), because there the count is the one fact a reader cannot get by counting
+     * children: the rows that are off screen do not exist (docs/reference/semantic-read-model.md §8).
+     *
+     * <p>Like {@link #ROLE}, affects nothing drawn, laid out or hit-tested, and core branches on nothing about it.
+     */
+    ITEM_COUNT(false),
+    /**
+     * Where in its collection the item this node is stands: its 0-based position among <em>all</em> the collection's
+     * items, not among the ones that have nodes. An {@code Integer}, absent on anything that is not such an item.
+     * Declared on the node that carries the item's role, by the container that knows the position, and only on an
+     * item that exists: a position is never published for a row that has no node (semantic-read-model.md §8).
+     */
+    ITEM_INDEX(false),
+    /**
+     * How deep in a hierarchy the item this node is sits: 0 at the top level. An {@code Integer}, absent on anything
+     * that is not such an item. {@code TreeView} declares it on each row, because its rows are nested in the tree but
+     * not at the depth they mean (each row is inside an entry inside its parent's children box), so counting ancestors
+     * would give the wrong answer (semantic-read-model.md §8).
+     */
+    ITEM_LEVEL(false);
 
     private final boolean layoutAffecting;
 
@@ -403,9 +426,21 @@ public enum PropKey {
      * therefore the baked caret x positions) is a function of it: moving the caret with an arrow key reflows
      * nothing, but it does move the view. {@link #H_ALIGN} and {@link #V_ALIGN} do too: the box keeps its size, but
      * the alignment indent is baked into each visual line's x positions, so the old indent would go on being drawn.
+     * {@link #ROLE} does not: it is in the semantic snapshot and nowhere in the geometry, so it republishes through
+     * {@link #describes()} without asking for a compute pass.
      */
     public boolean geometryAffecting() {
         return layoutAffecting || this == CARET || this == H_ALIGN || this == V_ALIGN;
+    }
+
+    /**
+     * Whether a change to this prop changes what the <b>semantic</b> read-model says about the node, and nothing
+     * else: what it is ({@link #ROLE}) and where it stands in its collection ({@link #ITEM_COUNT}, {@link #ITEM_INDEX},
+     * {@link #ITEM_LEVEL}). None of them moves a box, so without this a write of one alone would wait for some
+     * unrelated change to be published, and a reader would be told the old count until then.
+     */
+    public boolean describes() {
+        return this == ROLE || this == ITEM_COUNT || this == ITEM_INDEX || this == ITEM_LEVEL;
     }
 
     /**

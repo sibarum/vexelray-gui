@@ -720,6 +720,39 @@ public final class Node {
         return prop(PropKey.ROLE, role == null || role.isEmpty() ? null : role);
     }
 
+    /**
+     * Declare that this node is a collection of {@code count} items — all of them, whether or not each has a node.
+     * Negative clears it. Published as {@code SemanticNode.itemCount}; affects nothing drawn, laid out or hit-tested.
+     *
+     * <p>For a container that realizes a window of its items, where counting its children answers a different
+     * question: a {@code ListView} of a hundred thousand holds thirty rows, and says {@code 100000} here. Declared on
+     * the node that carries the collection's role. See docs/reference/semantic-read-model.md §8.
+     */
+    public Node itemCount(int count) {
+        return prop(PropKey.ITEM_COUNT, count < 0 ? null : count);
+    }
+
+    /**
+     * Declare this node's 0-based position among <em>all</em> the items of the collection it belongs to, on the node
+     * that carries the item's role. Negative clears it. Published as {@code SemanticNode.itemIndex}; affects nothing
+     * drawn, laid out or hit-tested.
+     *
+     * <p>Whoever writes it owns keeping it true: a node whose item moves (a sort, an insert above it) either has its
+     * index rewritten or is rebuilt. See docs/reference/semantic-read-model.md §8.
+     */
+    public Node itemIndex(int index) {
+        return prop(PropKey.ITEM_INDEX, index < 0 ? null : index);
+    }
+
+    /**
+     * Declare how deep in a hierarchy the item this node is sits, 0 at the top level, on the node that carries the
+     * item's role. Negative clears it. Published as {@code SemanticNode.itemLevel}. For a hierarchy whose node nesting
+     * is not its depth, as a {@code TreeView}'s is not. See docs/reference/semantic-read-model.md §8.
+     */
+    public Node itemLevel(int level) {
+        return prop(PropKey.ITEM_LEVEL, level < 0 ? null : level);
+    }
+
 
     /**
      * Declare what this node is to the window manager — the one thing a GUI drawing its own window chrome has to

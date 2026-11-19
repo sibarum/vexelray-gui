@@ -331,6 +331,7 @@ public final class Automation implements Commands {
                 // means the same thing tomorrow, and unlike an id it can be navigated to.
                 sb.append(" @").append(n.landmark());
             }
+            sb.append(place(sem, n));
             NodeLayout box = layout.node(id);
             if (box.present()) {
                 Rect r = box.rect();
@@ -365,6 +366,56 @@ public final class Automation implements Commands {
     }
 
     /**
+     * Where a node stands in a collection, as the snapshot says it (docs/reference/semantic-read-model.md §8):
+     * {@code count=N realized=a..b} on a collection, {@code index=i} and {@code level=l} on an item, or nothing.
+     *
+     * <p>The realized range is read off the items that exist below the collection — not descending into a collection
+     * nested inside it, whose items are its own — because that is all the snapshot can honestly say about it, and is
+     * exactly what an agent needs before it reaches for a row: whether the one it wants has a node yet. A set of
+     * indices with a hole in it is said as one ({@code realized=3 in 0..9}) rather than as a range it is not.
+     */
+    private static String place(SemanticSnapshot sem, SemanticNode n) {
+        StringBuilder sb = new StringBuilder();
+        if (n.itemCount() >= 0) {
+            sb.append(" count=").append(n.itemCount());
+            int[] seen = {Integer.MAX_VALUE, Integer.MIN_VALUE, 0};   // lowest, highest, how many
+            for (long child : n.children()) {
+                realized(sem, child, seen);
+            }
+            if (seen[2] == 0) {
+                sb.append(" realized=none");
+            } else if (seen[1] - seen[0] + 1 == seen[2]) {
+                sb.append(" realized=").append(seen[0]).append("..").append(seen[1]);
+            } else {
+                sb.append(" realized=").append(seen[2]).append(" in ").append(seen[0]).append("..").append(seen[1]);
+            }
+        }
+        if (n.itemIndex() >= 0) {
+            sb.append(" index=").append(n.itemIndex());
+        }
+        if (n.itemLevel() >= 0) {
+            sb.append(" level=").append(n.itemLevel());
+        }
+        return sb.toString();
+    }
+
+    private static void realized(SemanticSnapshot sem, long id, int[] seen) {
+        SemanticNode n = sem.node(id);
+        if (!n.present() || n.itemCount() >= 0) {
+            return;          // a collection inside this one: its items are its own
+        }
+        if (n.itemIndex() >= 0) {
+            seen[0] = Math.min(seen[0], n.itemIndex());
+            seen[1] = Math.max(seen[1], n.itemIndex());
+            seen[2]++;
+            return;          // an item's contents are not more items of this collection
+        }
+        for (long child : n.children()) {
+            realized(sem, child, seen);
+        }
+    }
+
+    /**
      * Refs whose role, name or <b>landmark</b> contains {@code query}, case-insensitively.
      *
      * <p>The landmark is matched and not merely displayed, and leaving it out was a hole rather than a
@@ -395,6 +446,7 @@ public final class Automation implements Commands {
             if (!n.landmark().isEmpty()) {
                 sb.append(" @").append(n.landmark());
             }
+            sb.append(place(sem, n));
             NodeLayout box = layout.node(n.id());
             if (box.present()) {
                 Rect r = box.rect();
@@ -1412,8 +1464,8 @@ public final class Automation implements Commands {
      * <p>The waiting is the whole command. {@link WindowControls#capture} is asynchronous and cannot report:
      * it posts to the frame loop and returns, so a {@code shot} that replied on return said {@code ok} for a
      * window that was minimized (no pixels, and {@code GuiWindow.capture} correctly declines), for a host whose
-     * capture sink does nothing, and for a write that failed and complained to {@code System.err} where no
-     * agent on a socket can see it. That is the failure mode §6 of automation.md exists to forbid, and it is
+     * capture sink does nothing, and for a write that failed — both of which the application says through
+     * {@code Diagnostics}, into its log, where no agent on a socket can see it. That is the failure mode §6 of automation.md exists to forbid, and it is
      * worse here than elsewhere: a photograph is the one command whose entire value is that its answer can be
      * looked at, so an {@code ok} naming a file that is not there is the instrument lying about the only thing
      * it was asked.

@@ -689,7 +689,7 @@ whether the run succeeded.
 
 | Command | Meaning |
 |---|---|
-| `tree` | The joined semantic + layout snapshot as an indented outline: ref, role, name, `@landmark`, box, plus `clipped to […]` / `offscreen` / `hidden` / `focused`. |
+| `tree` | The joined semantic + layout snapshot as an indented outline: ref, role, name, `@landmark`, box, plus `clipped to […]` / `offscreen` / `hidden` / `focused`. A collection that declares its count says `count=N realized=a..b` (or `realized=none`, or `realized=k in a..b` when the indices have a hole), and each item `index=i` and `level=l` where declared: a virtualised list's rows are a window, and this is how a line says so (semantic-read-model.md §8). `find` lines carry the same words. |
 | `find <text>` | Refs whose role, name or landmark contains the text, case-insensitively. |
 | `where` | Where the pointer is now. |
 | `go <landmark>` | The framework's own navigation: reveal whatever conceals it, scroll it into view, focus it. |

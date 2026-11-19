@@ -45,6 +45,12 @@ import java.util.List;
  * @param focusCause   how this node got focus, or {@code null} when it does not hold it
  * @param ringShown    whether the framework's focus ring is up around this node: it holds focus, and the ring
  *                     in force for it (its own or the theme's) shows for this way of arriving
+ * @param itemCount    how many items the collection this node is holds — all of them, not how many have nodes — or
+ *                     {@code -1} when it is not a collection that said so. A virtualised list's thirty rows are not
+ *                     its count; this is (docs/reference/semantic-read-model.md §8)
+ * @param itemIndex    this item's 0-based position among all its collection's items, or {@code -1}. Only an item
+ *                     that has a node has one, so the indices present under a collection are its realized range
+ * @param itemLevel    this item's depth in its hierarchy, 0 at the top level, or {@code -1} when undeclared
  */
 public record SemanticNode(
         long id,
@@ -66,12 +72,15 @@ public record SemanticNode(
         int selectStart,
         int selectEnd,
         FocusCause focusCause,
-        boolean ringShown) {
+        boolean ringShown,
+        int itemCount,
+        int itemIndex,
+        int itemLevel) {
 
     /** The value returned for a node this snapshot does not describe. */
     public static final SemanticNode ABSENT = new SemanticNode(
             -1L, -1L, List.of(), NodeKind.BOX, "", "", "",
-            false, false, false, false, false, false, false, null, -1, -1, -1, null, false);
+            false, false, false, false, false, false, false, null, -1, -1, -1, null, false, -1, -1, -1);
 
     public SemanticNode {
         children = List.copyOf(children);

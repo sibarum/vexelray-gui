@@ -327,7 +327,12 @@ public final class AutomationServer implements AutoCloseable {
         } catch (IOException e) {
             if (running) {
                 // One client going away is not the end of the session; the others, and the next, are still welcome.
-                LOG.warn("connection " + c.number + " ended: " + e.getMessage());
+                // Through Diagnostics, as every dropped capability is (todo §6.5); each one at debug.
+                dev.vexelray.diag.Diagnostics.dropped("AutomationServer.converse/ended",
+                        "the rest of a driver's connection (the first was connection " + c.number + ")",
+                        "it ended mid-session: " + e.getMessage() + ". Later connections that end this way say so"
+                                + " at debug on automation.server");
+                LOG.debug("connection {} ended: {}", c.number, e.getMessage());
             }
         } finally {
             release(c, "disconnect");

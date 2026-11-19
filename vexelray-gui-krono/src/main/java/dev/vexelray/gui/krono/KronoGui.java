@@ -125,6 +125,11 @@ public final class KronoGui implements AutoCloseable {
             public long nanos() {
                 return KronoGui.this.nanos();
             }
+
+            @Override
+            public Runnable after(String name, java.time.Duration delay, Runnable body) {
+                return KronoGui.this.after(name, new Dur(Math.max(0L, delay.toNanos())), body)::cancel;
+            }
         };
         Seams.of(gui).clock(clock);
     }
@@ -379,8 +384,17 @@ public final class KronoGui implements AutoCloseable {
      * happened, not the tail of whatever set it (atchung's {@code docs/correlation.md}).
      */
     public Scheduled after(Dur delay, Runnable body) {
+        return after("after", delay, body);
+    }
+
+    /**
+     * {@link #after(Dur, Runnable)} under a name: the one {@link #whyBusy()} gives while the wait is pending, and so
+     * the one an automation {@code settle} reports. What the tree's clock does for a widget's timed wait (a toast's
+     * timeout), which is bounded, unlike {@link #every}, but can still outlast a settle's patience.
+     */
+    public Scheduled after(String name, Dur delay, Runnable body) {
         Objects.requireNonNull(body, "body");
-        return spork("after", () -> {
+        return spork(Objects.requireNonNull(name, "name"), () -> {
             Time.advance(delay);
             Cause.begin(AFTER, body);
         });

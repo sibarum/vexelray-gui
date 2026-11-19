@@ -217,6 +217,34 @@ class KronoGuiTest {
         }
     }
 
+    /**
+     * A widget's timed wait (a toast's timeout) goes through the tree's clock: busy, under its own name, until it runs
+     * or is cancelled, and quiet after — so a settle waits it out or names it, and is never held by it forever.
+     */
+    @Test
+    @DisplayName("the tree clock's after() is named in whyBusy while it waits, and cancellable")
+    void theTreeClocksWaitIsNamedWhileItWaits() {
+        List<String> log = new ArrayList<>();
+        try (KronoGui krono = headless()) {
+            dev.vexelray.gui.core.spi.Clock clock = dev.vexelray.gui.core.spi.Seams.of(krono.gui()).clock();
+            Runnable cancel = clock.after("toast: saved", java.time.Duration.ofMillis(50), () -> log.add("fired"));
+            krono.tick(ms(16));
+            assertFalse(krono.isQuiescent(), "a pending wait keeps the timeline busy");
+            assertTrue(String.join("; ", krono.whyBusy()).contains("toast: saved"), krono.whyBusy().toString());
+            krono.tick(ms(80));
+            assertEquals(List.of("fired"), log);
+            assertTrue(krono.isQuiescent(), "and quiet once it has run");
+
+            Runnable second = clock.after("toast: undo", java.time.Duration.ofMillis(50), () -> log.add("second"));
+            krono.tick(ms(96));
+            second.run();
+            krono.tick(ms(200));
+            assertEquals(List.of("fired"), log, "cancelled means it never runs");
+            assertTrue(krono.isQuiescent(), "and nothing is left waiting");
+            cancel.run();   // after it ran: harmless
+        }
+    }
+
     @Test
     @DisplayName("every() is drift-free, and cancellable")
     void everyIsDriftFree() {

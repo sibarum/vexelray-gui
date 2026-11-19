@@ -130,6 +130,13 @@ Seams.of(gui).shortcut(Shortcut.of(Key.S, Modifier.CONTROL), app::save);   // ==
 - **Framework defaults are claims, not interception.** Tab/Shift+Tab traversal is registered as a `GLOBAL`
   claim by the dispatcher, so a focused multiline editor overrides it simply by claiming Tab at `FOCUSED`
   scope — no property, no special case, and core needs no knowledge of what a text field is.
+- **Shift+F10 opens the focused node's context menu**, the third framework default and the same kind of claim.
+  It asks the menu sources by the walk a right click uses, from the focused node up, and the presenter hangs the
+  menu from the lower left of that node's box as the layout last placed it. The pointer's position plays no part.
+  The presenter hears `MenuPresenter.presentFromKey`, so `ContextMenu` starts with its first line marked. It is not
+  a click: nothing is published on `clicks()` and no `onContextClick` hears it. A focused node that claims
+  Shift+F10 outranks it, as with Tab. The **Menu key** is not claimed, because tactroller has no `Key` for it yet.
+  §3.1 covers walking a menu once it is open.
 - Commands run on the worker executor like other handlers. The framework's own claims run inline on the
   GUI thread because they mutate dispatch state (focus); that variant is internal, not offered to apps.
 - Claims do **not** arm auto-repeat (§8.4), so a held Tab inserts one soft tab rather than a stream.
@@ -149,6 +156,32 @@ topic and the dispatcher is one subscriber among any number — so whatever want
 beside it. If observing could cancel, this would be `preventDefault` again with the synchronous assumption
 in tow. Authority lives in claims. (A resolved report of each press, `gui.keyRoutes()`, was removed in the v1
 sweep: nothing read it.)
+
+### 3.1 Menus from the keyboard
+
+A menu's keys are claims as well, taken while it is open and released when it closes, since a hidden node keeps
+its claims. `ContextMenu` claims Escape, Up, Down, Home, End, Enter, Numpad Enter, Right and Left at `VISIBLE`.
+`Select` uses the same pattern.
+
+- **One highlighted line.** Up and Down move the mark, skipping rules, headings and greyed lines, and wrap at
+  the ends. When the pointer rests on a line, the mark moves there too. So Enter always chooses the line that
+  looks chosen, whichever hand moved last.
+- **Where the mark starts.** A menu the pointer opened starts with nothing marked, and the first Down or Up
+  marks a line. A menu a key opened starts on its first line: Shift+F10 (§3), `TitleBar.open`, or a
+  `MenuBar`'s F10.
+- **Submenus.** Right or Enter on a line with a chevron opens its submenu and marks the submenu's first line.
+  Left closes the submenu and puts the mark back on the line that opened it.
+- **Across a `MenuBar`.** In a menu the bar dropped, two keys cross to the neighbouring menu, wrapping and
+  skipping empty ones. Right does so on a line that opens nothing. Left does so on the menu's own panel. The
+  bar lends this behaviour to the menu (`ContextMenu.across`), and the menu clears it on every opening and on
+  closing. A context menu's Left and Right are unchanged.
+- **The bar itself.** `MenuBar` claims F10 at `VISIBLE` for as long as it is in the tree. F10 drops its first
+  menu that has anything on it, and F10 again closes it. The bar's targets are not focusable, so Tab never
+  stops on them. **A lone Alt is not wired.** The dispatcher routes a modifier pressed alone nowhere, by design
+  (§2 of [keymap.md](keymap.md)). Making an Alt tap a trigger is a dispatcher decision, and nobody has made it.
+- **Nothing opens on hover.** A bar does not slide from one open menu to the next under the pointer; it waits
+  for a click. Within an open menu a submenu opens on a click, Right or Enter, never because the pointer rested
+  on its line, and an open submenu does not close because the pointer moved on. Pointing only moves the mark.
 
 ---
 

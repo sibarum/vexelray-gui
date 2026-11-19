@@ -69,6 +69,42 @@
             <artifactId>vexelray-gui-recorder</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Read by ConsoleGuardTest only, which looks at the applications and tools beside the framework too:
+             its allow-list names places in them, and an allowed place nobody looks at proves nothing. Declared,
+             like the ones above, for reactor ordering. The demo brings nfd, scroll and krono; the harness brings
+             file-icons. -->
+        <!-- In Bytecode.INSPECTED from the start but never declared here, so `-pl vexelray-gui-architecture -am`
+             in a fresh checkout failed every guard on its missing target/classes. -->
+        <dependency>
+            <groupId>dev.vexelray.gui</groupId>
+            <artifactId>vexelray-gui-automation-cli</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>dev.vexelray.gui</groupId>
+            <artifactId>vexelray-gui-demo</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>dev.vexelray.gui</groupId>
+            <artifactId>vexelray-gui-harness</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>dev.vexelray.gui</groupId>
+            <artifactId>vexelray-gui-format-bench</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>dev.vexelray.gui</groupId>
+            <artifactId>vexelray-gui-icons</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm</artifactId>

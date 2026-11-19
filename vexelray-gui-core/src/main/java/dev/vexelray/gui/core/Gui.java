@@ -1618,11 +1618,21 @@ public final class Gui implements AutoCloseable {
         try {
             workListener.run();
         } catch (Throwable t) {
-            if (!warnedWakeFailed) {
-                warnedWakeFailed = true;
-                LOG.warn("the onWork listener threw; frames may stop arriving "
-                        + "when nothing else wakes the loop", t);
-            }
+            wakeFailed("Gui.wake/onWorkThrew", t);
+        }
+    }
+
+    /**
+     * An {@code onWork} listener threw: the wake it was to deliver is lost, so frames may stop arriving. Said through
+     * {@link Diagnostics}, once per call site for the process, as every dropped capability is; the trace once per tree,
+     * at debug.
+     */
+    private void wakeFailed(String key, Throwable t) {
+        Diagnostics.dropped(key, "the wake an edit owed the loop",
+                "the onWork listener threw (" + t + "), so frames may stop arriving when nothing else wakes the loop");
+        if (!warnedWakeFailed) {
+            warnedWakeFailed = true;
+            LOG.debug("the onWork listener threw", t);
         }
     }
 
@@ -1992,7 +2002,8 @@ public final class Gui implements AutoCloseable {
             // The theme likewise: its focus ring decides ringShown.
             dev.vexelray.gui.core.input.FocusState focusNow = input.focusState();
             boolean focusMoved = !focusNow.equals(publishedFocus) || theme != publishedTheme;
-            if (geometryChanged || moving || offsetMoved || focusMoved || departing) {
+            // A role or an item's place in its collection written with nothing moved is still a different description.
+            if (geometryChanged || moving || offsetMoved || focusMoved || departing || reconciler.semanticDirty()) {
                 // Last of the compute phase, because it is a fact about the rects everything above just
                 // finished writing: displacement moves a node after layout placed it, and a clip resolved
                 // before that would describe a frame nobody sees.
@@ -2366,6 +2377,18 @@ public final class Gui implements AutoCloseable {
         }
 
         @Override
+        public dev.vexelray.gui.core.spi.Seams focus(long nodeId) {
+            input.focus(nodeId);
+            return this;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams holdRest() {
+            input.holdRest();
+            return this;
+        }
+
+        @Override
         public dev.vexelray.gui.core.spi.Seams onUndo(java.util.function.Consumer<dev.vexelray.gui.core.edit.UndoEvent> sink) {
             undoing.sink(sink);
             return this;
@@ -2404,11 +2427,7 @@ public final class Gui implements AutoCloseable {
                 try {
                     listener.run();
                 } catch (Throwable t) {
-                    if (!warnedWakeFailed) {
-                        warnedWakeFailed = true;
-                        LOG.warn("the onWork listener threw; frames may stop arriving "
-                                + "when nothing else wakes the loop", t);
-                    }
+                    wakeFailed("Gui.onWork/replayThrew", t);
                 }
             }
         }

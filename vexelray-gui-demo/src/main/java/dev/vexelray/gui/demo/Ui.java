@@ -95,11 +95,15 @@ public final class Ui {
      * on, a panel while off — and the theme shades whichever of those is current for hover and press. One
      * handler owns all the restyling and reads the toggle state together with the last interaction state, which
      * is what makes a flip that happens mid-hover repaint as hovered rather than as normal.
+     *
+     * <p>Its semantic role is {@code button}: it is a button whose label names the value it flips to, which is what a
+     * pressable chip ({@code Button.toggle}) is, and it declares the same word. {@code switch} is the on/off track
+     * ({@code Toggle}), and {@code toggle} is no role (semantic-read-model.md §5).
      */
     public static Node toggle(Gui gui, String on, String off, boolean initial, Consumer<Boolean> onChange) {
         AtomicBoolean value = new AtomicBoolean(initial);
         AtomicReference<InteractionState> last = new AtomicReference<>(InteractionState.NORMAL);
-        Node t = gui.text(initial ? on : off).role("toggle").width(Length.rem(8.5f)).height(Length.rem(2.5f))
+        Node t = gui.text(initial ? on : off).role("button").width(Length.rem(8.5f)).height(Length.rem(2.5f))
                 .corner(Length.rem(0.5f)).border(Length.rem(0.1f), Role.LINE)
                 .textSize(Length.rem(0.9375f))
                 .align(TextLayout.HAlign.CENTER, TextLayout.VAlign.MIDDLE)

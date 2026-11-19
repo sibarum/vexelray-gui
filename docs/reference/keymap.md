@@ -164,6 +164,26 @@ behaviour: the editor in a window of its own (registered as `app.window("keymap"
 it), wearing the main window's theme and client-drawn chrome. Never in `WindowInstrument.standard()`: an
 application without rebindable commands has nothing for it to open.
 
+### 4.2 The command palette
+
+`new CommandPalette(gui, keys)` declares one more action, `palette.open` ("Command palette", Ctrl+Shift+P until
+rebound), that floats a query over a `ListView` of every action a chord would reach from where the keyboard is, each
+with its first chord as it is now. Typing ranks (label prefix, word start, substring, letters in order, then id; ties
+in declared order), Up/Down move, Enter runs, Escape puts it away and gives the keyboard back. Choosing is
+`Action.run()`, the call the chord makes, so an action needs no chord at all to be reachable from the keyboard.
+
+- **What is offered is what a chord would reach**: application-wide actions, and an action narrowed by `within` only
+  while its node had focus (`FOCUSED`) or is in the tree (`VISIBLE`) and is not disabled. An action with no handler is
+  not offered, and nor is the palette's own.
+- **Up, Down, Enter and Escape are claimed at `VISIBLE` while it is up** and released when it goes, as `Select` does.
+- **Typing straight after the chord is never lost.** Opening holds the rest of the frame's input for the next
+  (`Seams.holdRest`), so the keys after the chord reach a palette that is in the tree and drawn; Up, Down and Enter
+  rank against the query as the field holds it, not as it was last heard; and Enter before the palette has been laid
+  out chooses nothing, since nobody saw what it would run.
+- **The query has a `History` of its own**, so what was typed to find a command is never what Ctrl+Z undoes next.
+- **Nothing moves**: the list is ten rows tall however many match, and the line under it is reserved.
+- One palette per keymap, opening in the `Gui` it was built for.
+
 ## 5. Not in this
 
 - **Multi-stroke sequences** (`Ctrl+K Ctrl+S`). A "chord" here is one modifier set and one key, the dispatcher's

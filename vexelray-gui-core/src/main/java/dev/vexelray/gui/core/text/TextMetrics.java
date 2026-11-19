@@ -90,11 +90,38 @@ public record TextMetrics(List<VisualLine> lines) {
      * <p>{@code number} is the 1-based <em>hard</em> line this visual line begins, or {@code 0} when it is the
      * continuation of a wrapped line and so carries no number. Baked in here rather than derived at draw time so
      * a consumer with no line-break data — a remote client rendering a snapshot — can still show a gutter.
+     *
+     * <p>{@code cells} is where a whitespace mark is drawn for each character from {@code start} to {@link #gapEnd}:
+     * the left edge of each one's cell and the right edge of the last, so {@code cells.length - 1} characters. On
+     * most lines it is {@code xs} itself. A soft wrap drops the blanks it broke at out of both rows
+     * ({@code TextLayout.breakLineSpans}), and they belong to the row before it, so that row's cells run on past
+     * its last caret over the dropped gap. Where the gap would run past the text area they are drawn
+     * closer together, with the row's own trailing blanks, between its last ink and the area's right edge. Only
+     * the marks are drawn there. The caret, the click and the selection still stop at {@code end}.
      */
-    public record VisualLine(int start, int end, float top, float height, float[] xs, int number) {
+    public record VisualLine(int start, int end, float top, float height, float[] xs, int number, float[] cells) {
+
+        /** A line with no dropped gap: its marks sit on its own caret boundaries. */
+        public VisualLine(int start, int end, float top, float height, float[] xs, int number) {
+            this(start, end, top, height, xs, number, xs);
+        }
 
         public float bottom() {
             return top + height;
+        }
+
+        /**
+         * One past the last character this line draws a mark for: {@code end}, plus the blanks a soft wrap dropped
+         * after it.
+         */
+        public int gapEnd() {
+            return start + cells.length - 1;
+        }
+
+        /** The mark-cell boundary before {@code offset}, for {@code offset} in {@code [start, gapEnd]} (clamped). */
+        public float cellX(int offset) {
+            int i = offset - start;
+            return cells[i < 0 ? 0 : Math.min(i, cells.length - 1)];
         }
 
         /** Absolute caret x for a character {@code offset} within (or clamped to) this line. */

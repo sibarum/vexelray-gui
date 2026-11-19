@@ -660,6 +660,14 @@ public abstract class Seams {
     public abstract String whatIsOwed();
 
     /**
+     * The reasons {@link Gui#hold} is held for, one line each, with a count when one is held more than once; empty
+     * when none is. The read side of the application's own "not done yet", for the automation driver's
+     * {@code settle}, which waits for this to be empty as it waits for {@link #frameOwed} to be false, and names
+     * what is left when it gives up. Safe from any thread; a new list each call.
+     */
+    public abstract java.util.List<String> holds();
+
+    /**
      * How long the loop may park before this tree's asked halves are next due: zero when one wants the next frame,
      * {@link Long#MAX_VALUE} when every one is at rest. A host takes the least of this and its own deadlines, so a part
      * that changes every second costs one frame a second and a still one none (frame-contract.md B).

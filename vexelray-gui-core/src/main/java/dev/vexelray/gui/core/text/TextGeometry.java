@@ -128,10 +128,47 @@ public final class TextGeometry {
             }
             boolean startsHardLine = i == 0 || spans.get(i - 1).hardBreak();
             int number = startsHardLine ? hardLine++ : 0;
+            // A soft wrap leaves the blanks it broke at between this span and the next; they are this row's.
+            int gapEnd = !span.hardBreak() && i + 1 < spans.size() ? spans.get(i + 1).start() : span.end();
+            float[] cells = gapEnd > span.end()
+                    ? gapCells(s, adv, span.start(), span.end(), gapEnd, xs, viewX + viewW, px)
+                    : xs;
             lines.add(new TextMetrics.VisualLine(span.start(), span.end(), contentTop + i * lineH, lineH, xs,
-                    number));
+                    number, cells));
         }
         n.textMetrics = new TextMetrics(lines);
+    }
+
+    /**
+     * The mark cells of a row that a soft wrap dropped {@code [end, gapEnd)} after: its own caret boundaries, then
+     * the gap's at the text's own advances, past the last caret. A row the breaker filled to the wrap width leaves
+     * the gap no room inside the text area, where an editor's clip would cut its marks off. Then the row's
+     * trailing blanks and the gap share the room from the row's last ink to the area's {@code right} edge, a
+     * quarter em apart at the least (twice the renderer's dot). Past that they are cut off, which only a run of
+     * blanks longer than the room can hold reaches.
+     */
+    static float[] gapCells(String s, float[] adv, int start, int end, int gapEnd, float[] xs, float right,
+                            float px) {
+        float[] cells = new float[gapEnd - start + 1];
+        System.arraycopy(xs, 0, cells, 0, xs.length);
+        float last = xs[xs.length - 1];
+        for (int k = end + 1; k <= gapEnd; k++) {
+            cells[k - start] = last + (adv[k] - adv[end]);
+        }
+        if (cells[cells.length - 1] <= right) {
+            return cells;
+        }
+        int tail = end;
+        while (tail > start && Whitespace.blank(s.charAt(tail - 1))) {
+            tail--;
+        }
+        float left = cells[tail - start];
+        int count = gapEnd - tail;
+        float pitch = Math.max(px * 0.25f, (right - left) / count);
+        for (int j = 0; j <= count; j++) {
+            cells[tail - start + j] = left + j * pitch;
+        }
+        return cells;
     }
 
     /**

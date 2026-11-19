@@ -197,6 +197,8 @@ public final class Gui implements AutoCloseable {
      * asked it was told "settled" while the click it had just sent was still being dispatched.
      */
     private final Owed owed = new Owed();
+    /** What the application has said is still in flight: {@link #hold}, read by {@code Seams.holds}. Any thread. */
+    private final Holds holds = new Holds();
     /** Whether a frame has ever finished, so the first one can pay the unit a new tree starts owing. GUI thread. */
     private boolean framed;
     /**
@@ -1651,6 +1653,36 @@ public final class Gui implements AutoCloseable {
     }
 
     /**
+     * Say this tree is not done: work is in flight that the frame loop and the clock cannot see, and a photograph
+     * taken now would catch it part-way. The automation driver's {@code settle} waits until every hold is let go
+     * ({@link #letGo}), and when it gives up it names the reasons still held (docs/reference/automation.md §5).
+     *
+     * <p>For work the application started for itself: a load on a thread of its own, a component that ticks to
+     * itself, a delivery still in a mailbox. {@code settle} already waits for the loop, its handlers and the clock,
+     * so a hold is for none of those. Take it when the work starts and let go when its result has been handed to the
+     * tree; the frame that draws the result is then the loop's to wait for.
+     *
+     * <p>Counted by name: two holds of one reason need two let-gos. Name it for what a person reading the refusal
+     * should look at ({@code "image: decoding"}, {@code "placement: delivery in flight"}). Safe from any thread, and
+     * costs nothing when no driver asks: nothing in the frame reads it.
+     */
+    @Stability(EXPERIMENTAL)
+    public Gui hold(String reason) {
+        holds.hold(reason);
+        return this;
+    }
+
+    /**
+     * Let go of one {@link #hold} of {@code reason}. A reason not held is ignored, so a component that lets go in a
+     * {@code finally} need not know whether its hold was taken.
+     */
+    @Stability(EXPERIMENTAL)
+    public Gui letGo(String reason) {
+        holds.letGo(reason);
+        return this;
+    }
+
+    /**
      * Attach the source that says how far behind its laid-out position each node is drawn — see
      * {@link LayoutMotion}. {@link LayoutMotion#NONE} (the default) draws everything exactly where layout put it.
      *
@@ -2476,6 +2508,11 @@ public final class Gui implements AutoCloseable {
         @Override
         public String whatIsOwed() {
             return owed.describe();
+        }
+
+        @Override
+        public java.util.List<String> holds() {
+            return holds.describe();
         }
 
         @Override

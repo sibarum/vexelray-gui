@@ -126,6 +126,10 @@ Declared by `-widget`:
 | `colorpicker.preview` / `.recents` / `.swatch` | the sample, the recents strip, each slot in it |
 | `switch` | `Toggle`'s track |
 | `segment` / `segment-option` | `Segment`'s bar / each cell |
+| `radiogroup` / `radio` | `RadioGroup`'s column / each option's row (only the chosen row is `focusable`: one tab stop) |
+| `radio.checked` / `radio.unchecked` | the dot in each option — its state, see below |
+| `checkbox` | `Check`'s row (box and label) |
+| `checkbox.checked` / `checkbox.unchecked` / `checkbox.mixed` | the mark in the box — its state, see below |
 | `swatches` / `swatch` | a `Property.swatches` column / each colour-map card in it |
 | `inspector`, `inspector-section`, `inspector-row` | `Inspector`'s panel, a section heading, one labelled row |
 | `inspector-card` / `inspector-card-head` | a folding card / the heading that folds it |
@@ -142,6 +146,14 @@ describe. Two decisions inside it are worth keeping:
 - **The words are an argument** (`ListView.roles(container, item)`), because a `Table`'s body is one of these
   and its rows are rows, not list items. The alternative was the composing widget declaring a second role over
   the top of the first, which is two nodes claiming to be the same row.
+
+**A state is published on the part that shows it.** `SemanticNode` has no checked, selected or mixed field, so
+`RadioGroup` and `Check` keep the stable word on the control (`radio`, `checkbox` — what a reader searches by) and
+put the state on the dot or mark inside it, whose role changes with it. That is a role naming a state rather than
+a thing, and it is a stopgap: a state field on `SemanticNode` is the honest shape, and when it exists these marks
+move onto it. A role changing after the first frame needed one fix in core to be seen at all: `ROLE` now counts as
+geometry-affecting (`PropKey.geometryAffecting`), so writing it republishes the snapshot; before, a changed role
+was read as the old one until something unrelated relaid out.
 
 **The hard half is still open.** A virtualised body has no node for a row that is off screen, so the honest
 description of a hundred-thousand-row list is not the thirty rows that happen to exist. That wants a role able

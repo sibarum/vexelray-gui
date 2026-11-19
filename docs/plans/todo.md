@@ -1076,7 +1076,35 @@ throw, and a Javadoc explaining that 3 components is refused deliberately rather
 ours is in another repo and was out of its reach.
 
 
-### 6.8 The capture builds its own device, and that is why viewports come out blank
+### 6.8 ~~The capture builds its own device, and that is why viewports come out blank~~ — **Done** (2026-11-18)
+
+`GuiApp.capture(Gui, int, int, String)` and `capture(Gui, int, int, Color, String)` are instance methods that settle
+and lay the tree out as the static form does and draw it on the application's own device, atlases and canvas
+shader, on the page colour or a given one. The static and instance forms share one private `offscreen(...)` — the
+render pass, tables, vertex buffer, pipeline and group passes made for the frame and closed after it — and differ
+only in whose device, fonts and images they hand it. Main thread only: called off the loop's thread (or, before
+`run`, off the thread that made the application) it throws rather than touch the device. Not a `Gui` member, so no
+`@Stability` row; `GuiApp` is not one of the four marked types.
+
+`CaptureOnDeviceTest` (harness) proves it: a 32×32 target from `app.viewport`, cleared to magenta, shown by a node
+in a tree no window shows, comes out magenta in the instance capture with no `foreignDevice` report; the same tree
+through the static capture comes out blue there and reports it; and an off-thread call is refused.
+
+**Routing the callers turned out to need nothing, and that is worth saying plainly.** None of the three the entry
+named was on the static path while an application runs. The automation `shot`, the title bar's screenshot and
+`SaveScreenshot` all go through a window's controls to `GuiWindow.capture`, which reads back the frame the window
+presented — on the application's device already, offscreen fallback included. The recorder taps presented frames
+(`WindowControls.tap`), same device. The demo's `--capture` and `--capture-zoom` run with **no** application — they
+return before `new GuiApp` — so they are the genuinely device-less case the static overload stays for, and their
+chapters register no viewports in that mode. The remaining static callers are the format bench and tests, all
+device-less. So the instance form's users are new ones: an application photographing a tree at a size of its
+choosing, or one no window shows.
+
+Not done: the static form is still `OffscreenDraw` on a device of its own, so §6.1's engine-backed headless path
+is no nearer than it was; what changed is that both captures now go through one `offscreen(...)`, which is the
+piece that would move.
+
+The entry as it was:
 
 `GuiApp.capture` (`:996`) is static and constructs a whole second world: its own `VulkanInstance`, its own
 `VulkanDevice`, its own render pass, atlas and pipeline. That is the direct cause of the one `Diagnostics` report

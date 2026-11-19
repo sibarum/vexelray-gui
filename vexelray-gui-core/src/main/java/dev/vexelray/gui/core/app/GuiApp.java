@@ -192,6 +192,8 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     private final java.util.concurrent.atomic.AtomicBoolean wakePosted = new java.util.concurrent.atomic.AtomicBoolean();
     /** The thread running {@link #run}, so a wake can tell the loop asking itself from another thread asking it. */
     private volatile Thread loopThread;
+    /** The thread that made the device: the main thread until {@link #run} names one, and the same one in practice. */
+    private final Thread constructedOn = Thread.currentThread();
     /** The loop asked itself for its next frame this pass: owed at the ceiling's next slot. Loop thread only. */
     private boolean selfWake;
     /** What the loop has done, as {@link LoopCounters} reports it; this application's methods of that name read it. */
@@ -2166,7 +2168,9 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
 
     /**
      * Reconcile + lay out {@code gui} at {@code width}×{@code height}, render one frame, and write a PNG — in
-     * vexelray-text's standard fonts.
+     * vexelray-text's standard fonts, on a device of its own. For a tree that shows {@link #viewport}s, an
+     * application that is running uses its own {@link #capture(Gui, int, int, String)}: their content is on its
+     * device, not this one.
      */
     public static void capture(Gui gui, int width, int height, float bgR, float bgG, float bgB, String path)
             throws IOException {
@@ -2208,6 +2212,52 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     }
 
     /**
+     * Reconcile + lay out {@code gui} at {@code width}×{@code height}, render one frame <b>on this application's own
+     * device</b>, in its fonts and its canvas shader, and write a PNG. The background is the tree's page colour.
+     *
+     * <p><b>Why an instance form.</b> The static {@link #capture(Gui, int, int, float, float, float, String)} builds a
+     * device of its own, and a descriptor set means nothing to a device other than the one that allocated it: a tree
+     * holding a viewport from {@link #viewport} came out correct about every panel and blank exactly where the
+     * marched content was, with {@code GuiApp.bind/foreignDevice} said once (todo §6.8). Here the tree is drawn on
+     * the device its images were made on, so what they show is in the picture. The static form stays for the case
+     * with no application at all.
+     *
+     * <p><b>Main thread only</b>, like everything Vulkan here: call it from the loop's thread (from a task given to
+     * {@link #post}, say), or before {@link #run} from the thread that made this application. Anywhere else is
+     * refused. It settles the tree first as the static form does, so a tree that a window also shows is laid out at
+     * this size for the picture and again at the window's on that window's next frame. To photograph a window as it
+     * is presented, use its controls' {@link WindowControls#capture} instead, which reads the frame back.
+     */
+    public void capture(Gui gui, int width, int height, String path) throws IOException {
+        capture(gui, width, height, Seams.of(gui).drawnTheme().color(dev.vexelray.gui.core.style.Role.PAGE), path);
+    }
+
+    /** As {@link #capture(Gui, int, int, String)}, on a {@code background} of the caller's choosing. */
+    public void capture(Gui gui, int width, int height, dev.vexelray.canvas.Color background, String path)
+            throws IOException {
+        Thread main = loopThread != null ? loopThread : constructedOn;
+        if (Thread.currentThread() != main) {
+            throw new IllegalStateException("GuiApp.capture draws on the application's device, which is the main"
+                    + " thread's (" + main.getName() + "), and was called on " + Thread.currentThread().getName()
+                    + ": post it");
+        }
+        TextFaces faces = fonts.faces();
+        Seams.of(gui).frame(width, height, faces);
+        settle(gui, width, height, faces);
+        RetainedNode root = Seams.of(gui).frame(width, height, faces);
+        byte[] rgba;
+        try (Zone z = Probe.zone(Lane.FRAME, "capture on device")) {
+            rgba = offscreen(instance, device, fonts, images, width, height,
+                    background.r(), background.g(), background.b(), canvas -> {
+                        if (root != null) {
+                            TreeRenderer.emit(root, canvas, faces, gui);
+                        }
+                    }, null);
+        }
+        PngWriter.write(rgba, width, height, Path.of(path));
+    }
+
+    /**
      * One frame of whatever {@code emit} draws into a fresh canvas, on a device of its own, as RGBA: the drawing half
      * of {@link #capture}. The canvas is emitted once the device is up, because it names its looks in that device's
      * table. Package-private so a test can draw a canvas no widget draws yet.
@@ -2233,46 +2283,63 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
             VulkanInstance.DeviceSelection sel = instance.selectGraphicsDevice()
                     .orElseThrow(() -> new IllegalStateException("no graphics device"));
             try (VulkanDevice device = new VulkanDevice(instance.handle(), sel);
-                 VulkanRenderPass rp = new VulkanRenderPass(device, Vk.FORMAT_R8G8B8A8_UNORM,
-                         Vk.IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
                  FontAtlases fonts = FontAtlases.upload(device, faces);
-                 DeviceImages images = new DeviceImages(device, canvasShader, null);
-                 ShadeletTables tables = new ShadeletTables(device)) {
-                Canvas canvas = new Canvas(width, height);
-                canvas.looks(images.looks());
-                canvas.begin();
-                emit.accept(canvas);
-                int vertexCount = canvas.vertexCount();
-                List<Canvas.Run> runs = canvas.runs();
-                tables.upload(images.looks(), canvas);
-                try (VertexBuffer vb = new VertexBuffer(device, canvas.toVertexArray());
-                     GraphicsPipeline pipeline = new GraphicsPipeline(device, rp.handle(), width, height,
-                             CanvasShader.vertex().spirv(), "main", images.fragment().spirv(), "main",
-                             canvasConfig(fonts.first(), images.placeholder(), tables.buffer(), false))) { // fixed viewport: offscreen, no resize
-                    // The same run list the windowed path walks, so a tree holding images captures to PNG exactly as
-                    // it presents — which is what makes the image kind checkable without a window. Groups drawn apart
-                    // are given their targets first, as a window gives them.
-                    try (GroupPasses groups = new GroupPasses(device, images, fonts.first(), fonts.textures(), tables)) {
-                        dev.vexelray.vulkan.present.Recorder grouped = groups.prepare(canvas, vertexCount, vb.handle());
-                        List<WindowedPresenter.Run> bound = bind(runs, vertexCount, images, fonts.textures());
-                        dev.vexelray.vulkan.present.Recorder pre = DeviceImages.then(images.takeLandings(), grouped);
-                        if (gpuMillis == null) {
-                            return OffscreenDraw.toRgba(device, rp.handle(), pipeline, width, height, vb.handle(),
-                                    fonts.first().descriptorSet(), tables.buffer().descriptorSet(), bound,
-                                    bgR, bgG, bgB, 1f, pre);
-                        }
-                        byte[] rgba = null;
-                        try (dev.vexelray.vulkan.present.GpuTimer timer =
-                                     new dev.vexelray.vulkan.present.GpuTimer(instance.handle(), device)) {
-                            for (int i = 0; i < gpuMillis.length; i++) {
-                                rgba = OffscreenDraw.toRgba(device, rp.handle(), pipeline, width, height, vb.handle(),
-                                        fonts.first().descriptorSet(), tables.buffer().descriptorSet(), bound,
-                                        bgR, bgG, bgB, 1f, pre, timer);
-                                gpuMillis[i] = timer.millis();
-                            }
-                        }
-                        return rgba;
+                 DeviceImages images = new DeviceImages(device, canvasShader, null)) {
+                return offscreen(instance, device, fonts, images, width, height, bgR, bgG, bgB, emit, gpuMillis);
+            }
+        }
+    }
+
+    /**
+     * One frame of whatever {@code emit} draws, offscreen, on {@code device} with its {@code fonts} and {@code images}:
+     * the drawing both captures share. The static one brings a device of its own; the instance one passes this
+     * application's, which is the whole difference between a viewport that comes out and one that comes out blank
+     * (todo §6.8). The pass, pipeline, buffers and tables are made for the frame and closed after it; the device,
+     * fonts and images are the caller's and are left as they were.
+     */
+    private static byte[] offscreen(VulkanInstance instance, VulkanDevice device, FontAtlases fonts,
+                                    DeviceImages images, int width, int height, float bgR, float bgG, float bgB,
+                                    java.util.function.Consumer<Canvas> emit, double[] gpuMillis) {
+        try (VulkanRenderPass rp = new VulkanRenderPass(device, Vk.FORMAT_R8G8B8A8_UNORM,
+                     Vk.IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+             ShadeletTables tables = new ShadeletTables(device)) {
+            Canvas canvas = new Canvas(width, height);
+            canvas.looks(images.looks());
+            canvas.begin();
+            emit.accept(canvas);
+            int vertexCount = canvas.vertexCount();
+            List<Canvas.Run> runs = canvas.runs();
+            tables.upload(images.looks(), canvas);
+            float[] vertices = canvas.toVertexArray();
+            // A buffer of no size is not a buffer Vulkan will make, and a tree that emits nothing is still a picture.
+            try (VertexBuffer vb = new VertexBuffer(device, Math.max(1, vertices.length));
+                 GraphicsPipeline pipeline = new GraphicsPipeline(device, rp.handle(), width, height,
+                         CanvasShader.vertex().spirv(), "main", images.fragment().spirv(), "main",
+                         canvasConfig(fonts.first(), images.placeholder(), tables.buffer(), false))) { // fixed viewport: offscreen, no resize
+                vb.update(vertices);
+                // The same run list the windowed path walks, so a tree holding images captures to PNG exactly as
+                // it presents — which is what makes the image kind checkable without a window. Groups drawn apart
+                // are given their targets first, as a window gives them.
+                try (GroupPasses groups = new GroupPasses(device, images, fonts.first(), fonts.textures(), tables)) {
+                    dev.vexelray.vulkan.present.Recorder grouped = groups.prepare(canvas, vertexCount, vb.handle());
+                    List<WindowedPresenter.Run> bound = bind(runs, vertexCount, images, fonts.textures());
+                    dev.vexelray.vulkan.present.Recorder pre = DeviceImages.then(images.takeLandings(), grouped);
+                    if (gpuMillis == null) {
+                        return OffscreenDraw.toRgba(device, rp.handle(), pipeline, width, height, vb.handle(),
+                                fonts.first().descriptorSet(), tables.buffer().descriptorSet(), bound,
+                                bgR, bgG, bgB, 1f, pre);
                     }
+                    byte[] rgba = null;
+                    try (dev.vexelray.vulkan.present.GpuTimer timer =
+                                 new dev.vexelray.vulkan.present.GpuTimer(instance.handle(), device)) {
+                        for (int i = 0; i < gpuMillis.length; i++) {
+                            rgba = OffscreenDraw.toRgba(device, rp.handle(), pipeline, width, height, vb.handle(),
+                                    fonts.first().descriptorSet(), tables.buffer().descriptorSet(), bound,
+                                    bgR, bgG, bgB, 1f, pre, timer);
+                            gpuMillis[i] = timer.millis();
+                        }
+                    }
+                    return rgba;
                 }
             }
         }
@@ -2367,7 +2434,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
      * it cannot, say so before falling back to the placeholder.
      *
      * <p>A descriptor set means nothing to a device other than the one that allocated it, and the case that
-     * arises in practice is {@link #capture}: it builds its own device and then walks a tree the application
+     * arises in practice is the static {@link #capture(Gui, int, int, float, float, float, String)}: it builds its own device and then walks a tree the application
      * built against a window's. Anything in that tree with an {@code IMAGE} prop bound to a target from the
      * other device is unbindable here.
      *
@@ -2375,7 +2442,8 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
      * of a tree holding a marched viewport came out correct about every panel, label and border and blank
      * exactly where the content was. That is a screenshot which looks like a screenshot — the one failure a
      * reader has no reason to investigate, because nothing about it suggests a question was asked and declined.
-     * One line of stderr is the whole difference between a puzzling afternoon and a known limitation.
+     * One warning is the whole difference between a puzzling afternoon and a known limitation. An application that
+     * is running has no reason to meet it: its own {@link #capture(Gui, int, int, String)} draws on its device.
      *
      * <p>Keyed per call site rather than per image: this runs once per run per frame, and a capture holding
      * three viewports has one thing wrong with it, not three.

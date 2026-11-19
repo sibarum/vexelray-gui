@@ -120,6 +120,8 @@ public final class CommandPalette implements AutoCloseable {
     private volatile List<Entry> offered = List.of();
     /** The status line as last written, so writing it again can be skipped. */
     private volatile String said = "";
+    /** The query the list was last ranked against; null when it must be ranked afresh, as at each opening. */
+    private volatile String filtered;
 
     /** A palette over {@code keymap}'s actions in {@code gui}, opened by {@link #DEFAULT_CHORD}. */
     public CommandPalette(Gui gui, Keymap keymap) {
@@ -254,6 +256,7 @@ public final class CommandPalette implements AutoCloseable {
         }
         before = Seams.of(gui).focusState().nodeId();
         offered = reachable();
+        filtered = null;
         if (!attached) {
             attached = true;
             gui.root().append(panel);
@@ -266,6 +269,10 @@ public final class CommandPalette implements AutoCloseable {
         field.text("");
         filter("");
         gui.focus(field.node());
+        // The keys typed straight after the chord are for the query, which reaches the tree only when this frame's
+        // edits are drained: held to the next frame, they arrive at a palette that is there and drawn, rather than at
+        // whatever had the keyboard or at a field the tree does not hold yet.
+        Seams.of(gui).holdRest();
     }
 
     /** Put the palette away without running anything, and hand the keyboard back — Escape. */
@@ -287,6 +294,10 @@ public final class CommandPalette implements AutoCloseable {
 
     /** Enter: the match under the cursor, if there is one. With none, Enter does nothing and the palette stays. */
     private void chooseLead() {
+        if (!panel.layout().present()) {
+            return;   // not laid out since it opened: never run a command the person could not have seen offered
+        }
+        caughtUp();
         Entry lead = list.selection().one();
         if (lead != null) {
             choose(lead);
@@ -362,6 +373,7 @@ public final class CommandPalette implements AutoCloseable {
 
     /** Move the cursor {@code by} rows, stopping at either end, and keep it in sight. */
     private void step(int by) {
+        caughtUp();
         SelectionModel.Order<Entry> order = list.order();
         if (order.size() == 0) {
             return;
@@ -374,11 +386,25 @@ public final class CommandPalette implements AutoCloseable {
 
     // ------------------------------------------------------------------ what is on offer
 
+    /**
+     * Rank against the query as the field holds it now, if the list was ranked against anything else. Keys typed in
+     * one burst reach the field in the dispatch, but its change is heard after the dispatch, so an Enter or a Down in
+     * the same burst would otherwise act on the list as it stood before the letters: Enter would run the top of a
+     * list nobody had narrowed.
+     */
+    private void caughtUp() {
+        String now = field.text();
+        if (!now.equals(filtered)) {
+            filter(now);
+        }
+    }
+
     /** The query changed: rank what is on offer against it, and put the cursor on the best. */
     private void filter(String query) {
-        if (!open) {
-            return;
+        if (!open || query.equals(filtered)) {
+            return;   // already ranked against this: hearing it again must not move the cursor back to the top
         }
+        filtered = query;
         List<Entry> matches = CommandMatch.ranked(query, offered, e -> e.action().label(), e -> e.action().id());
         list.items(matches);
         if (matches.isEmpty()) {

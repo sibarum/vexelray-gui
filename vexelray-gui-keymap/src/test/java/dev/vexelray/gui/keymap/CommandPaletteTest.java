@@ -117,6 +117,47 @@ class CommandPaletteTest {
         }
     }
 
+    /**
+     * Regression (found driving the demo): the chord, the query and Enter arriving in one burst, with no frame
+     * between them, as a person who types the chord and goes straight on does. The query must get every character,
+     * and Enter must choose what they matched — never the top of the unfiltered list.
+     */
+    @Test
+    void typingStraightAfterTheChordIsNeverLost() {
+        try (Headless h = new Headless()) {
+            Fixture f = fixture(h);
+
+            h.down(Key.LEFT_CONTROL).down(Key.LEFT_SHIFT).down(Key.P).up(Key.P).up(Key.LEFT_SHIFT)
+                    .up(Key.LEFT_CONTROL);
+            h.chars("open");
+            h.down(Key.ENTER).up(Key.ENTER);
+            for (int i = 0; i < 6; i++) {
+                h.frame();
+            }
+
+            assertEquals(List.of("open"), f.log(), "the typed match, not Save at the top");
+            assertFalse(f.palette().isOpen());
+            assertEquals("", f.editor().text(), "and not one character reached the editor underneath");
+        }
+    }
+
+    /** Enter before the palette has ever been laid out chooses nothing: nobody could have seen what it would run. */
+    @Test
+    void enterBeforeThePaletteIsDrawnChoosesNothing() {
+        try (Headless h = new Headless()) {
+            Fixture f = fixture(h);
+
+            f.palette().open();   // from a menu, say: no chord, so nothing held
+            h.down(Key.ENTER).up(Key.ENTER).frame();
+
+            assertEquals(List.of(), f.log());
+            assertTrue(f.palette().isOpen());
+
+            h.chord(Key.ENTER);   // drawn now, and Enter means what it says
+            assertEquals(List.of("save"), f.log());
+        }
+    }
+
     @Test
     void downMovesTheCursorAndEnterRunsWhatItIsOn() {
         try (Headless h = new Headless()) {

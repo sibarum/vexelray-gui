@@ -362,6 +362,16 @@ public abstract class Seams {
     public abstract Seams focus(long nodeId);
 
     /**
+     * Hold back the rest of this frame's input until the start of the next frame's dispatch, in order: what a claim's
+     * command calls when it puts up something the keys after it are meant for (a palette, a find bar). What it shows
+     * reaches the tree when this frame's edits are drained, and is drawn; the keys typed straight after the chord then
+     * arrive at it, rather than at whatever the tree held before. A declared binding that sends a message does this
+     * already ({@code Gui.claim} with a sender); this is the same hold for a widget's own command. Call it from the
+     * dispatch only — a claim's command, a key handler — where it costs the keys after it one frame.
+     */
+    public abstract Seams holdRest();
+
+    /**
      * Hear what every {@link #undo}/{@link Gui#redo} in this tree came to, on a handler thread — the seam a
      * presenter hangs on to turn a failure into a prompt or a cue. One sink; installing another replaces it.
      */

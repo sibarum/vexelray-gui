@@ -6,6 +6,10 @@ import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
+import dev.vexelray.gui.core.layout.SemanticSnapshot;
+import dev.vexelray.gui.core.model.SemanticNode;
+import dev.vexelray.gui.core.nav.Address;
+import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Type;
 import dev.vexelray.gui.core.style.Density;
@@ -14,6 +18,8 @@ import dev.vexelray.gui.icons.IconView;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -58,6 +64,8 @@ public final class Breadcrumb<T> {
     private final WidgetName name;
     private volatile int maxSegments = 6;
     private List<T> chain = List.of();
+    /** What a press goes on to do after publishing: nothing, unless this is a {@link #following} projection. */
+    private volatile Consumer<T> go = item -> { };
 
     /** An empty breadcrumb; {@code label} says how an item reads. */
     public Breadcrumb(Gui gui, Function<T, String> label) {
@@ -95,6 +103,97 @@ public final class Breadcrumb<T> {
 
     private void navigated(T item) {
         gui.bus().publish(NAVIGATED, new Navigated(name.address(), item));
+        go.accept(item);
+    }
+
+    // --- a projection of the read model ----------------------------------------------------------------------------
+
+    /**
+     * A breadcrumb that follows the keyboard: the {@linkplain Gui#landmark landmarks} the focused node is inside, from
+     * the root down, read from the semantic read model and nothing else. Each is an {@link Address}, labelled with its
+     * node's derived name, or with the landmark itself where the node has none; pressing one publishes
+     * {@link #NAVIGATED} and goes there ({@link Gui#navigate(Address)}), which reveals it and gives it the keyboard.
+     *
+     * <p><b>Built to answer whether the read model is enough for this</b> (todo.md §4.6), and it is, with three things
+     * the model left to the projection:
+     *
+     * <ul>
+     *   <li><b>Focus inside the bar is not a place.</b> Tabbing to one of its own buttons would make the chain the
+     *       bar's own ancestors and rebuild it under the key that is on it; focus that is in the bar, or nowhere (a
+     *       click on the page's background), leaves the chain where it was.</li>
+     *   <li><b>The snapshot names no focused node.</b> It is a field on each node, so finding it is a scan; the node
+     *       focused last time is asked first, which makes the common snapshot (focus unchanged) one lookup and a walk
+     *       up its ancestors.</li>
+     *   <li><b>A landmark is an identifier, not a label, and a container has no name of its own.</b> A landmarked
+     *       container's derived name is the run-on text of what it holds, to two levels (semantic-read-model.md §4):
+     *       the demo's settings panel reads <i>Account Journal</i>, its two captions joined. Where that is empty
+     *       the segment reads as the landmark string the application wrote ({@code status.settings.journal}).
+     *       Neither is the label a person would give the place; the model has no field for one.</li>
+     * </ul>
+     *
+     * The chain is rebuilt only when it changes, so a frame that moves nothing costs the walk and no node.
+     */
+    public static Breadcrumb<Address> following(Gui gui) {
+        Map<Address, String> labels = new ConcurrentHashMap<>();
+        Breadcrumb<Address> crumbs = new Breadcrumb<>(gui, a -> labels.getOrDefault(a, a.landmark()));
+        crumbs.go = gui::navigate;
+        Seams.of(gui).semantics().onCommit(v -> crumbs.follow(v.value(), labels));
+        return crumbs;
+    }
+
+    /** The node focused when the chain was last read, asked first next time; -1 for none. Guarded by this. */
+    private long focusedLast = -1L;
+    /** What each segment read as when the chain was last built, so a renamed one rebuilds. Guarded by this. */
+    private List<String> labelsShown = List.of();
+
+    private synchronized void follow(SemanticSnapshot snapshot, Map<Address, String> labels) {
+        long focused = focusedIn(snapshot, focusedLast);
+        if (focused < 0L) {
+            return;   // focus is nowhere: where you were is still the best answer
+        }
+        focusedLast = focused;
+        String window = gui.windowKey();
+        List<Address> places = new ArrayList<>();
+        List<String> said = new ArrayList<>();
+        for (long id = focused; id >= 0L; ) {
+            if (id == bar.id()) {
+                return;   // the bar's own buttons: not a place
+            }
+            SemanticNode n = snapshot.node(id);
+            if (n == SemanticNode.ABSENT) {
+                break;
+            }
+            if (!n.landmark().isEmpty()) {
+                places.add(0, window.isBlank() ? Address.of(n.landmark()) : Address.of(window, n.landmark()));
+                said.add(0, n.name().isBlank() ? n.landmark() : n.name());
+            }
+            id = n.parentId();
+        }
+        @SuppressWarnings("unchecked")
+        List<Address> shown = (List<Address>) (List<?>) chain;
+        if (places.equals(shown) && said.equals(labelsShown)) {
+            return;
+        }
+        for (int i = 0; i < places.size(); i++) {
+            labels.put(places.get(i), said.get(i));
+        }
+        labelsShown = List.copyOf(said);
+        @SuppressWarnings("unchecked")
+        List<T> next = (List<T>) (List<?>) places;
+        path(next);
+    }
+
+    /** The focused node's id, asking {@code last} first; -1 if nothing holds focus. */
+    private static long focusedIn(SemanticSnapshot snapshot, long last) {
+        if (last >= 0L && snapshot.node(last).focused()) {
+            return last;
+        }
+        for (SemanticNode n : snapshot.nodes().values()) {
+            if (n.focused()) {
+                return n.id();
+            }
+        }
+        return -1L;
     }
 
     /** Show the chain from the root to the current place. The last item is the current place. */

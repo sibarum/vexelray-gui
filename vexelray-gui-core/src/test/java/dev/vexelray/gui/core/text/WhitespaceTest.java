@@ -51,6 +51,11 @@ class WhitespaceTest {
         assertEquals("a·\n·b c\n·\nd", marked(Whitespace.BOUNDARY, "a \n b c\n \nd"));
     }
 
+    /**
+     * A row's range here is what the renderer marks: from its start to its {@code gapEnd}, the blanks a soft wrap
+     * dropped included, so consecutive rows tile their hard line with no gap ({@link #rowsTileTheirHardLine}).
+     * These ranges are that tiling written out by hand.
+     */
     @Test
     void aWrappedRowIsJudgedAgainstItsHardLine() {
         String s = "ab cd ef  ";
@@ -134,11 +139,14 @@ class WhitespaceTest {
         return n.textMetrics;
     }
 
-    /** What {@code TreeRenderer.drawMarks} marks: each visual row's own range, row by row. */
+    /**
+     * What {@code TreeRenderer.drawMarks} marks: each visual row's range, row by row, to its {@code gapEnd} so the
+     * blanks a soft wrap dropped are the preceding row's.
+     */
     private static List<Integer> markedByRows(Whitespace mode, String s, TextMetrics m) {
         List<Integer> at = new ArrayList<>();
         for (TextMetrics.VisualLine line : m.lines()) {
-            mode.mark(s, line.start(), line.end(), at::add);
+            mode.mark(s, line.start(), line.gapEnd(), at::add);
         }
         return at;
     }
@@ -156,5 +164,66 @@ class WhitespaceTest {
         TextMetrics.VisualLine last = m.lines().get(m.lines().size() - 1);
         assertFalse(at.stream().anyMatch(i -> i >= last.start()),
                 "a continuation row's blanks between words are not leading: " + at + " over " + m.lines());
+    }
+
+    @Test
+    void blanksAtASoftWrapAreMarked() {
+        // "abcdefgh" and two blanks fill the 100 px row; the breaker drops the other three from both rows.
+        String s = "abcdefgh     ijk";
+        TextMetrics m = wrapped(s);
+        TextMetrics.VisualLine first = m.lines().get(0);
+        assertEquals(10, first.end(), "the breaker's row, for this test to mean anything: " + m.lines());
+        assertEquals(13, m.lines().get(1).start(), "and the gap it dropped: " + m.lines());
+        assertEquals(13, first.gapEnd(), "the gap is the row before's");
+        assertEquals(List.of(8, 9, 10, 11, 12), markedByRows(Whitespace.BOUNDARY, s, m),
+                "the whole run, the dropped three with it");
+        // The caret still stops at the row's end; only the marks run on, and inside the 100 px text area.
+        assertEquals(100f, first.caretX(13), 0.001f);
+        for (int i = 8; i < 13; i++) {
+            assertTrue(first.cellX(i + 1) > first.cellX(i), "each blank keeps a cell of its own: " + i);
+        }
+        assertTrue(first.cellX(13) <= 100f, "the marks stay inside the text area: " + first.cellX(13));
+        assertEquals(80f, first.cellX(8), 0.001f, "and start at the row's last ink");
+        assertEquals(10f, first.cellX(1), 0.001f, "the row's other cells are its caret boundaries");
+    }
+
+    @Test
+    void aGapThatFitsKeepsItsOwnAdvances() {
+        // The same row and gap with 200 px of room: nothing to squeeze, so the dropped blanks sit where they would
+        // have at the text's own advances.
+        String s = "abcdefgh     ijk";
+        float[] xs = {0f, 10f, 20f, 30f, 40f, 50f, 60f, 70f, 80f, 90f, 100f};
+        float[] cells = TextGeometry.gapCells(s, FIXED_PITCH.caretAdvances(s, 16f), 0, 10, 13, xs, 200f, 16f);
+        assertEquals(14, cells.length);
+        assertEquals(130f, cells[13], 0.001f);
+        assertEquals(80f, cells[8], 0.001f);
+    }
+
+    @Test
+    void blanksDroppedAtTheEndOfTheTextTrail() {
+        String s = "abc defghi   ";
+        TextMetrics m = wrapped(s);
+        assertEquals(List.of(10, 11, 12), markedByRows(Whitespace.TRAILING, s, m), "over " + m.lines());
+    }
+
+    @Test
+    void aSingleBlankAtASoftWrapIsBetweenWords() {
+        String s = "abcdefghij klm";
+        TextMetrics m = wrapped(s);
+        assertEquals(11, m.lines().get(0).gapEnd(), "the dropped blank is the first row's: " + m.lines());
+        assertEquals(List.of(), markedByRows(Whitespace.BOUNDARY, s, m));
+        assertEquals(List.of(10), markedByRows(Whitespace.ALL, s, m));
+    }
+
+    @Test
+    void rowsTileTheirHardLine() {
+        String s = "  ab  cd e fghij      klm\nnop    qrstuvwxyz  ";
+        List<TextMetrics.VisualLine> rows = wrapped(s).lines();
+        for (int i = 0; i + 1 < rows.size(); i++) {
+            int next = rows.get(i + 1).start();
+            int to = rows.get(i).gapEnd();
+            assertTrue(to == next || (to < s.length() && s.charAt(to) == '\n' && to + 1 == next),
+                    "row " + i + " ends at " + to + ", the next starts at " + next + ": " + rows);
+        }
     }
 }

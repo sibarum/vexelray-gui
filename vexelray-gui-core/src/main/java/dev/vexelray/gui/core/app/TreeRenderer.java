@@ -1507,6 +1507,9 @@ public final class TreeRenderer {
      * The node's whitespace dots and line-end marks on one visual line, in the faint ink. Both are shapes rather
      * than glyphs: a middle dot or a pilcrow is only as present as the atlas the application baked, and a mark
      * that renders as the missing-glyph box is worse than none.
+     *
+     * <p>The dots run to the line's {@link TextMetrics.VisualLine#gapEnd}, not its {@code end}: the blanks a soft
+     * wrap dropped are the row's, and its {@code cells} say where they go.
      */
     private void drawMarks(RetainedNode n, String s, TextMetrics.VisualLine line, Canvas canvas) {
         Whitespace mode = n.whitespace();
@@ -1518,8 +1521,8 @@ public final class TreeRenderer {
         Color ink = fade(marks);
         float mid = line.top() + line.height() * 0.55f;
         float dot = Math.max(1.5f, px * 0.12f);
-        mode.mark(s, line.start(), line.end(), i -> {
-            float cx = (line.caretX(i) + line.caretX(i + 1)) * 0.5f;
+        mode.mark(s, line.start(), line.gapEnd(), i -> {
+            float cx = (line.cellX(i) + line.cellX(i + 1)) * 0.5f;
             canvas.fillRoundRect(cx - dot * 0.5f, mid - dot * 0.5f, dot, dot, dot * 0.5f, ink);
         });
         if (ends) {

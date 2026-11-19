@@ -58,15 +58,15 @@ import java.io.File;
  * {@link WindowInput}, pumped by {@link #frame} before that window's tree is laid out, so two windows hear their
  * own pointers without either learning about the other.
  *
- * <p><b>Scaffold caveat:</b> the shared device was selected for present support against the <i>first</i> window's
- * surface; every real platform presents to sibling windows of the same display stack from the same queue family,
- * but a per-surface support check at creation is a correctness follow-up.
+ * <p><b>Present support is checked per surface.</b> The shared device was selected against the <i>first</i> window's
+ * surface; every real platform presents to sibling windows of the same display stack from the same queue family, but
+ * each window's surface is asked as it is made ({@link SurfaceSupport}), and one the device cannot present to is
+ * refused loudly rather than given a swapchain. A window a {@code PresenterProvider} presents has no surface to ask.
  */
 final class GuiWindow implements AutoCloseable {
 
     /**
-     * The per-window vertex buffer, in floats. Host-visible and rewritten once a frame, so it is the ceiling on
-     * how complicated one window's picture may be.
+     * The per-window vertex buffer's starting size, in floats. Host-visible and rewritten once a frame.
      *
      * <p>Worth doing the arithmetic rather than picking a round number. At 27 floats a vertex and six vertices a
      * quad, a quad is 162 floats: this is about thirty-two thousand of them. An ordinary dense UI is a few hundred;
@@ -75,10 +75,19 @@ final class GuiWindow implements AutoCloseable {
      * and grew with the vertex when images gained their filter and elements their record, so no window holds fewer
      * quads than it did.)
      *
-     * <p>Twenty megabytes of host-visible memory is not a meaningful cost on any device that can run this. The
-     * real fix is a buffer that <b>grows</b>; until it does, {@link #draw} degrades rather than throws.
+     * <p>It used to be the ceiling too. Now it is where a window starts, unchanged so that nothing that fitted before
+     * pays a grow: the buffer grows to fit a frame that needs more ({@link #grownCapacity}), up to
+     * {@link #MAX_CAPACITY_FLOATS}.
      */
-    private static final int CAPACITY_FLOATS = 5 * 1024 * 1024;
+    static final int CAPACITY_FLOATS = 5 * 1024 * 1024;
+
+    /**
+     * The hard ceiling a window's vertex buffer grows to: eight times the start, 160 MB of host-visible memory and
+     * about a quarter of a million quads. Past it {@link #emit} still truncates, and says so, because a picture that
+     * needs more than this is drawn wrong, and a device asked for gigabytes of mapped memory fails in a way that takes
+     * the frame with it.
+     */
+    static final int MAX_CAPACITY_FLOATS = 8 * CAPACITY_FLOATS;
 
     /**
      * Teardown happens once. Every object below is a GPU handle whose second destruction is undefined behaviour,
@@ -111,7 +120,8 @@ final class GuiWindow implements AutoCloseable {
     /** Null on a provider's path, which has no Vulkan swapchain. Sizes come from {@link #presenter} either way. */
     private final VulkanSwapchain swapchain;
     private final VulkanRenderPass renderPass;
-    private final VertexBuffer vertexBuffer;
+    /** Replaced by a larger one when a frame needs more ({@link #emit}); the presenter re-reads it every frame. */
+    private VertexBuffer vertexBuffer;
     /** Set 2: the device's look table and this window's element records, rewritten beside the vertices. */
     private final ShadeletTables tables;
     private final GraphicsPipeline pipeline;
@@ -221,6 +231,14 @@ final class GuiWindow implements AutoCloseable {
         } else {
             this.surface = existingSurface != 0L ? existingSurface
                     : window.createVulkanSurface(instance.handleAddress(), VkLoader.getInstanceProcAddrPointer());
+            // Asked of every surface, the main window's included (whose answer device selection already gave), before
+            // a swapchain is made on it: one the queue cannot present to is refused here, not drawn into.
+            boolean presents = SurfaceSupport.presents(instance, device, surface);
+            if (!presents) {
+                instance.destroySurface(surface);
+                window.close();
+            }
+            SurfaceSupport.require(presents, "0x" + Long.toHexString(window.osHandle()));
             this.swapchain = new VulkanSwapchain(instance.handle(), device, surface, window.width(), window.height());
             this.renderPass = new VulkanRenderPass(device, swapchain.format(), Vk.IMAGE_LAYOUT_PRESENT_SRC_KHR);
             initialWidth = swapchain.width();
@@ -574,8 +592,7 @@ final class GuiWindow implements AutoCloseable {
         if (root != null) {
             TreeRenderer.emit(root, canvas, fonts.faces(), gui);
         }
-        int vertexCount = Math.min(canvas.vertexCount(),
-                (int) (vertexBuffer.capacityFloats() / CanvasVertex.FLOATS_PER_VERTEX));
+        int vertexCount = fit(canvas.vertexCount());
         vertexBuffer.update(canvas.toVertexArray(), vertexCount * CanvasVertex.FLOATS_PER_VERTEX);
         tables.upload(images.looks(), canvas);
 
@@ -659,24 +676,10 @@ final class GuiWindow implements AutoCloseable {
     }
 
     /**
-     * Hand one frame's vertices to the GPU, dropping the tail if there are more than the buffer holds.
-     *
-     * <p>A picture too complicated to draw is a bad frame; it is not a reason for the application to stop. The
-     * old behaviour threw out of the render loop and took the process with it, which turns "this plot is denser
-     * than the buffer expected" into a crash with a stack trace about Vulkan — from which nothing about the
-     * actual cause is apparent. Truncating loses the primitives emitted last, which are the nearest ones, so a
-     * frame over budget is visibly wrong rather than quietly wrong. It says so once, with the numbers, because a
-     * cap nobody is told about reads as a rendering bug.
+     * Hand one frame's vertices to the GPU, growing the buffer to fit them ({@link #fit}).
      */
     private void emit(float[] vertices, int vertexCount, java.util.List<Canvas.Run> runs) {
-        int room = (int) (vertexBuffer.capacityFloats() / CanvasVertex.FLOATS_PER_VERTEX);
-        if (vertexCount > room) {
-            dev.vexelray.diag.Diagnostics.dropped("GuiWindow.emit/overCapacity",
-                    "the last " + (vertexCount - room) + " of a frame's " + vertexCount + " vertices",
-                    "the window's vertex buffer holds " + room + ", so the tail of the frame (the nearest marks)"
-                            + " is not drawn. Raise GuiWindow.CAPACITY_FLOATS or draw less");
-            vertexCount = room;
-        }
+        vertexCount = fit(vertexCount);
         vertexBuffer.update(vertices, vertexCount * CanvasVertex.FLOATS_PER_VERTEX);
         // groups first: their targets are given here, and the frame's own runs read them
         dev.vexelray.vulkan.present.Recorder groups = groupPasses.prepare(canvas, vertexCount, vertexBuffer.handle());
@@ -684,6 +687,79 @@ final class GuiWindow implements AutoCloseable {
         // device feeds' slots shown for the first time land before the groups, which may draw them too
         presenter.prePass(DeviceImages.then(images.takeLandings(), groups));
         presenter.setRuns(bound);
+    }
+
+    /**
+     * How many of a frame's {@code vertexCount} vertices this window will draw: all of them, the buffer grown first if
+     * they do not fit, up to {@link #MAX_CAPACITY_FLOATS}; past that, the ones that fit.
+     *
+     * <p><b>Truncation is the backstop, and stays.</b> A picture too complicated to draw is a bad frame; it is not a
+     * reason for the application to stop. The old behaviour threw out of the render loop and took the process with it,
+     * which turns "this plot is denser than the buffer expected" into a crash with a stack trace about Vulkan.
+     * Truncating loses the primitives emitted last, which are the nearest ones, so a frame over budget is visibly wrong
+     * rather than quietly wrong, and it says so through {@code Diagnostics}, because a cap nobody is told about reads
+     * as a rendering bug. A grow the device refuses ends the same way.
+     */
+    private int fit(int vertexCount) {
+        long needed = (long) vertexCount * CanvasVertex.FLOATS_PER_VERTEX;
+        int grown = grownCapacity(vertexBuffer.capacityFloats(), needed, MAX_CAPACITY_FLOATS);
+        if (grown > vertexBuffer.capacityFloats()) {
+            grow(grown);
+        }
+        int room = (int) (vertexBuffer.capacityFloats() / CanvasVertex.FLOATS_PER_VERTEX);
+        if (vertexCount > room) {
+            dev.vexelray.diag.Diagnostics.dropped("GuiWindow.emit/overCapacity",
+                    "the last " + (vertexCount - room) + " of a frame's " + vertexCount + " vertices",
+                    "the window's vertex buffer holds " + room + " and grows no further than"
+                            + " GuiWindow.MAX_CAPACITY_FLOATS, so the tail of the frame (the nearest marks) is not"
+                            + " drawn. Draw less");
+            return room;
+        }
+        return vertexCount;
+    }
+
+    /**
+     * The capacity, in floats, a buffer of {@code current} floats should become to hold {@code needed}: doubled until
+     * it does, so a window that keeps growing pays a logarithmic number of grows, and never past {@code max}. The
+     * current capacity when it already holds them, or when it is already at the ceiling.
+     */
+    static int grownCapacity(long current, long needed, int max) {
+        if (needed <= current || current >= max) {
+            return (int) current;
+        }
+        long c = Math.max(1L, current);
+        while (c < needed && c < max) {
+            c *= 2;
+        }
+        return (int) Math.min(c, max);
+    }
+
+    /**
+     * Replace the vertex buffer with one of {@code floats}. Main thread, inside a frame and before anything of it is
+     * recorded: the new buffer is made first, so a device that refuses it leaves the old one in place (and the frame
+     * truncated, by {@link #fit}); then the device is waited idle, so no frame of this window or a capture still reads
+     * the old one, which is then closed. The presenter re-reads its draw bindings every frame, so the next it records
+     * binds the new one. Rare by construction — doubling, and only past the old ceiling's start — so the wait is a
+     * hitch once on the frame that needed it, not a cost per frame.
+     *
+     * <p>The upload stays {@code VertexBuffer.update(float[], int)}: when the copy out of {@code Canvas} goes (todo
+     * §6.6, upstream), the length it is handed still comes from {@link #fit}, and the buffer it writes is this one.
+     */
+    private void grow(int floats) {
+        VertexBuffer bigger;
+        try {
+            bigger = new VertexBuffer(device, floats);
+        } catch (RuntimeException e) {
+            dev.vexelray.diag.Diagnostics.dropped("GuiWindow.emit/growFailed",
+                    "a vertex buffer of " + floats + " floats for a frame that needed it",
+                    "the device would not make one (" + e.getMessage() + "), so the window keeps the one it has");
+            return;
+        }
+        device.waitIdle();
+        vertexBuffer.close();
+        vertexBuffer = bigger;
+        presenter.configureDraw(bigger.handle(), fonts.first().descriptorSet(), 0);
+        Probe.mark(Lane.DRAW, "vertex buffer grown", floats + " floats");
     }
 
     /**

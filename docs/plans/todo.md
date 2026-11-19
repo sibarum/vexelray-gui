@@ -1186,7 +1186,29 @@ drives an application rather than a window. Recorded here as the GUI half so the
 independently — the framework's sketched `Driver.open(shell, gui, controls, offset)` is the shape this would make
 unnecessary.
 
-### 6.10 Two smaller things, from reading the same files
+### 6.10 ~~Two smaller things, from reading the same files~~ — **Done** (2026-11-18)
+
+- **The buffer grows.** `CAPACITY_FLOATS` (5M floats, unchanged so nothing that fitted pays a grow) is where a
+  window starts; a frame that needs more doubles it, up to `MAX_CAPACITY_FLOATS`, eight times that (160 MB, about
+  a quarter of a million quads). Past the ceiling, or when the device refuses the bigger buffer, the frame
+  truncates as before and says so through `Diagnostics` (`GuiWindow.emit/overCapacity`, `.../growFailed`). One
+  `fit(vertexCount)` decides for both the frame and the offscreen capture. A grow makes the new buffer first,
+  waits the device idle, closes the old one and re-points the presenter (`configureDraw`; both presenters re-read
+  the binding every frame): a hitch on the frame that needed it, logarithmically rarely. On §6.6: the upload is
+  still `VertexBuffer.update(float[], int)` with the length from `fit`, so the upstream change that stops copying
+  out of `Canvas` changes where the floats come from and nothing here about size. `WindowSurfaceAndBufferTest`
+  pins the arithmetic. **Not exercised end to end:** no test draws 32 thousand quads into a real window, so the
+  grow itself has run in no test.
+- **Present support is asked per surface.** Every window on the swapchain path asks
+  `vkGetPhysicalDeviceSurfaceSupportKHR` for the device's queue family as its surface is made, before a
+  swapchain; one that cannot present is refused through `Diagnostics` (`GuiWindow/surfaceUnsupported`) and then
+  thrown, with the surface destroyed and the window closed, because a swapchain on it is undefined behaviour. The
+  call is made by hand (`SurfaceSupport`, through `VkLoader.instanceCommand`) because supirvast's
+  `VulkanInstance.surfaceSupported` is private: **upstream should make it public and this should call it.** A
+  window a `PresenterProvider` presents (DXGI, so every window on Windows) has no Vulkan surface and is not asked,
+  which also means the native half has not run on this machine; the decision half is in the same test.
+
+The entry as it was:
 
 - **The vertex buffer does not grow.** `GuiWindow.java:77`, `CAPACITY_FLOATS`, 16 MB — and its own comment says
   *"the real fix is a buffer that grows; until it does, `draw` degrades rather than throws."* Truncation is the

@@ -1519,9 +1519,21 @@ deck is padded wider than the shadow. `CardsChapter` pads its decks by `dp(8)` h
 could pad itself by the carried rung's depth, but that is a layout decision made on the application's behalf;
 recorded until a second application has to remember it too.
 
-### 9.4 Two docs describe a pointer lock the code does not take
+### 9.4 ~~Two docs describe a pointer lock the code does not take~~ — **Done** (2026-11-20)
 
-Found surveying the stack for the pointer ride (transfer.md §13.4). tactroller's README (the scope table) and
+The code now does what the docs promise (tactroller `aa95270`). While a `RAW` lock is held and the window is in
+front, every poll clips the hidden cursor to the client rect in screen coordinates with `ClipCursor`, measured afresh
+each time, so a window that moves or resizes is followed and a clip the system dropped is put back. The clip is let
+go while another window is in front (and taken again when this one is back), and freed with `ClipCursor(NULL)` on
+unlock, detach and close. The position the lock reports is pinned: the pointer's, the button edges', and the point
+the pointer-target question is asked about are all the client point the pointer was at when the lock was taken,
+kept inside the client rect and carried along when the window moves. A pinned pointer is never on a resize band.
+`PointerPin` holds that arithmetic and `PointerPinTest` pins it. **The native half is unrun**: a test cannot take
+the desk's cursor, and an agent-started app is a background run that never touches it, so the clip itself has not
+been seen working on a real window. macOS and Linux take no lock at all (`supportsPointerLock()` is false), and
+`PointerLockMode` now says so instead of naming their raw-input paths.
+
+The original note: found surveying the stack for the pointer ride (transfer.md §13.4). tactroller's README (the scope table) and
 `WindowsInputBackend`'s javadoc say the lock "manipulates `ClipCursor`"; `ClipCursor` is bound and never called.
 And `DragEvent`'s javadoc, with this repo's README, says that under a `RAW` lock the absolute position is pinned;
 on Windows nothing pins the hidden cursor under `RAW` — the OS cursor keeps moving, so `PointerMoved.x/y` keep

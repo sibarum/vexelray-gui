@@ -2308,15 +2308,16 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
             canvas.begin();
             emit.accept(canvas);
             int vertexCount = canvas.vertexCount();
-            List<Canvas.Run> runs = canvas.runs();
+            List<Canvas.Run> runs = canvas.runsView();
             tables.upload(images.looks(), canvas);
-            float[] vertices = canvas.toVertexArray();
+            float[] vertices = canvas.vertexArray();   // the canvas is this call's, so its own array serves
+            int floats = canvas.vertexFloats();
             // A buffer of no size is not a buffer Vulkan will make, and a tree that emits nothing is still a picture.
-            try (VertexBuffer vb = new VertexBuffer(device, Math.max(1, vertices.length));
+            try (VertexBuffer vb = new VertexBuffer(device, Math.max(1, floats));
                  GraphicsPipeline pipeline = new GraphicsPipeline(device, rp.handle(), width, height,
                          CanvasShader.vertex().spirv(), "main", images.fragment().spirv(), "main",
                          canvasConfig(fonts.first(), images.placeholder(), tables.buffer(), false))) { // fixed viewport: offscreen, no resize
-                vb.update(vertices);
+                vb.update(vertices, floats);
                 // The same run list the windowed path walks, so a tree holding images captures to PNG exactly as
                 // it presents — which is what makes the image kind checkable without a window. Groups drawn apart
                 // are given their targets first, as a window gives them.

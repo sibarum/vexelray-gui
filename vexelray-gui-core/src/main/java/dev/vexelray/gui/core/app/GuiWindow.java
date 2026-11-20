@@ -593,13 +593,13 @@ final class GuiWindow implements AutoCloseable {
             TreeRenderer.emit(root, canvas, fonts.faces(), gui);
         }
         int vertexCount = fit(canvas.vertexCount());
-        vertexBuffer.update(canvas.toVertexArray(), vertexCount * CanvasVertex.FLOATS_PER_VERTEX);
+        vertexBuffer.update(canvas.vertexArray(), vertexCount * CanvasVertex.FLOATS_PER_VERTEX);
         tables.upload(images.looks(), canvas);
 
         Color page = Seams.of(gui).drawnTheme().color(Role.PAGE);
         dev.vexelray.vulkan.present.Recorder groups = groupPasses.prepare(canvas, vertexCount, vertexBuffer.handle());
         java.util.List<dev.vexelray.vulkan.present.WindowedPresenter.Run> captured =
-                boundRuns.bind(canvas.runs(), vertexCount);
+                boundRuns.bind(canvas.runsView(), vertexCount);
         byte[] rgba = OffscreenDraw.toRgba(device, capturePass.handle(), capturePipeline, w, h,
                 vertexBuffer.handle(), fonts.first().descriptorSet(), tables.buffer().descriptorSet(),
                 captured, page.r(), page.g(), page.b(), 1f, DeviceImages.then(images.takeLandings(), groups));
@@ -659,11 +659,12 @@ final class GuiWindow implements AutoCloseable {
             }
             // The number the truncation warning below is about, recorded every frame rather than only when it
             // overflows: a buffer that is nearly full is the frame before the one that draws wrong.
-            // Canvas.runs() is a fresh copy per call (the engine's, like toVertexArray), so it is asked once a frame.
-            java.util.List<Canvas.Run> runs = canvas.runs();
+            // The canvas's own array and its own run list, neither copied (todo §6.6): both are good until it draws
+            // or is asked again, and emit hands them on and lets go of them before either.
+            java.util.List<Canvas.Run> runs = canvas.runsView();
             Probe.count(Lane.DRAW, "vertices", canvas.vertexCount());
             Probe.count(Lane.DRAW, "runs", runs.size());
-            emit(canvas.toVertexArray(), canvas.vertexCount(), runs);
+            emit(canvas.vertexArray(), canvas.vertexCount(), runs);
             tables.upload(images.looks(), canvas);
         }
         // The draw's own row, after the zone that timed it: its number, apart from the pass's, and the causes of the

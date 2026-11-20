@@ -1008,8 +1008,8 @@ Both are `semantic-read-model.md` §5's table, which is where the current state 
 
 ## 5. Engine-side (lands in `vexelray`, not here)
 
-- **A `Canvas` that can be uploaded without being copied.** Stated with its measurement, and with the GUI-side
-  allocation it is paired with, in §6.6.
+- ~~**A `Canvas` that can be uploaded without being copied.** Stated with its measurement, and with the GUI-side
+  allocation it is paired with, in §6.6.~~ — **Done** (2026-11-20), in §6.6.
 - **A math face in the primary atlas.** Fully specified in `vexelray/docs/math-face.md`: the `<extraFont>` entry,
   the charset to take and in what priority, the atlas budget, and how to verify. It is a quality upgrade on a
   working feature, not a prerequisite — `-typeset` degrades to upright variables where the U+1D400 block is
@@ -1207,7 +1207,27 @@ red on the seventh. That module already has the pattern — `LayeringGuardTest` 
 and carries its own proof-of-life test, so a scan that had stopped matching could not pass for a clean codebase —
 and `System.err`/`System.out` in a main source is a simpler thing to look for than a forbidden package.
 
-### 6.6 Two allocations per window per frame
+### 6.6 ~~Two allocations per window per frame~~ — **Done** (2026-11-20)
+
+`Canvas` (vexelray) hands a frame over without copying: `vertexArray()` is its own storage, of which the first
+`vertexFloats()` floats are the frame's (good until it draws again or begins), and `runsView()` is a read-only list
+it owns and refills in place (good until it is asked again; `begin` and drawing leave it alone). A run equal to the
+last frame's in the same place is that frame's record again, so a still frame allocates no `Run` either; and the
+clip and transform stacks, which allocated a `float[]` per push, are flat arrays grown in place. `toVertexArray()`
+and `runs()` stay, as the copies, for callers that keep what they are given (every test here). `GuiWindow.draw` and
+its offscreen capture, and `GuiApp`'s static `offscreen`, take the views; so do `CanvasTechnique` and
+`PanelTechnique` upstream (the panel copies only on its draw-before-realise path, which keeps the array).
+
+Measured with the thread's allocation counter after warm-up, bytes per frame: `CanvasStillFrameTest` (vexelray, five
+runs, 7128 floats, a clip and a move) **28,656 handed over by copy, 0 by view**, the draw included;
+`StillFrameTest` (here, a 41-box tree, one run, 7290 floats) **29,256 for the hand-over by copy, 0 by view**
+(29,272 in the full suite's JVM). Both fail if the hand-over allocates again. **Still open, and found by
+measuring:** `TreeRenderer.emit` itself allocates about **11 KB a frame** for that tree run alone (some 270 bytes a
+node), and 32 KB in the full suite's JVM, where less of it is optimised away; so "a still window allocates nothing"
+now holds for the hand-over and the bind but not for the emit. `StillFrameTest` prints that number on every build;
+it does not assert it, and says so.
+
+The entry as it was:
 
 `vexelray` has just been through this: *"No per-frame allocation in `SdfRaymarchTechnique.record`"* is a shipped
 item, and the fix was to write into caller-owned storage. The rule has not reached the GUI's frame path, which is

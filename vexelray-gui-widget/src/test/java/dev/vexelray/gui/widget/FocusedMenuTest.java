@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A context menu opened from the keyboard: Shift+F10 opens the menu the focused node would open on a right click,
+ * A context menu opened from the keyboard: Shift+F10 (or the Menu key) opens the menu the focused node would open on
+ * a right click,
  * found by the same walk up the tree, hung from the lower left of the focused node's box, with its first line under
  * the keyboard. Nothing focused, nothing opens.
  */
@@ -65,6 +66,28 @@ class FocusedMenuTest {
             h.chord(Key.ENTER).frame();
             assertEquals(List.of("Copy"), chose, "and is walked as any menu is");
             assertFalse(p.menu().isOpen());
+        }
+    }
+
+    @Test
+    void theMenuKeyDoesWhatShiftF10Does() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            List<String> chose = new ArrayList<>();
+            Page p = page(h, chose);
+            h.focus(p.field()).frame();
+            h.chord(Key.MENU).frame();
+
+            assertTrue(p.menu().isOpen(), "the Menu key opens the focused node's menu");
+            assertEquals("Cut", p.menu().items().getFirst().label());
+            assertEquals("0.0", p.menu().marked(), "on its first line, as Shift+F10 opens it");
+
+            Rect field = rect(h, p.field());
+            Rect panel = rect(h, p.menu().node());
+            assertEquals(field.x(), panel.x(), 1f, "hung from the field's left edge");
+            assertEquals(field.y() + field.h(), panel.y(), 1f, "and its bottom");
+
+            h.chord(Key.ENTER).frame();
+            assertEquals(List.of("Cut"), chose);
         }
     }
 

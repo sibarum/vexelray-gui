@@ -28,7 +28,7 @@ public interface MenuPresenter extends AutoCloseable {
     void present(ClickEvent where, List<MenuItem> items);
 
     /**
-     * Show {@code items} for a menu the keyboard opened (Shift+F10 on the focused node): {@code where} is the lower
+     * Show {@code items} for a menu the keyboard opened (Shift+F10 or the Menu key on the focused node): {@code where} is the lower
      * left of the focused node's box rather than a pointer, and nothing was clicked. A presenter that walks from the
      * keyboard starts with its first line under it, since the hand that opened it is already on the keys; one that
      * does not need not care, and the default shows it as a click's.

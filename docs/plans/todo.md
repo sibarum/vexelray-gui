@@ -433,8 +433,9 @@ Wanted eventually, deliberately not now.
   nothing tells the dispatcher so. The fix probably belongs on `Seams`, as a way for a widget to say which of
   its nodes stands for it when the keyboard asks. That is a new door, so it was not added.
 
-  **Left:** the Menu key, because tactroller's `Key` has no constant for it (VK_APPS). It needs to be appended
-  there before it can be claimed beside Shift+F10.
+  ~~**Left:** the Menu key.~~ **Done** (2026-11-20). tactroller appends `Key.MENU`, mapped to VK_APPS on Windows,
+  the `Menu` keysym on X11 and `kVK_ContextualMenu` on macOS. The dispatcher claims it beside Shift+F10, to the
+  same `openFocusedMenu`, so it does exactly what Shift+F10 does (`FocusedMenuTest`).
 - ~~**Checkable and nested items.**~~ **Done**, mostly before this entry was closed, and not in the shape it
   asked for. Ticks and radio dots (`7dd75f3b`, `MenuItem.Choice`) and chord hints (`014c9a5b`) are fields on
   the record and rows in the presenter, as the entry said. A chord hint names a command when it can

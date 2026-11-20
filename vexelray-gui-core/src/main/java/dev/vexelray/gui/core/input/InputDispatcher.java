@@ -397,16 +397,20 @@ public final class InputDispatcher {
         claimInternal(Shortcut.of(Key.TAB), () -> moveFocus(1));
         claimInternal(Shortcut.of(Key.TAB, Modifier.SHIFT), () -> moveFocus(-1));
         // The context menu from the keyboard is a default of the same kind: Shift+F10 opens the menu the focused node
-        // would open on a right click. A claim, so anything nearer the person (a focused field that wants Shift+F10)
-        // outranks it.
+        // would open on a right click, and so does the Menu key. Claims, so anything nearer the person (a focused field
+        // that wants Shift+F10) outranks them.
         claimInternal(OPEN_FOCUSED_MENU, this::openFocusedMenu);
+        claimInternal(MENU_KEY, this::openFocusedMenu);
     }
 
-    /**
-     * The chord that opens the focused node's context menu: Shift+F10, as every desktop has it. The Menu key that
-     * keyboards also carry is not one tactroller reports yet, so it is not claimed beside it.
-     */
+    /** The chord that opens the focused node's context menu: Shift+F10, as every desktop has it. */
     private static final Shortcut OPEN_FOCUSED_MENU = Shortcut.of(Key.F10, Modifier.SHIFT);
+
+    /**
+     * The key that keyboards carry for the same thing (VK_APPS on Windows, {@code Menu} on X11), claimed beside
+     * {@link #OPEN_FOCUSED_MENU} and doing exactly what it does.
+     */
+    private static final Shortcut MENU_KEY = Shortcut.of(Key.MENU);
 
     /** Register a click handler for {@code nodeId}; replaces any prior handler for that node. */
     public void onClick(long nodeId, Runnable handler) {

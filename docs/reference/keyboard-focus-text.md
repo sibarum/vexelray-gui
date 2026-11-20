@@ -135,7 +135,8 @@ Seams.of(gui).shortcut(Shortcut.of(Key.S, Modifier.CONTROL), app::save);   // ==
   menu from the lower left of that node's box as the layout last placed it. The pointer's position plays no part.
   The presenter hears `MenuPresenter.presentFromKey`, so `ContextMenu` starts with its first line marked. It is not
   a click: nothing is published on `clicks()` and no `onContextClick` hears it. A focused node that claims
-  Shift+F10 outranks it, as with Tab. The **Menu key** is not claimed, because tactroller has no `Key` for it yet.
+  Shift+F10 outranks it, as with Tab. The **Menu key** (`Key.MENU`: VK_APPS on Windows, `Menu` on X11,
+  `kVK_ContextualMenu` on macOS) is a fourth claim beside it and does exactly the same.
   §3.1 covers walking a menu once it is open.
 - Commands run on the worker executor like other handlers. The framework's own claims run inline on the
   GUI thread because they mutate dispatch state (focus); that variant is internal, not offered to apps.

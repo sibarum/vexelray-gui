@@ -314,8 +314,8 @@ public final class ContextMenu implements MenuPresenter {
     }
 
     /**
-     * Show {@code menuItems} for the focused node, opened by Shift+F10: as {@link #present}, with the first line that
-     * can be chosen under the keyboard, as a menu dropped by a key starts ({@link #markFirst}).
+     * Show {@code menuItems} for the focused node, opened by Shift+F10 or the Menu key: as {@link #present}, with the
+     * first line that can be chosen under the keyboard, as a menu dropped by a key starts ({@link #markFirst}).
      */
     @Override
     public synchronized void presentFromKey(ClickEvent where, List<MenuItem> menuItems) {

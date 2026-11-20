@@ -1384,9 +1384,12 @@ unnecessary.
 - **Present support is asked per surface.** Every window on the swapchain path asks
   `vkGetPhysicalDeviceSurfaceSupportKHR` for the device's queue family as its surface is made, before a
   swapchain; one that cannot present is refused through `Diagnostics` (`GuiWindow/surfaceUnsupported`) and then
-  thrown, with the surface destroyed and the window closed, because a swapchain on it is undefined behaviour. The
+  thrown, with the surface destroyed and the window closed, because a swapchain on it is undefined behaviour. ~~The
   call is made by hand (`SurfaceSupport`, through `VkLoader.instanceCommand`) because supirvast's
-  `VulkanInstance.surfaceSupported` is private: **upstream should make it public and this should call it.** A
+  `VulkanInstance.surfaceSupported` is private: **upstream should make it public and this should call it.**~~ —
+  **Done** (2026-11-20): supirvast's `VulkanInstance.surfaceSupported(physicalDevice, family, surface)` is public, and
+  `SurfaceSupport.presents` calls it; the hand-made call is gone, and a query that fails (`NativeException`) still
+  answers no, as the hand-made one's non-success `VkResult` did. The decision half and its test are unchanged. A
   window a `PresenterProvider` presents (DXGI, so every window on Windows) has no Vulkan surface and is not asked,
   which also means the native half has not run on this machine; the decision half is in the same test.
 

@@ -174,8 +174,9 @@ The rule was adopted after `-typeset` was designed under it. Everything below pr
 
 **The two halves are enforced at different widths.** *No throwing default* is checked on every module in
 `Bytecode.INSPECTED` — no module has one, so there was nothing to convert. *No sealed type* is checked on
-`DispatchGuardTest.RULED`, currently `[GUI_TYPESET, GUI_PLOT, GUI_DRAW]`; **adding a module to that list is the
-definition of done for converting it**. `-core` owes one more conversion before it can join: §1.5.
+`DispatchGuardTest.RULED`, currently `[GUI_TYPESET, GUI_PLOT, GUI_DRAW, GUI_KEYMAP]`; **adding a module to that
+list is the definition of done for converting it**. §1.5 was the last of the conversions listed here, but `-core`
+still cannot join: `Trigger` (`permits Shortcut, Gesture`) is sealed, and was not on this list (see §1.5).
 
 ### 1.1 ~~`Length` — sealed, switches on itself twice~~ — **Done**
 
@@ -191,7 +192,7 @@ Nothing outside had to change. `FlexLayout` tests lengths with `instanceof`, whi
 well as a sealed one, and `krono`'s `Lengths.LERP` already carried a `default` arm because it is a *pairwise*
 blend and could never have been exhaustive on one operand anyway.
 
-**Still sealed, and blocking `-core` from `RULED`:** §1.5 `InputEvent`. One left.
+**Still sealed, and blocking `-core` from `RULED`:** `Trigger`, found closing §1.5; `InputEvent` is open now.
 
 ### 1.2 ~~`Mutation` — sealed, dispatched from outside~~ — **Done**, as a sink
 
@@ -245,9 +246,31 @@ same conclusion the rule reaches by a shorter route: behaviour belongs to the ty
 somebody who owns the domain has already made the decision, and refusing 3 components is now theirs,
 documented, rather than ours by accident.
 
-### 1.5 `InputEvent` — sealed, and the switch is the documented API
+### 1.5 ~~`InputEvent` — sealed, and the switch is the documented API~~ — **Done** (2026-11-20)
 
-`tactroller/tactroller-api/.../InputEvent.java:26` (sealed, 8 records),
+As specified, in both repos at once. tactroller (`b0ad8d7`): `InputSink` has one method per kind with the event's
+fields, every one a no-op default, and `InputEvent` is unsealed with `emitTo(InputSink)` on each record. Its
+Javadoc, `Tactroller`'s and the README now show a sink, and say why there is no switch. `InputSinkTest` pins that
+each record calls its own method and that a sink overriding nothing hears nothing.
+
+`InputDispatcher.handle` keeps everything it does for every edge where it was, ahead of dispatch: the hold behind
+a chord that sent a message, the per-frame key budget, the touchpad recogniser, a latched drag and the drag
+recogniser. Then it is `e.emitTo(routes)`, and each case body is an override on `routes`. The left and right
+buttons, which were two guarded cases each, are one override each that asks which button it is.
+
+**The scope note was wrong: there was more than one dispatch site.** tactroller itself had two more switches over
+`InputEvent`, in `DragGesture.feed` and `TouchpadGesture.feed`, and both are sinks now. `InputDispatcher` had
+three more type tests ahead of the switch, which are sinks too: the key budget (`KeyBudget`), `latchedPointer`
+(`Latch`) and `feedDragGesture`'s filter (`DragFeed`). `CursorTest` switched over the stream to read
+timestamps, and does it with a sink now. Siblings outside these two repos still test `InputEvent` kinds with
+`instanceof` (one kind, or a short chain): `vexelray`'s `Fathom`, `vex-suite-common`'s `PictureViewer`,
+`vexelray-codec`'s `ImageView`, `vexelray-designer`'s `Viewport`, `vexelray-sim-core`'s `OrbitControl` and
+`vexelray-sim-fluid`'s `FluidView3`. They still compile against an open `InputEvent` and were left alone. Test
+assertions that check a kind with `instanceof` (`InputPublisherTest`) were also left. The same dispatcher still
+switches over two other sealed tactroller types, `DragEvent` (`onDragGesture`) and `GestureEvent` (`pinch`),
+and `-core` has a sealed type of its own, `Trigger`. Those are what still keep `-core` out of `RULED`.
+
+The original entry: `tactroller/tactroller-api/.../InputEvent.java:26` (sealed, 8 records),
 `vexelray-gui-core/.../input/InputDispatcher.java:410` (the switch).
 
 Cross-repo, and **we own both** — `sibarum.tactroller` is ours, not third-party. The `sibarum.*` groupId reads

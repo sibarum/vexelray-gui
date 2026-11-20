@@ -20,6 +20,7 @@ import sibarum.atchung.Pump;
 import sibarum.atchung.Subscription;
 import sibarum.atchung.Topic;
 import sibarum.tactroller.api.InputEvent;
+import sibarum.tactroller.api.InputSink;
 import sibarum.tactroller.api.Key;
 import sibarum.tactroller.api.Modifier;
 import sibarum.tactroller.api.MouseButton;
@@ -625,24 +626,48 @@ public final class InputDispatcher {
         // The filter is the whole point and is easy to lose: DragGesture cancels on Escape if it is fed keys, and
         // it would do so *first*, leaving the dispatcher with no live session to consume the key by — so the same
         // Escape would go on to dismiss a modal as well. Pinned by escapeDuringADragIsNotAlsoAClaim.
-        if (!(event instanceof InputEvent.ButtonPressed
-                || event instanceof InputEvent.ButtonReleased
-                || event instanceof InputEvent.PointerMoved)) {
+        dragFeed.pointer = false;
+        event.emitTo(dragFeed);
+        if (!dragFeed.pointer) {
             return;
-        }
-        if (event instanceof InputEvent.ButtonPressed p && p.button() == MouseButton.LEFT
-                && drags.activeButton() == null) {
-            holdPressNanos = p.timestampNanos();
-            holdPressX = holdX = p.x();
-            holdPressY = holdY = p.y();
-        } else if (event instanceof InputEvent.PointerMoved m) {
-            holdX = m.x();
-            holdY = m.y();
         }
         for (sibarum.tactroller.api.DragEvent d : drags.feed(event)) {
             onDragGesture(d);
         }
     }
+
+    /**
+     * {@link #feedDragGesture}'s filter: notes where a hold began and where the pointer is, and says whether the edge
+     * is a pointer edge (press, release or move) and so the recogniser's to hear. Every other kind is a no-op, keys
+     * among them, which is what keeps Escape away from it.
+     */
+    private final class DragFeed implements InputSink {
+        boolean pointer;
+
+        @Override
+        public void buttonPressed(MouseButton button, int x, int y, long timestampNanos) {
+            pointer = true;
+            if (button == MouseButton.LEFT && drags.activeButton() == null) {
+                holdPressNanos = timestampNanos;
+                holdPressX = holdX = x;
+                holdPressY = holdY = y;
+            }
+        }
+
+        @Override
+        public void buttonReleased(MouseButton button, int x, int y, long timestampNanos) {
+            pointer = true;
+        }
+
+        @Override
+        public void pointerMoved(int x, int y, int dx, int dy, long timestampNanos) {
+            pointer = true;
+            holdX = x;
+            holdY = y;
+        }
+    }
+
+    private final DragFeed dragFeed = new DragFeed();
 
     /**
      * Feed one input event to the touchpad recogniser: publish what the fingers are doing for whatever manipulates
@@ -778,43 +803,71 @@ public final class InputDispatcher {
      * @return whether the event was used up here
      */
     private boolean latchedPointer(InputEvent e) {
-        if (e instanceof InputEvent.ButtonReleased r) {
-            if (r.button() == MouseButton.LEFT && swallowLeftRelease) {
-                swallowLeftRelease = false;
-                pointerX = r.x();
-                pointerY = r.y();
-                return true;
-            }
-            if (r.button() == MouseButton.RIGHT && swallowRightRelease) {
-                swallowRightRelease = false;
-                return true;
-            }
-        }
-        DragSession s = session;
-        if (s == null || s.ended() || !s.latched()) {
-            return false;
-        }
-        if (e instanceof InputEvent.PointerMoved m) {
-            pointerX = m.x();
-            pointerY = m.y();
-            hoverHit = RetainedNode.enabledPart(HitTest.at(currentRoot, m.x(), m.y()));
-            s.moveTo(m.x(), m.y(), this::dropTargetsAt);
-            return true;
-        }
-        if (e instanceof InputEvent.ButtonPressed b && b.button() == MouseButton.LEFT) {
-            pointerX = b.x();
-            pointerY = b.y();
-            swallowLeftRelease = true;
-            commitSession(b.x(), b.y());
-            return true;
-        }
-        if (e instanceof InputEvent.ButtonPressed b && b.button() == MouseButton.RIGHT) {
-            swallowRightRelease = true;
-            cancelSession();
-            return true;
-        }
-        return false;
+        latch.used = false;
+        e.emitTo(latch);
+        return latch.used;
     }
+
+    /** The session the pointer belongs to, while a drag is latched; null when none is. */
+    private DragSession latchedSession() {
+        DragSession s = session;
+        return s == null || s.ended() || !s.latched() ? null : s;
+    }
+
+    /**
+     * {@link #latchedPointer}'s routes: a release that pairs with a press already used up is swallowed whether or not
+     * a drag is still latched, and moves and presses go to the latched drag when there is one. {@link #used} says
+     * whether the edge was taken. The wheel, keys and the rest are the sink's no-ops: not taken.
+     */
+    private final class Latch implements InputSink {
+        boolean used;
+
+        @Override
+        public void buttonReleased(MouseButton button, int x, int y, long timestampNanos) {
+            if (button == MouseButton.LEFT && swallowLeftRelease) {
+                swallowLeftRelease = false;
+                pointerX = x;
+                pointerY = y;
+                used = true;
+            } else if (button == MouseButton.RIGHT && swallowRightRelease) {
+                swallowRightRelease = false;
+                used = true;
+            }
+        }
+
+        @Override
+        public void pointerMoved(int x, int y, int dx, int dy, long timestampNanos) {
+            DragSession s = latchedSession();
+            if (s == null) {
+                return;
+            }
+            pointerX = x;
+            pointerY = y;
+            hoverHit = RetainedNode.enabledPart(HitTest.at(currentRoot, x, y));
+            s.moveTo(x, y, InputDispatcher.this::dropTargetsAt);
+            used = true;
+        }
+
+        @Override
+        public void buttonPressed(MouseButton button, int x, int y, long timestampNanos) {
+            if (latchedSession() == null) {
+                return;
+            }
+            if (button == MouseButton.LEFT) {
+                pointerX = x;
+                pointerY = y;
+                swallowLeftRelease = true;
+                commitSession(x, y);
+                used = true;
+            } else if (button == MouseButton.RIGHT) {
+                swallowRightRelease = true;
+                cancelSession();
+                used = true;
+            }
+        }
+    }
+
+    private final Latch latch = new Latch();
 
     /** Tell every watch the press it was shown is over, without having become a drag. */
     private void disarmWatches() {
@@ -1460,7 +1513,9 @@ public final class InputDispatcher {
             return;
         }
         // Past this frame's share of keys, they and everything after them wait for the next (KEYS_PER_FRAME).
-        if (e instanceof InputEvent.KeyPressed || e instanceof InputEvent.CharTyped) {
+        keyBudget.spends = false;
+        e.emitTo(keyBudget);
+        if (keyBudget.spends) {
             if (keysThisFrame == KEYS_PER_FRAME) {
                 holding = true;
                 heldInput.addLast(e);
@@ -1481,29 +1536,58 @@ public final class InputDispatcher {
         // releases and moves still reach clicks, scrollbars and onDrag exactly as before, so nothing already
         // working has to learn that drags exist.
         feedDragGesture(e);
-        switch (e) {
-            case InputEvent.PointerMoved m -> {
-                if (scrollDrag != null) {
-                    pointerX = m.x();
-                    pointerY = m.y();
-                    dragScrollbar(m.x(), m.y());
-                    updateCursor();   // stays closed while the grab is live, wherever the pointer has gone
-                    return;
-                }
-                if (dragCapture != null) {
-                    fireDrag(DragEvent.Phase.MOVE, m.x(), m.y(), m.dx(), m.dy());
-                }
-                pointerX = m.x();
-                pointerY = m.y();
-                hoverHit = RetainedNode.enabledPart(HitTest.at(currentRoot, m.x(), m.y()));
-                refreshStates(true);
+        e.emitTo(routes);
+    }
+
+    /** Whether an edge spends the frame's key budget ({@code KEYS_PER_FRAME}): a key going down, or a typed character. */
+    private static final class KeyBudget implements InputSink {
+        boolean spends;
+
+        @Override
+        public void keyPressed(Key key, long timestampNanos) {
+            spends = true;
+        }
+
+        @Override
+        public void charTyped(int codepoint, long timestampNanos) {
+            spends = true;
+        }
+    }
+
+    private final KeyBudget keyBudget = new KeyBudget();
+
+    /**
+     * Where each kind of device edge goes once {@link #handle} has done what it does for every edge (the hold, the
+     * key budget, the touchpad and drag recognisers, a latched drag). One override per kind the dispatcher routes;
+     * the kinds it does not route (touchpad contacts, which only the recogniser reads) are the sink's no-ops.
+     */
+    private final InputSink routes = new InputSink() {
+        @Override
+        public void pointerMoved(int x, int y, int dx, int dy, long timestampNanos) {
+            if (scrollDrag != null) {
+                pointerX = x;
+                pointerY = y;
+                dragScrollbar(x, y);
+                updateCursor();   // stays closed while the grab is live, wherever the pointer has gone
+                return;
             }
-            case InputEvent.ButtonPressed b when b.button() == MouseButton.LEFT -> {
-                pointerX = b.x();
-                pointerY = b.y();
-                RetainedNode hit = HitTest.at(currentRoot, b.x(), b.y());
+            if (dragCapture != null) {
+                fireDrag(DragEvent.Phase.MOVE, x, y, dx, dy);
+            }
+            pointerX = x;
+            pointerY = y;
+            hoverHit = RetainedNode.enabledPart(HitTest.at(currentRoot, x, y));
+            refreshStates(true);
+        }
+
+        @Override
+        public void buttonPressed(MouseButton button, int x, int y, long timestampNanos) {
+            if (button == MouseButton.LEFT) {
+                pointerX = x;
+                pointerY = y;
+                RetainedNode hit = HitTest.at(currentRoot, x, y);
                 // A press on a scrollbar thumb starts a thumb drag and consumes the press (no click/hover/drag).
-                if (grabScrollbar(hit, b.x(), b.y())) {
+                if (grabScrollbar(hit, x, y)) {
                     pressCount = 0;   // and a click after it starts a sequence of its own
                     updateCursor();   // the scrollbar took the press: the hand closes on it
                     return;
@@ -1517,7 +1601,7 @@ public final class InputDispatcher {
                     refreshStates();
                     return;
                 }
-                countPress(hit, b.x(), b.y(), b.timestampNanos());
+                countPress(hit, x, y, timestampNanos);
                 // Click focuses the nearest focusable node (or clears focus on empty space).
                 RetainedNode focusTarget = ancestorFocusable(hit);
                 setFocus(focusTarget == null ? -1 : focusTarget.id, FocusCause.POINTER);
@@ -1528,39 +1612,52 @@ public final class InputDispatcher {
                 // Held on something that could be picked up: a state of its own until it becomes a drag or a click.
                 if (session == null && canDrag(hit)) {
                     armed = true;
-                    armedX = b.x();
-                    armedY = b.y();
+                    armedX = x;
+                    armedY = y;
                 }
                 // Capture for drag if the hit (or an ancestor) registered a drag handler.
                 dragCapture = ancestorWithDragHandler(hit);
                 if (dragCapture != null) {
-                    fireDrag(DragEvent.Phase.START, b.x(), b.y());
+                    fireDrag(DragEvent.Phase.START, x, y);
                     requestPointerLock(dragLocks.contains(dragCapture.id));
                 }
                 refreshStates();
+            } else if (button == MouseButton.RIGHT) {
+                // A right press pairs with its release and nothing more: no focus move, no PRESSED state, no drag
+                // capture. What a context click *does* — select the row under it, open a menu — belongs to the
+                // widget that receives it, not to the dispatcher.
+                pointerX = x;
+                pointerY = y;
+                RetainedNode hit = HitTest.at(currentRoot, x, y);
+                // A disabled control opens no menu of its own, and does not pass the press to its row's.
+                contextPressTargetId = hit == null || RetainedNode.enabledPart(hit) != hit ? -1 : hit.id;
             }
-            case InputEvent.ButtonReleased b when b.button() == MouseButton.LEFT -> {
+        }
+
+        @Override
+        public void buttonReleased(MouseButton button, int x, int y, long timestampNanos) {
+            if (button == MouseButton.LEFT) {
                 if (scrollDrag != null) {
                     scrollDrag = null;
-                    pointerX = b.x();
-                    pointerY = b.y();
-                    hoverHit = RetainedNode.enabledPart(HitTest.at(currentRoot, b.x(), b.y()));
+                    pointerX = x;
+                    pointerY = y;
+                    hoverHit = RetainedNode.enabledPart(HitTest.at(currentRoot, x, y));
                     updateCursor();   // the hand opens again, over whatever the release landed on
                     return;
                 }
                 if (dragCapture != null) {
-                    fireDrag(DragEvent.Phase.END, b.x(), b.y());
+                    fireDrag(DragEvent.Phase.END, x, y);
                     dragCapture = null;
                     requestPointerLock(false);
                 }
-                pointerX = b.x();
-                pointerY = b.y();
-                RetainedNode hit = HitTest.at(currentRoot, b.x(), b.y());
+                pointerX = x;
+                pointerY = y;
+                RetainedNode hit = HitTest.at(currentRoot, x, y);
                 RetainedNode open = RetainedNode.enabledPart(hit);
                 // Disabled between the press and the release (a handler that disables what was just pressed): the
                 // release lands on something closed, so it is not a click.
                 if (hit != null && hit.id == pressTargetId && open == hit) {
-                    fireClick(hit, b.x(), b.y());
+                    fireClick(hit, x, y);
                 }
                 pressTargetId = -1;
                 pressHit = null;
@@ -1571,105 +1668,103 @@ public final class InputDispatcher {
                     disarmWatches();   // it came up before it came loose: a click, and whatever was held springs back
                 }
                 refreshStates();
-            }
-            case InputEvent.ButtonPressed b when b.button() == MouseButton.RIGHT -> {
-                // A right press pairs with its release and nothing more: no focus move, no PRESSED state, no drag
-                // capture. What a context click *does* — select the row under it, open a menu — belongs to the
-                // widget that receives it, not to the dispatcher.
-                pointerX = b.x();
-                pointerY = b.y();
-                RetainedNode hit = HitTest.at(currentRoot, b.x(), b.y());
-                // A disabled control opens no menu of its own, and does not pass the press to its row's.
-                contextPressTargetId = hit == null || RetainedNode.enabledPart(hit) != hit ? -1 : hit.id;
-            }
-            case InputEvent.ButtonReleased b when b.button() == MouseButton.RIGHT -> {
-                pointerX = b.x();
-                pointerY = b.y();
-                RetainedNode hit = HitTest.at(currentRoot, b.x(), b.y());
+            } else if (button == MouseButton.RIGHT) {
+                pointerX = x;
+                pointerY = y;
+                RetainedNode hit = HitTest.at(currentRoot, x, y);
                 if (hit != null && hit.id == contextPressTargetId) {
-                    fireContextClick(hit, b.x(), b.y());
+                    fireContextClick(hit, x, y);
                 }
                 contextPressTargetId = -1;
             }
-            case InputEvent.Scrolled s -> {
-                RetainedNode hit = HitTest.at(currentRoot, s.x(), s.y());
-                // A node that takes the wheel itself is asked first: a bar beside what it scrolls is not inside it.
-                RetainedNode taker = wheelTaker(hit);
-                if (taker != null) {
-                    Consumer<WheelEvent> handler = wheelHandlers.get(taker.id);
-                    float step = WHEEL_STEP_EM * em(taker);
-                    WheelEvent w = new WheelEvent((float) s.xOffset() * step, -(float) s.yOffset() * step);
-                    if (handler != null) {
-                        handled(() -> handler.accept(w));
-                    }
-                    break;
+        }
+
+        @Override
+        public void scrolled(double xOffset, double yOffset, int x, int y, long timestampNanos) {
+            RetainedNode hit = HitTest.at(currentRoot, x, y);
+            // A node that takes the wheel itself is asked first: a bar beside what it scrolls is not inside it.
+            RetainedNode taker = wheelTaker(hit);
+            if (taker != null) {
+                Consumer<WheelEvent> handler = wheelHandlers.get(taker.id);
+                float step = WHEEL_STEP_EM * em(taker);
+                WheelEvent w = new WheelEvent((float) xOffset * step, -(float) yOffset * step);
+                if (handler != null) {
+                    handled(() -> handler.accept(w));
                 }
-                boolean changed = false;
-                long now = System.nanoTime();
-                // A notch is a fixed distance — position control, and reversible — delivered as a glide when the
-                // application has asked for one (ScrollGlide), and at once when it has not.
-                if (s.yOffset() != 0) {
-                    RetainedNode t = ancestorScrollable(hit, false);
-                    if (t != null) {
-                        changed |= glide.by(t, 0f, -(float) s.yOffset() * WHEEL_STEP_EM * em(t), now);
-                        // Judged by where the wheel is heading, not where the view has got to: a lock that stayed
-                        // attached until the glide had left the edge would pin it back there every pass, and a
-                        // tail-following view could never be scrolled up.
-                        refreshScrollLock(t, glide.targetY(t));
-                    }
-                }
-                if (s.xOffset() != 0) {
-                    RetainedNode t = ancestorScrollable(hit, true);
-                    if (t != null) {
-                        changed |= glide.by(t, (float) s.xOffset() * WHEEL_STEP_EM * em(t), 0f, now);
-                    }
-                }
-                if (changed) {
-                    requestLayout.run();
+                return;
+            }
+            boolean changed = false;
+            long now = System.nanoTime();
+            // A notch is a fixed distance — position control, and reversible — delivered as a glide when the
+            // application has asked for one (ScrollGlide), and at once when it has not.
+            if (yOffset != 0) {
+                RetainedNode t = ancestorScrollable(hit, false);
+                if (t != null) {
+                    changed |= glide.by(t, 0f, -(float) yOffset * WHEEL_STEP_EM * em(t), now);
+                    // Judged by where the wheel is heading, not where the view has got to: a lock that stayed
+                    // attached until the glide had left the edge would pin it back there every pass, and a
+                    // tail-following view could never be scrolled up.
+                    refreshScrollLock(t, glide.targetY(t));
                 }
             }
-            case InputEvent.CharTyped c -> {
-                // Typed text goes only to the focused, editable node — never conflated with the key command.
-                if (focusedId != -1) {
-                    int cp = c.codepoint();
-                    IntConsumer handler = charHandlers.get(focusedId);
-                    if (handler != null) {
-                        handled(() -> handler.accept(cp));
-                    }
+            if (xOffset != 0) {
+                RetainedNode t = ancestorScrollable(hit, true);
+                if (t != null) {
+                    changed |= glide.by(t, (float) xOffset * WHEEL_STEP_EM * em(t), 0f, now);
                 }
             }
-            case InputEvent.KeyPressed k -> handleKeyDown(k.key());
-            case InputEvent.KeyReleased k -> {
-                Modifier mod = modifierOf(k.key());
-                if (mod != null) {
-                    if (heldMods.remove(mod)) {
-                        reportModifiers();
-                    }
-                } else if (k.key() == repeatKey) {
-                    repeatKey = null; // stop auto-repeat when the held key is lifted
-                }
-            }
-            case InputEvent.FocusChanged f -> {
-                // A window that loses focus never sees the release of anything held over it: alt-tab away with
-                // Ctrl down and the key comes up in somebody else's window. Left as it was, the set says Ctrl is
-                // held for the rest of the session — and anything drawn from it (a document showing its links)
-                // stays stuck in that state with no way for the user to clear it. Losing focus clears the held
-                // set for the same reason it stops a repeat: what was held is no longer this window's business.
-                if (windowActive != f.focused()) {
-                    windowActive = f.focused();
-                    focusStateSink.run();
-                }
-                if (!f.focused() && !heldMods.isEmpty()) {
-                    heldMods.clear();
-                    repeatKey = null;
-                    reportModifiers();
-                }
-            }
-            default -> {
-                // Other device edges are not routed here.
+            if (changed) {
+                requestLayout.run();
             }
         }
-    }
+
+        @Override
+        public void charTyped(int codepoint, long timestampNanos) {
+            // Typed text goes only to the focused, editable node — never conflated with the key command.
+            if (focusedId != -1) {
+                int cp = codepoint;
+                IntConsumer handler = charHandlers.get(focusedId);
+                if (handler != null) {
+                    handled(() -> handler.accept(cp));
+                }
+            }
+        }
+
+        @Override
+        public void keyPressed(Key key, long timestampNanos) {
+            handleKeyDown(key);
+        }
+
+        @Override
+        public void keyReleased(Key key, long timestampNanos) {
+            Modifier mod = modifierOf(key);
+            if (mod != null) {
+                if (heldMods.remove(mod)) {
+                    reportModifiers();
+                }
+            } else if (key == repeatKey) {
+                repeatKey = null; // stop auto-repeat when the held key is lifted
+            }
+        }
+
+        @Override
+        public void focusChanged(boolean focused, long timestampNanos) {
+            // A window that loses focus never sees the release of anything held over it: alt-tab away with
+            // Ctrl down and the key comes up in somebody else's window. Left as it was, the set says Ctrl is
+            // held for the rest of the session — and anything drawn from it (a document showing its links)
+            // stays stuck in that state with no way for the user to clear it. Losing focus clears the held
+            // set for the same reason it stops a repeat: what was held is no longer this window's business.
+            if (windowActive != focused) {
+                windowActive = focused;
+                focusStateSink.run();
+            }
+            if (!focused && !heldMods.isEmpty()) {
+                heldMods.clear();
+                repeatKey = null;
+                reportModifiers();
+            }
+        }
+    };
 
     private void handleKeyDown(Key key) {
         if (escapeCancelledDrag(key)) {

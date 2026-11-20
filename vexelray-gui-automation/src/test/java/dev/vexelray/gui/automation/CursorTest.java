@@ -9,6 +9,7 @@ import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.layout.TextMeasurer;
 import dev.vexelray.gui.core.model.RetainedNode;
 import org.junit.jupiter.api.Test;
+import sibarum.tactroller.api.InputSink;
 import sibarum.tactroller.api.MouseButton;
 
 import java.util.ArrayList;
@@ -187,12 +188,23 @@ class CursorTest {
         try (Gui gui = deterministic()) {
             List<Long> stamps = new ArrayList<>();
             long before = System.nanoTime();
-            try (var sub = gui.bus().subscribe(gui.input(), e -> stamps.add(switch (e) {
-                case sibarum.tactroller.api.InputEvent.PointerMoved m -> m.timestampNanos();
-                case sibarum.tactroller.api.InputEvent.ButtonPressed p -> p.timestampNanos();
-                case sibarum.tactroller.api.InputEvent.ButtonReleased r -> r.timestampNanos();
-                default -> -1L;
-            }))) {
+            InputSink pointerStamps = new InputSink() {
+                @Override
+                public void pointerMoved(int x, int y, int dx, int dy, long timestampNanos) {
+                    stamps.add(timestampNanos);
+                }
+
+                @Override
+                public void buttonPressed(MouseButton button, int x, int y, long timestampNanos) {
+                    stamps.add(timestampNanos);
+                }
+
+                @Override
+                public void buttonReleased(MouseButton button, int x, int y, long timestampNanos) {
+                    stamps.add(timestampNanos);
+                }
+            };
+            try (var sub = gui.bus().subscribe(gui.input(), e -> e.emitTo(pointerStamps))) {
                 new Cursor(gui, 40, 40).drag(300, 40, MouseButton.LEFT);
             }
 

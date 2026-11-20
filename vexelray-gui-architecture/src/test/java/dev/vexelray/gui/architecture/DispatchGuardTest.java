@@ -37,10 +37,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link Bytecode#INSPECTED}: nothing anywhere has one, so there is no conversion owed and no reason to hold the
  * rule narrowly. <em>No sealed type</em> is enforced on {@link #RULED} — {@code -typeset}, {@code -plot} and
  * {@code -draw}, the modules designed or ported under the rule, which is why {@code -plot}'s enclosure algebra is
- * three types carrying the operations rather than the three-case switch it came from. {@code -core} still has
- * four sealed types predating it — {@code Length}, {@code Mutation}, {@code Edit} and {@code InputEvent},
- * dispatched from {@code Length} itself, {@code Reconciler}, {@code Document} and {@code InputDispatcher} — and
- * widening {@link #RULED} to include them is the conversion's definition of done, not a box to tick early
+ * three types carrying the operations rather than the three-case switch it came from. {@code -core} had four
+ * sealed types predating it — {@code Length}, {@code Mutation}, {@code Edit} and {@code InputEvent} — all now
+ * converted, and still has {@code Trigger}, which was not on that list; until it goes, {@code -core} stays out of
+ * {@link #RULED}, because widening it is the conversion's definition of done, not a box to tick early
  * (docs/plans/todo.md §1).
  */
 class DispatchGuardTest {
@@ -90,7 +90,7 @@ class DispatchGuardTest {
 
     /**
      * <b>Every inspected module, not just {@link #RULED}.</b> The two halves of the rule carry different debts.
-     * Converting a module away from sealed types is real work and {@code -core} has four still waiting, so that
+     * Converting a module away from sealed types is real work and {@code -core} still has one waiting, so that
      * half is widened a module at a time. No module anywhere has a throwing default — that was checked before
      * this was written, not assumed — so there is nothing to convert and no reason to enforce it narrowly. A
      * property the whole codebase already has is one the build should be holding.

@@ -19,6 +19,9 @@ import sibarum.probe.Probe;
 import sibarum.probe.Zone;
 import dev.vexelray.os.NativeWindow;
 import dev.vexelray.os.WindowConfig;
+import dev.vexelray.os.WakeClass;
+import dev.vexelray.os.WakeKind;
+import dev.vexelray.os.WakePolicy;
 import dev.vexelray.shader.ComposedShader;
 import dev.vexelray.gui.core.text.TextFaces;
 import dev.vexelray.text.FieldType;
@@ -186,8 +189,14 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     private boolean ceilingFollowsDisplay;
     /** The shortest gap the display may set the ceiling to. See {@link #maxFrameRateToDisplay}. */
     private long fastestFrameNanos;
-    /** When the display's interval was last read, so it is read about once a second and never per frame. */
+    /** When the display's interval was last read, so a platform that does not tell reads it about once a second. */
     private long displayReadAt;
+    /** Whether the main window says when the display changes ({@link NativeWindow#onDisplayChange}); if not, poll. */
+    private boolean displayTold;
+    /** Set by the main window's pump when the display changed, taken by {@link #followDisplay}. Main thread. */
+    private boolean displayChanged = true;
+    /** Which OS messages end the park, and when (frame-loop.md §C). See {@link #wakes}. */
+    private WakePolicy wakePolicy = WakePolicy.defaults();
     /** Set by {@link #postWake}, consumed by the park: how a wake is told apart from OS input. */
     private final java.util.concurrent.atomic.AtomicBoolean wakePosted = new java.util.concurrent.atomic.AtomicBoolean();
     /** The thread running {@link #run}, so a wake can tell the loop asking itself from another thread asking it. */
@@ -489,6 +498,9 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         main.tally(tally);
         main.gpuWake(this::postWake);
         main.frameCosts(slowFrames::drawn);
+        main.window.wakePolicy(wakePolicy);
+        // Told when the display changes, where the platform tells: the ceiling is re-read then and never polled.
+        this.displayTold = main.window.onDisplayChange(() -> displayChanged = true);
         this.controls = controlsFor(main);
     }
 
@@ -1582,8 +1594,9 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
 
     /**
      * {@link #maxFrameRate} set to one refresh of the display the main window is on, but never shorter than
-     * {@code fastestNanos}: read from the window and read again about once a second, so a window dragged to a display
-     * of another rate follows it.
+     * {@code fastestNanos}: read from the window, and again whenever the window says its display changed (a mode,
+     * a scale, a crossing onto another monitor), or about once a second on a platform whose window does not say, so a
+     * window dragged to a display of another rate follows it.
      *
      * <p>A ceiling above the display draws frames that are not shown. A ceiling above {@code fastestNanos} is one
      * this application has said it does not need: a GUI on a 240 Hz panel has nothing to show at 240 fps that it
@@ -1599,12 +1612,43 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     }
 
     /**
-     * Re-read the display's refresh interval if it is time to, and make it the ceiling, no faster than
+     * Which class a kind of OS message has while the loop is parked (docs/plans/frame-loop.md §C): {@link WakeClass#NOW}
+     * ends the park at once, {@link WakeClass#AT_FRAME} at the next frame boundary (the last pass's start plus the
+     * ceiling's gap), {@link WakeClass#IGNORE} not at all. The defaults: pointer motion and the wheel wait for the
+     * frame, the window's own hit-test, cursor and timer messages never wake, and everything else wakes now. A class
+     * only decides when the park ends; every message is still pumped, in order, by the pass that follows.
+     *
+     * <pre>{@code
+     * app.wakes(WakeKind.POINTER_MOVE, WakeClass.NOW);   // a drawing app answering every move at once
+     * }</pre>
+     *
+     * <p>Where the platform's wait does not sort (anything but Windows, today) every message wakes the loop now, as it
+     * always has. Main thread.
+     */
+    public GuiApp wakes(WakeKind kind, WakeClass wakeClass) {
+        this.wakePolicy = wakePolicy.with(kind, wakeClass);
+        main.window.wakePolicy(wakePolicy);
+        return this;
+    }
+
+    /** The policy {@link #wakes} has built. */
+    public WakePolicy wakePolicy() {
+        return wakePolicy;
+    }
+
+    /**
+     * Re-read the display's refresh interval if it changed (or, where the window does not say, if a second has passed), and make it the ceiling, no faster than
      * {@link #fastestFrameNanos}. Main thread, outside the frame.
      */
     private void followDisplay() {
         long now = System.nanoTime();
-        if (displayReadAt != 0L && now - displayReadAt < 1_000_000_000L) {
+        if (displayTold) {
+            // The window says when: a mode change, a scale change, a crossing onto another monitor. Nothing to poll.
+            if (!displayChanged) {
+                return;
+            }
+            displayChanged = false;
+        } else if (displayReadAt != 0L && now - displayReadAt < 1_000_000_000L) {
             return;
         }
         displayReadAt = now;
@@ -2072,10 +2116,14 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
                             // OS input and another thread's wake end the park early, and the next pass takes them
                             // at once: it updates, and draws only if the ceiling's slot has come. Before input and
                             // drawing had separate clocks, the loop slept out the rest of the gap here, so input that
-                            // landed inside a gap waited for it unread. A pointer sweeping the window now runs an
-                            // update per batch of messages (hit-test, hover, the widgets' messages) and still draws
-                            // no more often than the ceiling.
-                            main.window.waitEvents(budget);
+                            // landed inside a gap waited for it unread. Since then, a pointer sweeping the window ran
+                            // an update per batch of messages (hit-test, hover, the widgets' messages).
+                            // Now the wait is sorted by class (frame-loop.md §C, wakes): pointer motion and the wheel end the park
+                            // no sooner than a gap from this pass's start, which is when the next pass could draw
+                            // anyway, so a sweep across the window costs a pass a frame, not a pass a message. With
+                            // no ceiling there is no boundary to hold them to, and they end it at once.
+                            long boundary = minFrameNanos > 0L ? frameStarted + minFrameNanos : frameStarted;
+                            main.window.waitEvents(budget, boundary);
                         }
                     }
                 }

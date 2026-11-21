@@ -1,6 +1,6 @@
 # Frame loop: draw on change, not on wake
 
-Status: **approved 2026-10-05; steps 1 and 2 done.** Owner's rules first, then what the code did before, then the
+Status: **approved 2026-10-05; steps 1 and 2 done; step 3 done 2026-11-20.** Owner's rules first, then what the code did before, then the
 design, then the order of work and what was decided.
 
 **Measured after steps 1–2** (calculator, automation driver, probe): 400 pointer moves over empty space presented
@@ -139,13 +139,62 @@ Each step lands, is measured with the probe against today's numbers, and is comm
    the loop consulting it, `gui.requestFrame()`. The largest win and the riskiest; measured against the 400-move
    run (target: frames ≈ moves that changed hover, not ≈ moves).
 2. **The modal timer** on the same rules — update every tick, draw on change.
-3. **C**: wake classes in `Win32Window`, DPI and display changes as events.
+3. ~~**C**: wake classes in `Win32Window`, DPI and display changes as events.~~ — **Done** (2026-11-20): vexelray
+   `5b1f58e`. `NativeWindow.waitEvents(timeout, frameBoundary)` sorts by a `WakePolicy` (`WakeKind` → `WakeClass`,
+   each kind carrying its default); `Win32Window` peeks the queue by message range (`WakeTable`) without removing
+   anything; `GuiApp.wakes(kind, class)` overrides; `onDisplayChange` replaces the once-a-second refresh poll. See
+   *Measured after step 3* below for the numbers and the judgement calls.
 4. **D**: the secretary, with automation and the harness moved onto it and tactroller's unbounded char buffer
    capped.
 5. **Tactroller pointer history**, for `every(PointerMoved)`.
 
 Storm troubleshooting on the probe (per-second rollups, per-mailbox names, a storm detector, cause attribution)
 is the separate step after this.
+
+## Measured after step 3 (2026-11-20)
+
+**How, so the next step can repeat it.** The gui demo (`mvn -pl vexelray-gui-demo -am compile exec:exec
+-Dautomation=0`, a background run, the Text chapter, nothing focused), not the calculator: the calculator builds
+against the installed vexelray-gui, and these steps were measured before installing. Each run is bracketed by two
+`ottermate mark`s, and the count is of the probe CSV's `frame.update` rows (a pass that did not draw) and
+`frame.present` rows (one that did) between them (`target/logs/vexelray-probe.csv`). Four runs:
+
+- **injected**: 400 `move`s through the automation socket, alternating between two points 10 px apart in the empty
+  Activity column — the plan's original 400-move run, on this app;
+- **OS motion**: 400 `WM_MOUSEMOVE` posted to the window from another process (`PostMessageW`, one every ~2 ms, so
+  about 0.8 s of a fast mouse), which is OS traffic the way a real hand's is and which a background run's driver
+  cannot otherwise produce;
+- **OS wheel**: the same with `WM_MOUSEWHEEL`;
+- **control**: 100 `WM_APP` posted 5 ms apart, a `NOW` message, which should still cost a pass each.
+
+| run | before step 3 | after step 3 |
+|---|---|---|
+| injected 400 moves | 799 passes, 0 presented | 800 passes, 0 presented |
+| OS motion, 400 messages in 0.8 s | 403 passes, 2 presented | 55 passes, 2 presented |
+| OS wheel, 400 messages in 0.8 s | — | 53 passes, 2 presented |
+| control, 100 `NOW` messages in 0.6 s | — | 104 passes, 2 presented |
+
+(The two presented frames in each OS run are the `mark`s' own: a mark is a write the next frame shows.) Motion and
+the wheel now cost a pass a display frame instead of a pass a message, and a message that is a reason to act still
+gets its pass at once. Injected input is unchanged, as it should be: the automation socket wakes the loop through
+`postWake`, which is a `NOW` message (it is another thread with work), and it is step 4's secretary, not the wake
+mask, that decides what injected motion costs.
+
+**Judgement calls, for the author to overrule:**
+
+- **The boundary is the last *pass's* start plus the ceiling's gap,** not the last *drawn* frame's. The design was
+  written when every pass drew; since the update/draw split a still window draws nothing, so "last frame start" would
+  lie in the past and motion would wake at once, every message. With no ceiling (`maxFrameRate` 0) there is no
+  boundary and `AT_FRAME` wakes at once.
+- **The race is bounded, not closed.** Peeking marks what is in the queue as seen, so the wait after the peeks asks
+  for new input only; a `NOW` message posted between two of the `NOW` range peeks is taken at the frame boundary
+  instead, one frame late at most. Closing it fully needs a removing peek, which would reorder the queue.
+- **No per-frame `GetDpiForWindow` poll was on the GUI's path to replace.** It is tactroller's, in
+  `WindowsInputBackend.contentScale()`, and only runs in `CoordinateSpace.FRAMEBUFFER`; every host here uses `CLIENT`.
+  `WM_DPICHANGED` is a `NOW` message and reaches `onDisplayChange`, so the hook a tactroller cache would need is
+  there; caching it in tactroller is left for when something uses that space.
+- **Windows only.** X11, Wayland and macOS keep the default `waitEvents(timeout, boundary)`, which ends on anything,
+  and `onDisplayChange` answers `false`, so `GuiApp` keeps polling the refresh there once a second.
 
 ## Decided (2026-10-05)
 

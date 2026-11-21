@@ -1,12 +1,29 @@
 # Otter: the automation language `ottermate` speaks
 
-Status: **Proposed 2026-10-10, not started.** Otter is the line protocol of [automation.md](../reference/automation.md)
+Status: **In progress.** ~~Proposed 2026-10-10, not started.~~ Phase 1 (§4) is landing item by item; *Progress*
+below says which. Otter is the line protocol of [automation.md](../reference/automation.md)
 §5, grown into a language on purpose. Every command that works today is already valid Otter, unchanged.
 This plan adds three things: a way to **name** a node by what it is, a way to **read** a node and assert
 on it, and a way to **look** at the screen as text. It also covers the client-side session that makes
 working "one action at a time" practical.
 
 Case-sensitive matching and leaving control flow open were decided on 2026-10-10 (§7).
+
+### Progress
+
+Since this plan was written the semantic read model grew the facts it leans on: `SemanticSnapshot` with
+`PropKey.NAME`/`Node.name` (a given accessible name), item counts and indices (`count=`, `index=`, `level=`), and
+discovery (`hello`, the protocol's `major.minor`, at 1.8 when Phase 1 began), the flight recorder's verbs and
+`help --schema`. Naming a node by what it is builds on that model, role plus name, and on nothing of its own.
+
+- **§4 item 1, `Selector`: done (2026-11-20).** `dev.vexelray.gui.automation.Selector`: the grammar of §3.2 as a
+  parsed value, resolved against a `SemanticSnapshot` and `LayoutSnapshot` pair to exactly one node, or refused with
+  every candidate and the selector that picks it (`Selector.suggest`, the one suggestion rule). Two calls the plan
+  did not spell out: §7's open question on candidates is answered with its own proposal (what `tree` lists), kept
+  open for the author to overrule; and a role-less text node whose name is a matched ancestor's name is folded into
+  that ancestor (it is the ancestor's label), or every `"Save"` would be ambiguous between a button and its word.
+  Inside a selector of more than one token a bare word is a role, so §3.7's `in menu` reads as the role `menu`; a
+  bare word alone is still a landmark. `SelectorTest`.
 
 The design is tuned for its main user so far, an agent that cannot see the screen, and §2 says what that
 means. It is also meant to be pleasant for a person at a prompt, and wherever the two conflict the plan

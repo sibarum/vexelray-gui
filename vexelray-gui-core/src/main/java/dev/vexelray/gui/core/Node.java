@@ -564,6 +564,15 @@ public final class Node {
         return prop(PropKey.SPANS, spans == null ? java.util.List.of() : java.util.List.copyOf(spans));
     }
 
+    /**
+     * Say what draws each effect this node's spans name ({@link dev.vexelray.gui.core.text.Span#effect}): a key to an
+     * {@link dev.vexelray.gui.core.text.Effect}. Replaces the whole map; null or empty clears it. A draw only: nothing
+     * relays out (docs/plans/rich-text.md §1).
+     */
+    public Node effects(java.util.Map<String, dev.vexelray.gui.core.text.Effect> effects) {
+        return prop(PropKey.EFFECTS, effects == null || effects.isEmpty() ? null : java.util.Map.copyOf(effects));
+    }
+
     // --- layout ---
 
     public Node direction(Direction d) {

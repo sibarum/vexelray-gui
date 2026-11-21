@@ -693,6 +693,14 @@ public final class RetainedNode {
                 : java.util.List.of();
     }
 
+    /** The effects this node's spans name, by key (empty if none): docs/plans/rich-text.md §1. */
+    @SuppressWarnings("unchecked")
+    public java.util.Map<String, dev.vexelray.gui.core.text.Effect> effects() {
+        Object v = props.get(PropKey.EFFECTS);
+        return v instanceof java.util.Map<?, ?> map ? (java.util.Map<String, dev.vexelray.gui.core.text.Effect>) map
+                : java.util.Map.of();
+    }
+
     public Direction direction() {
         Object d = props.get(PropKey.DIRECTION);
         return d != null ? (Direction) d : Direction.ROW;

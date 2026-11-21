@@ -48,4 +48,17 @@ class SpanTest {
         assertEquals(5, r.start());
         assertEquals(8, r.end());
     }
+
+    /** An effect is a key that remaps with its text, and is never measurement: an effect span does not relay out. */
+    @Test
+    void anEffectRemapsWithItsTextAndMeasuresNothing() {
+        Span sp = Span.effect(5, 8, "hot");
+        Span r = sp.remap(TextEdit.insert(2, "abc"));
+        assertEquals("hot", r.effect());
+        assertEquals(8, r.start());
+        org.junit.jupiter.api.Assertions.assertFalse(sp.styled());
+        org.junit.jupiter.api.Assertions.assertFalse(dev.vexelray.gui.core.model.PropKey.SPANS.affectsLayout(
+                java.util.List.of(), java.util.List.of(sp)));
+        org.junit.jupiter.api.Assertions.assertFalse(dev.vexelray.gui.core.model.PropKey.EFFECTS.layoutAffecting());
+    }
 }

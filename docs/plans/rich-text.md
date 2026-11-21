@@ -81,6 +81,20 @@ deformation. A bouncing letter is clicked where it rests.
 Done when: a field with a glyph effect, a decoration and a bloom matches a reference capture; swapping the effects
 differs only inside the effects' quads; and a click on a deformed glyph lands on its resting offset.
 
+**Status: the span quad of a box landed 2026-11-21; the glyph placement and the span-text source wait on the
+engine.** `Span` carries `effect` (a key); `Effect.span(look, layer)` with a `Band` (`LINE`, `UNDERLINE`, `STRIKE`),
+an `ink` that is a paint (resolved to a paint-table slot every frame, so a theme swap reaches it, as R3 wants), and
+`spanOffset(shadelet)`, which writes each piece's offset along the span and the span's width into that shadelet's
+first two per-instance floats so a pattern carries across a wrap. `Node.effects` / `TextField.effect` hold the map;
+`PropKey.EFFECTS` is never layout-affecting. `TreeRenderer` draws `UNDER` quads after the span backgrounds and before
+the selection, `OVER` after the glyphs and underlines. `EffectSpanCaptureTest` (harness) is the gate for what landed:
+a glow under a phrase and a slashed double underline over a wrapped phrase match a reference
+(`src/test/resources/rich-text/effects.png`), differ from the plain field only inside their quads, move no caret x,
+and a click inside the glow lands on the character it lands on without it. Not done, because vexelray's
+`docs/canvas-looks.md` has not started: `Effect.glyphs(look)` (§1–§3, a look per glyph, inflation, deformers),
+`drawLineText` splitting runs on effect, and a span quad whose source is the span's text (§5, bloom). So the
+"deformed glyph" half of the gate is unrun.
+
 ## 2. Animating an effect
 
 **The values are not in the `Document`.** If they were, every frame of an animation would be a document version, a

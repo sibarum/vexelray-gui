@@ -231,6 +231,11 @@ public enum PropKey {
             return dev.vexelray.gui.core.text.Span.styles(before) || dev.vexelray.gui.core.text.Span.styles(after);
         }
     },
+    /**
+     * What the effect keys this node's spans name draw with ({@code Map<String, Effect>}; docs/plans/rich-text.md §1).
+     * Never layout-affecting: an effect is a draw, whatever it does to the pixels, and hit-testing does not see it.
+     */
+    EFFECTS(false),
     // Multiline (§11): both change how the text breaks into visual lines, so both reflow.
     MULTILINE(true),     // Enter inserts '\n' instead of submitting; the field scrolls vertically
     /**

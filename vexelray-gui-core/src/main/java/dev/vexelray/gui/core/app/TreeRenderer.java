@@ -1,6 +1,7 @@
 package dev.vexelray.gui.core.app;
 
 import dev.vexelray.gui.core.spi.Seams;
+import dev.vexelray.diag.Diagnostics;
 import dev.vexelray.canvas.Canvas;
 import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.Gui;
@@ -1425,6 +1426,7 @@ public final class TreeRenderer {
                     fillLineRange(line, sp.start(), sp.end(), fade(resolve(sp.bg())), canvas);
                 }
             }
+            drawEffects(n, m, line, lineSpans, dev.vexelray.gui.core.text.Effect.Layer.UNDER, canvas, text);
             if (selHi > selLo) {
                 fillLineRange(line, selLo, selHi, fade(selection), canvas);
             }
@@ -1436,6 +1438,7 @@ public final class TreeRenderer {
                             fade(sp.fg() != null ? resolve(sp.fg()) : inkOf(n)), canvas, text);
                 }
             }
+            drawEffects(n, m, line, lineSpans, dev.vexelray.gui.core.text.Effect.Layer.OVER, canvas, text);
         }
 
         // The caret: a thin bar on its own visual line, only while shown this blink phase.
@@ -1574,6 +1577,83 @@ public final class TreeRenderer {
             canvas.fillRoundRect(x, mid - stroke * 0.5f, w, stroke, 0f, ink);
             canvas.fillRoundRect(x + w - stroke, mid - stroke * 0.5f, stroke, px * 0.2f, 0f, ink);
         }
+    }
+
+    /**
+     * The span quads of the effects {@code layer} of the glyphs on one visual line (docs/plans/rich-text.md §1): one box
+     * per effect span per line, across the span's extent on the line and down its effect's band, drawn by the effect's
+     * look in its ink. A span whose key the node does not map, or a look the shader cannot draw, draws nothing extra.
+     */
+    private void drawEffects(RetainedNode n, TextMetrics m, TextMetrics.VisualLine line, java.util.List<Span> spans,
+                             dev.vexelray.gui.core.text.Effect.Layer layer, Canvas canvas, TextLayout text) {
+        java.util.Map<String, dev.vexelray.gui.core.text.Effect> effects = n.effects();
+        if (effects.isEmpty()) {
+            return;
+        }
+        for (Span sp : spans) {
+            dev.vexelray.gui.core.text.Effect e = sp.effect() == null ? null : effects.get(sp.effect());
+            if (e == null || e.layer() != layer) {
+                continue;
+            }
+            int lo = Math.max(line.start(), sp.start());
+            int hi = Math.min(line.end(), sp.end());
+            if (hi <= lo) {
+                continue;
+            }
+            dev.vexelray.canvas.shadelet.LookTable looks = canvas.looks();
+            if (looks == null) {
+                Diagnostics.dropped("TreeRenderer.effects", "the effect spans of a canvas with no look table",
+                        "a canvas drawing effects needs its shader's look table; nothing extra is drawn");
+                return;
+            }
+            float[] instance;
+            try {
+                instance = new float[looks.instanceFloats(e.look())];
+            } catch (IllegalArgumentException refused) {
+                Diagnostics.dropped("TreeRenderer.effect/" + sp.effect(), "the effect '" + sp.effect() + "': "
+                        + refused.getMessage(), "the effect's look cannot be drawn with this shader; its span is "
+                        + "drawn without it");
+                continue;
+            }
+            float x0 = line.caretX(lo);
+            float x1 = line.caretX(hi);
+            if (e.spanOffset() != null) {
+                int at = looks.instanceAt(e.look(), e.spanOffset());
+                if (at >= 0 && at + 2 <= instance.length) {
+                    float[] place = spanPlace(m, sp, line);
+                    instance[at] = place[0];
+                    instance[at + 1] = place[1];
+                }
+            }
+            float stroke = Math.max(1f, n.textSizePx * 0.06f);
+            float baseline = line.top() + text.glyphLayout().ascent(n.textSizePx);
+            Color ink = fade(e.ink() != null ? resolve(e.ink()) : sp.fg() != null ? resolve(sp.fg()) : inkOf(n));
+            canvas.box(x0, e.band().top(line.top(), line.height(), baseline, stroke), Math.max(1f, x1 - x0),
+                    e.band().height(line.height(), stroke), 0f, ink, e.look(), instance);
+        }
+    }
+
+    /**
+     * Where the piece of {@code sp} on {@code line} starts along the whole span, and the span's whole width, in px:
+     * the span's extent on every visual line before this one, summed, and on all of them. So a pattern drawn in span
+     * space carries on across a wrap rather than restarting.
+     */
+    private static float[] spanPlace(TextMetrics m, Span sp, TextMetrics.VisualLine here) {
+        float before = 0f;
+        float total = 0f;
+        for (TextMetrics.VisualLine l : m.lines()) {
+            int lo = Math.max(l.start(), sp.start());
+            int hi = Math.min(l.end(), sp.end());
+            if (hi <= lo) {
+                continue;
+            }
+            float w = l.caretX(hi) - l.caretX(lo);
+            total += w;
+            if (l.start() < here.start()) {
+                before += w;
+            }
+        }
+        return new float[]{before, total};
     }
 
     /** Underline the part of {@code [start, end)} falling on {@code line}, just below its baseline. */

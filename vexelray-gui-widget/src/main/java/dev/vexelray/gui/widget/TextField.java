@@ -815,6 +815,32 @@ public final class TextField implements AutoCloseable {
         return document.value().spans();
     }
 
+    // --- effects (docs/plans/rich-text.md §1) ---
+
+    /**
+     * Say what draws the spans that name {@code key} ({@link Span#effect}); null forgets the key, and its spans draw
+     * as plain text. A write to the node, not an edit: the document, its version and the undo history are untouched,
+     * and nothing relays out.
+     */
+    public synchronized TextField effect(String key, dev.vexelray.gui.core.text.Effect effect) {
+        java.util.Map<String, dev.vexelray.gui.core.text.Effect> next = new java.util.HashMap<>(effects);
+        if (effect == null) {
+            next.remove(java.util.Objects.requireNonNull(key, "key"));
+        } else {
+            next.put(java.util.Objects.requireNonNull(key, "key"), effect);
+        }
+        effects = java.util.Map.copyOf(next);
+        node.effects(effects);
+        return this;
+    }
+
+    /** The effects this field's spans may name, by key. */
+    public java.util.Map<String, dev.vexelray.gui.core.text.Effect> effects() {
+        return effects;
+    }
+
+    private volatile java.util.Map<String, dev.vexelray.gui.core.text.Effect> effects = java.util.Map.of();
+
     // --- hyperlinks ---
 
     /**

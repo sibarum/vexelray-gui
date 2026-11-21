@@ -274,6 +274,10 @@ A span is a `[start, end)` range over the content carrying attributes. Kinds:
     of **measurement**: caret positions, line breaks and the alignment indent all move with it.
   - Which is why `SPANS` relays out only when the old or new span list has a styled span in it. Recolouring a
     span is still just a draw.
+- **Effect spans** — `Span.effect(start, end, key)` names an effect by key, and the node maps the key to an
+  `Effect` (`Node.effects`, `TextField.effect`): a look drawn on one quad per span per visual line, under or over
+  the glyphs, in a paint. A draw and never measurement, and invisible to hit-testing
+  ([plans/rich-text.md](../plans/rich-text.md) §1).
 - **Hyperlink spans** — emit **hover and click events** for the spanned text.
   - If the input is **not editable**: events fire **whenever** the pointer hovers/clicks the span (while
     the span is active).

@@ -33,6 +33,8 @@ final class RecorderVerbs {
             "frames [last N | worst N | since <mark>]",
             "                         one line per frame: time, slowest stage, what woke it (last 20)",
             "why <frame>              one frame explained: wake, stages, layout passes, bus; and where to look",
+            "diagnose [since <mark>] [rule=threshold ...]",
+            "                         named rules over the ring; each finding names the verb with the evidence",
             "stream [lanes|all] [from <seq>] [for <ms>]",
             "                         the rows as they happen, as correlation-log lines plus frame; '# lost' and",
             "                         '# idle' lines between, '# end' last. Without for, until any line arrives");
@@ -54,7 +56,7 @@ final class RecorderVerbs {
     /** Whether {@code verb} is one of these. */
     static boolean owns(String verb) {
         return switch (verb) {
-            case "recorder", "rows", "gaps", "frames", "why" -> true;
+            case "recorder", "rows", "gaps", "frames", "why", "diagnose" -> true;
             default -> false;
         };
     }
@@ -71,6 +73,7 @@ final class RecorderVerbs {
                 case "gaps" -> Replies.text(Queries.gaps(recorder,
                         rest.isBlank() ? GapList.DEFAULT_THRESHOLD_MS : number(rest.trim(), "a threshold in ms")));
                 case "frames" -> frames(rest.trim());
+                case "diagnose" -> diagnose(rest.trim());
                 case "why" -> rest.isBlank()
                         ? "err why takes a frame number; frames lists them"
                         : Replies.text(Queries.why(recorder, number(rest.trim(), "a frame number")));
@@ -127,6 +130,28 @@ final class RecorderVerbs {
             return (in, out) -> out.println(why);
         }
         return new TextStream(recorder, lanes, from, forMs);
+    }
+
+    /** {@code diagnose [since <mark>] [rule=threshold ...]}: the words before the first {@code =} are the mark. */
+    private String diagnose(String rest) {
+        java.util.Map<String, String> thresholds = new java.util.LinkedHashMap<>();
+        List<String> mark = new ArrayList<>();
+        String[] words = rest.isEmpty() ? new String[0] : rest.split("\\s+");
+        boolean since = words.length > 0 && words[0].equalsIgnoreCase("since");
+        for (int i = since ? 1 : 0; i < words.length; i++) {
+            int eq = words[i].indexOf('=');
+            if (eq > 0) {
+                thresholds.put(words[i].substring(0, eq).toLowerCase(Locale.ROOT), words[i].substring(eq + 1));
+            } else if (since && thresholds.isEmpty()) {
+                mark.add(words[i]);
+            } else {
+                return "err diagnose takes [since <mark>] [rule=threshold ...], not '" + words[i] + "'";
+            }
+        }
+        if (since && mark.isEmpty()) {
+            return "err diagnose since takes a mark's note (mark <note> writes one)";
+        }
+        return Replies.text(Queries.diagnose(recorder, since ? String.join(" ", mark) : null, thresholds));
     }
 
     private String frames(String rest) {

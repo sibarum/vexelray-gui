@@ -453,6 +453,19 @@ those two commands; `--timeout` stays the bound on an application that stopped a
 this was a driven run, the loudest mode, so the CPU is the idle CPU of an instrumented process; and the reading
 itself is in the table, on `vexelray-automation-1`.
 
+### Asking what is wrong: `diagnose`
+
+```bash
+ottermate mark before-the-click
+ottermate click @save
+ottermate diagnose since before-the-click frame-over-budget=8ms
+```
+
+Each finding's last column is the verb to run next (`why 18342`, `gaps 100`, `ledger`), so a finding can be checked,
+not just believed. Findings are `ok`: a script that wants a finding to fail it greps for the rule's name. The rules
+that cannot run yet are listed as `unavailable:` with what they wait for. A real run is in
+[automation.md](../reference/automation.md) §5, *`diagnose`*.
+
 ### What is open, and whose threads are busy: `ledger`, `threads`
 
 ```bash

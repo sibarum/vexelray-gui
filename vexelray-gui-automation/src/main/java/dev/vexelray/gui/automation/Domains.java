@@ -21,7 +21,6 @@ final class Domains {
         m.put("kron", "the kronometer snapshot");
         m.put("gpu", "presenter statistics from GuiApp");
         m.put("heap", "the native-image heap and GC spike (flight-recorder.md Q5)");
-        m.put("diagnose", "the domain verbs it reads");
         return java.util.Collections.unmodifiableMap(m);
     }
 

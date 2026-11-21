@@ -180,6 +180,19 @@ public final class Queries {
                 + (first < 0 ? "no complete frame" : "complete frames " + first + ".." + last));
     }
 
+    /**
+     * {@code diagnose [since <mark>] [rule=threshold ...]}: the named rules over the ring
+     * ({@link Diagnoses}). Throws {@link IllegalArgumentException} for a rule or threshold it does not know.
+     */
+    public static Diagnosis diagnose(Recorder recorder, String since, java.util.Map<String, String> thresholds) {
+        return Diagnoses.run(recorder, since, thresholds);
+    }
+
+    /** Every complete frame in the ring, summarised, and the span read; empty when the rows carry no frame stamp. */
+    static List<FrameSummary> allFrames(Recorder recorder) {
+        return recorder.stamped() ? listing(recorder).summaries : List.of();
+    }
+
     // --- internals -----------------------------------------------------------
 
     private static int clamp(int n) {

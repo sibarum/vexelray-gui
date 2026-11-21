@@ -256,4 +256,37 @@ class QueriesTest {
         assertEquals(-1, Scan.nanos("forever"));
         assertEquals(-1, Scan.nanos("mutation on Gui@1"));
     }
+
+    @Test
+    void diagnoseRunsItsRulesAndSaysWhichCouldNot() {
+        Feed f = run();
+        f.main(Lane.GPU, "open", "Texture #1");
+        f.main(Lane.GPU, "open", "Texture #2");
+        f.main(Lane.GPU, "close", "Texture #1");
+        Diagnosis d = Queries.diagnose(f.ring, null, java.util.Map.of("frame-over-budget", "8ms",
+                "resource-leak", "1"));
+        assertEquals(9, d.rules().size());
+        assertEquals(4, d.rules().stream().filter(r -> r.unavailable() == null).count());
+        assertEquals(List.of("frame-over-budget", "resource-leak"),
+                d.findings().stream().map(Diagnosis.Finding::rule).toList());
+        Diagnosis.Finding slow = d.findings().get(0);
+        assertEquals("frames 2", slow.where());
+        assertEquals("why 2", slow.see());
+        assertTrue(slow.what().contains("over 8ms"), slow.what());
+        assertEquals("Texture", d.findings().get(1).where());
+        String text = Replies.text(d);
+        assertTrue(text.startsWith("ok over="), text);
+        assertTrue(text.contains("rules=9 ran=4 findings=2"), text);
+        assertTrue(text.contains("rule    mailbox-growth unavailable: "), text);
+        assertTrue(text.contains("rule    frame-over-budget threshold=8ms"), text);
+
+        assertEquals(0, Queries.diagnose(f.ring, null, java.util.Map.of()).findings().size(),
+                "nothing over 16.6ms, and one texture is under the default leak");
+        assertThrows(IllegalArgumentException.class,
+                () -> Queries.diagnose(f.ring, null, java.util.Map.of("frame-over-budget", "8")));
+        assertThrows(IllegalArgumentException.class,
+                () -> Queries.diagnose(f.ring, null, java.util.Map.of("bogus", "1")));
+        assertThrows(IllegalArgumentException.class,
+                () -> Queries.diagnose(f.ring, null, java.util.Map.of("missed-vblank", "1")));
+    }
 }

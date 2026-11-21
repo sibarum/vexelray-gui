@@ -1,6 +1,6 @@
 # Flight recorder: the automation socket as an instrument panel
 
-Status: **In progress. §9 steps 1–5 landed 2026-10-17: the live sink (atchung), `LoopCounters`, the recorder and its verbs, many observers and one hand, and both forms of the stream (5a text, 5b the Inspector link over elektro-Q). Step 6 (meter.md's verbs) landed 2026-11-20 but for retiring the witness; step 7 in part (`ledger`, `threads`; `bus`, `kron`, `gpu`, `heap` wait for their hooks); steps 8–9 remain.** This plan extends the automation socket
+Status: **In progress. §9 steps 1–5 landed 2026-10-17: the live sink (atchung), `LoopCounters`, the recorder and its verbs, many observers and one hand, and both forms of the stream (5a text, 5b the Inspector link over elektro-Q). Step 6 (meter.md's verbs) landed 2026-11-20 but for retiring the witness; step 7 in part (`ledger`, `threads`; `bus`, `kron`, `gpu`, `heap` wait for their hooks); step 8 (`diagnose`) 2026-11-20; step 9 remains.** This plan extends the automation socket
 ([automation.md](../reference/automation.md)) so a running application can report what its frame loop, bus, clock,
 GPU and threads are doing, both to a person and to an agent. It is the first step on the
 [Inspector](../../../vexelray-inspector/docs/roadmap.md) roadmap. It folds in [meter.md](meter.md): that plan's
@@ -366,7 +366,16 @@ actions appear in the recorder, in the stream and in the Inspector, in order wit
    atchung topic registry and tap, todo.md §6.12), `kron` (a kronometer snapshot), `gpu` (presenter statistics,
    which need the DXGI and Vulkan presenters to keep them) and `heap` (the Q5 spike). None of those hooks exists in
    its repository yet, and each is a change of its own there.
-8. **`diagnose`.**
+8. **Landed 2026-11-20.** **`diagnose`.** As landed (`Diagnoses`, the `Diagnosis` record, protocol 1.5;
+   automation.md §5, *`diagnose`*): all nine rules are listed on every reply, and four run: frame over budget, a wake
+   that drew nothing, a main-thread stall (`gaps`' stalls) and a resource leak (the ledger's `open`/`close` rows over
+   the span, which is the plan's "opened-minus-closed over the span"). The other five say `unavailable:` and why:
+   not idling while unfocused (no row records the focus a park was decided with; `meter` has it), mailbox growth and
+   a message storm (the bus domain), a GC during an animation (no gc rows), and a missed vblank (no row marks one). A
+   rule that cannot run refuses a threshold rather than accept one silently. Live, the demo's own start-up frames
+   meet frame-over-budget, and the wakes that only update meet wake-drew-nothing: since frame-loop.md step A an
+   update without a draw is by design, so that rule counts wakes that bought no picture, which is a cost to look at,
+   not a fault.
 9. **`help --schema`.** An `ottermate mcp` adapter only if §7's condition is met.
 
 Each step updates [automation.md](../reference/automation.md) §5 and the ottermate guide's worked examples in the

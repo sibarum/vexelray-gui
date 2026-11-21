@@ -772,6 +772,44 @@ thread  cycles  core_pct_est  state          name
 unknown lane (vexelray-framework's lane gauges are not on this socket)
 ```
 
+#### `diagnose`
+
+`diagnose [since <mark>] [rule=threshold ...]` runs named rules over the ring (`Diagnoses`, answering in a
+`Diagnosis` record) and lists what they find. It is the one verb that holds opinions, and keeps them in view: every
+finding names where it is and the verb that shows the evidence, every rule is listed with the threshold it applied,
+and a threshold is set per call with its unit (`frame-over-budget=8ms`). A finding is an `ok` fact, never `err`;
+whether it fails a run is the caller's decision. `since <mark>` limits the rules to what came after the latest
+`agent.mark` containing the note.
+
+The nine rules of [flight-recorder.md](../plans/flight-recorder.md) §5 are always listed, so a rule that cannot run
+is visible as one. Four run today:
+
+| Rule | Default | Finds | See |
+|---|---|---|---|
+| `frame-over-budget` | `16.6ms` | frames whose `frame` span took longer, the worst first | `why <worst>` |
+| `wake-drew-nothing` | `1` | at least that many frames woken by a wake that drew nothing | `why <first>` |
+| `main-thread-stall` | `100ms` | silences no park covered (`gaps`' stalls) | `gaps <ms>` |
+| `resource-leak` | `10` | kinds opened that many more times than closed over the span, from the ledger's `open`/`close` rows | `ledger` |
+
+Five answer `unavailable:` with what they wait for: `not-idling-unfocused` (no row says what focus a park was decided
+with; `meter` does), `mailbox-growth` and `message-storm` (the bus domain), `gc-during-animation` (no gc rows) and
+`missed-vblank` (no row marks a vblank). A real run against the gui demo, a second and a half into the ring:
+
+```
+$ ottermate diagnose frame-over-budget=4ms resource-leak=3
+ok over=+3.114s..+4.741s lost=0 since=- rules=9 ran=4 findings=3 more=0
+rule               where                 what                                                         see
+frame-over-budget  frames 1,2,3,4,5 +13  18 frames over 4ms; the worst took 599.0ms, most in present  why 1
+wake-drew-nothing  frames 6,8,11,15,17   5 frames woken by a wake drew nothing (at least 1)           why 6
+resource-leak      AtlasTexture          opened 4, closed 0 over the span: 4 more open (at least 3)   ledger
+rule    frame-over-budget threshold=4ms
+rule    wake-drew-nothing threshold=1
+rule    not-idling-unfocused unavailable: the rows do not say which focus each park was decided with; meter's focus= and parks= do
+rule    mailbox-growth unavailable: needs the atchung topic registry and tap (the bus domain)
+...
+rule    resource-leak threshold=3
+```
+
 ### The protocol
 
 One command per line in; one reply out, terminated by a line containing only `.`. Replies begin `ok` or `err`,
@@ -824,7 +862,8 @@ whether the run succeeded.
 | `focus loop [on\|off\|os]` | Read, or simulate, what the loop believes about focus (the idle floor only); lapses when the connection closes. |
 | `ledger [n]` | The probe's open/close ledger: each kind's opened, closed and live counts since the probe started, then the `n` (10) longest-open resources with lane, thread and age. No sizes: the ledger records none. See *Domain snapshots* above. |
 | `threads [ms]` | Every native thread: cycles over a sample of `ms` (1000), an estimated share of a core, and the JVM's state for a Java thread. See *Domain snapshots* above. |
-| `bus`, `kron`, `gpu`, `heap`, `diagnose` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
+| `diagnose [since <mark>] [rule=threshold ...]` | Named rules over the ring: each finding names where and the verb with the evidence; every rule listed with its threshold or why it cannot run. See *`diagnose`* above. |
+| `bus`, `kron`, `gpu`, `heap` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
 | `recorder` | The flight recorder: rows held, the span they cover, loss, row rate, frame range, lanes on. See *The flight recorder* below. |
 | `rows [--lane L] [--kind K] [--thread T] [--grep S] [--frame N] [n]` | The last `n` (50) matching rows from the ring, as correlation-log lines with the frame stamp last. |
 | `gaps [ms]` | Silences between frames of `ms` (100) or more, each judged against the park before it — `csvview --gaps` over the ring. |

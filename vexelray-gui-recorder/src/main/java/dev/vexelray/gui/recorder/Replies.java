@@ -384,6 +384,32 @@ public final class Replies {
                 .append("\nunknown lane (vexelray-framework's lane gauges are not on this socket)").toString();
     }
 
+    /**
+     * {@code diagnose}: how many rules ran and what they found, a table of findings (each naming the verb with the
+     * evidence), then every rule with the threshold it applied or why it could not run.
+     */
+    public static String text(Diagnosis d) {
+        long ran = d.rules().stream().filter(r -> r.unavailable() == null).count();
+        StringBuilder sb = new StringBuilder("ok ").append(over(d.span()))
+                .append(" since=").append(d.since() == null ? "-" : word(d.since()))
+                .append(" rules=").append(d.rules().size())
+                .append(" ran=").append(ran)
+                .append(" findings=").append(d.findings().size())
+                .append(" more=0");
+        if (!d.findings().isEmpty()) {
+            Table t = new Table("rule", "where", "what", "see");
+            for (Diagnosis.Finding f : d.findings()) {
+                t.row(f.rule(), f.where(), f.what(), f.see());
+            }
+            sb.append('\n').append(t);
+        }
+        for (Diagnosis.Rule r : d.rules()) {
+            sb.append("\nrule    ").append(r.name()).append(' ')
+                    .append(r.unavailable() == null ? "threshold=" + r.threshold() : "unavailable: " + r.unavailable());
+        }
+        return sb.toString();
+    }
+
     /** The {@code q} quantile of sorted {@code values}, nearest rank. */
     public static long quantile(List<Long> sorted, double q) {
         int rank = (int) Math.ceil(q * sorted.size());

@@ -23,7 +23,6 @@ final class Domains {
         m.put("ledger", "the public probe Ledger snapshot");
         m.put("threads", "ProcessCpu in vexelray-os");
         m.put("heap", "the native-image heap and GC spike (flight-recorder.md Q5)");
-        m.put("meter", "the meter verbs (meter.md)");
         m.put("diagnose", "the domain verbs it reads");
         return java.util.Collections.unmodifiableMap(m);
     }

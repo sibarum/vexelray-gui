@@ -14,6 +14,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AutomationClientTest {
 
     @Test
+    void aMeasurementsOwnDurationIsAddedToTheReplyTimeout() {
+        assertEquals(30_000L, AutomationClient.measuredMs("meter 30000"));
+        assertEquals(12_000L, AutomationClient.measuredMs("wake"));
+        assertEquals(1_200L, AutomationClient.measuredMs("wake 1"));
+        assertEquals(0L, AutomationClient.measuredMs("meter start"));
+        assertEquals(0L, AutomationClient.measuredMs("click @save"));
+        assertEquals(0L, AutomationClient.measuredMs("wake lots"));
+    }
+
+    @Test
     void readsAOneLineReplyWithoutItsTerminator() throws IOException {
         try (FakeApplication app = FakeApplication.answering(c -> "ok 12,340");
              AutomationClient client = AutomationClient.attach(app.port())) {

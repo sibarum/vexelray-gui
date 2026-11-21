@@ -84,6 +84,8 @@ public final class Windows implements Commands {
     private final Map<Gui, Automation> drivers;
     /** The loop's counters, or {@code null} when the host handed none: the frame stamp on the recorder's rows. */
     private final LoopCounters counters;
+    /** The verbs over the loop's counters: this session's own, since a meter window and a focus override are. */
+    private final LoopVerbs loop;
     /** The ring verbs, over the one recorder every session shares. */
     private final RecorderVerbs ring;
     /** Whether any window has been open yet, shared by every session: until then a window verb waits for one. */
@@ -124,6 +126,7 @@ public final class Windows implements Commands {
         this.timeline = timeline == null ? Timeline.NONE : timeline;
         this.drivers = new IdentityHashMap<>();
         this.counters = counters;
+        this.loop = new LoopVerbs(counters);
         this.ring = new RecorderVerbs(Recorder.start(Recorder.rowsFromProperty(),
                 counters == null ? Recorder.NO_FRAMES : counters::frame));
         this.seenWindow = new AtomicBoolean();
@@ -134,6 +137,7 @@ public final class Windows implements Commands {
         this.timeline = shared.timeline;
         this.drivers = shared.drivers;
         this.counters = shared.counters;
+        this.loop = new LoopVerbs(shared.counters);
         this.ring = shared.ring;
         this.seenWindow = shared.seenWindow;
         this.hearing = shared.hearing;
@@ -168,10 +172,24 @@ public final class Windows implements Commands {
     @Override
     public Capability needs(String line) {
         String verb = (line == null ? "" : line.trim()).split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+        if (LoopVerbs.owns(verb, rest(line))) {
+            return LoopVerbs.needs(verb);
+        }
         if (RecorderVerbs.owns(verb) || verb.equals("stream") || verb.equals("replay") || Domains.owns(verb)) {
             return Capability.DIAGNOSTICS;
         }
         return Automation.verbNeeds(verb);
+    }
+
+    /** This connection has closed: a focus override it left in force lapses. */
+    @Override
+    public void ended() {
+        loop.ended();
+    }
+
+    private static String rest(String line) {
+        String[] parts = (line == null ? "" : line.trim()).split("\s+", 2);
+        return parts.length > 1 ? parts[1].trim() : "";
     }
 
     /** Every window's pointer: there is one hand, whichever window it was last used in. */
@@ -200,7 +218,7 @@ public final class Windows implements Commands {
                 + " lost_total=" + r.lost() + " frame_stamp=" + (r.stamped() ? "yes" : "no")));
         lines.add("domain  loop=" + (counters != null ? "yes" : "no") + " recorder=" + (r != null ? "yes" : "no")
                 + " stream=" + (r != null ? "text" : "no") + " bus.hear=" + hearing.word()
-                + " bus.graph=" + (BusGraph.text().isPresent() ? "yes" : "no") + Domains.line());
+                + " bus.graph=" + (BusGraph.text().isPresent() ? "yes" : "no") + loop.describe() + Domains.line());
         return lines;
     }
 
@@ -240,6 +258,10 @@ public final class Windows implements Commands {
             if (Hearing.owns(verb) || verb.equals("await") && Hearing.awaits(rest)) {
                 return hearing.answer(verb, rest);
             }
+            // The loop is the process's too: its counters answer with no window open.
+            if (LoopVerbs.owns(verb, rest)) {
+                return loop.answer(verb, rest);
+            }
             if (Domains.owns(verb)) {
                 return Domains.answer(verb);
             }
@@ -264,7 +286,11 @@ public final class Windows implements Commands {
                 return GONE;
             }
             String reply = driver(target).command(trimmed);
-            return verb.equals("help") ? reply + "\n" + HELP + "\n" + Hearing.HELP + "\n" + RecorderVerbs.HELP : reply;
+            if (verb.equals("size") && reply.startsWith("ok ")) {
+                reply = reply + loop.focusField();
+            }
+            return verb.equals("help") ? reply + "\n" + HELP + "\n" + Hearing.HELP + "\n" + RecorderVerbs.HELP
+                    + "\n" + LoopVerbs.HELP : reply;
         } catch (RuntimeException e) {
             return "err " + e.getClass().getSimpleName() + ": " + e.getMessage();
         }

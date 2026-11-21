@@ -1,5 +1,8 @@
 package dev.vexelray.gui.core.app;
 
+import dev.vexelray.gui.core.app.LoopCounters.Focus;
+import dev.vexelray.gui.core.app.LoopCounters.Park;
+
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 
@@ -14,7 +17,7 @@ import java.lang.invoke.VarHandle;
  * <p>An iteration's draws are tallied when it closes ({@link #close}), which is at the next iteration's top and also
  * just before the loop parks, so a reader never waits on a park to see the frame that preceded it.
  */
-final class LoopTally implements LoopCounters {
+final class LoopTally {
 
     private static final VarHandle FRAME;
     private static final VarHandle DRAWN;
@@ -22,6 +25,8 @@ final class LoopTally implements LoopCounters {
     private static final VarHandle WAKES;
     private static final VarHandle COALESCED;
     private static final VarHandle FOCUSED;
+    private static final VarHandle FOCUSED_PARKS;
+    private static final VarHandle PARKED_FRAME;
     private static final VarHandle LONGS = MethodHandles.arrayElementVarHandle(long[].class);
 
     static {
@@ -33,6 +38,8 @@ final class LoopTally implements LoopCounters {
             WAKES = lookup.findVarHandle(LoopTally.class, "wakes", long.class);
             COALESCED = lookup.findVarHandle(LoopTally.class, "coalesced", long.class);
             FOCUSED = lookup.findVarHandle(LoopTally.class, "focused", boolean.class);
+            FOCUSED_PARKS = lookup.findVarHandle(LoopTally.class, "focusedParks", long.class);
+            PARKED_FRAME = lookup.findVarHandle(LoopTally.class, "parkedFrame", long.class);
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -45,7 +52,11 @@ final class LoopTally implements LoopCounters {
     private long drawn;
     private long presented;
     private boolean focused;
-    private final long[] starts = new long[STARTS];
+    private long focusedParks;
+    // The frame whose park is in progress, or -1: set when a park with a budget is decided, so it reads as parked until
+    // the next frame begins and the frame number moves past it.
+    private long parkedFrame = -1L;
+    private final long[] starts = new long[LoopCounters.STARTS];
     private final long[] parks = new long[PARKS.length];
 
     // Any thread writes.
@@ -88,7 +99,7 @@ final class LoopTally implements LoopCounters {
         }
         if (drew) {
             long n = presented + 1L;
-            LONGS.setRelease(starts, (int) (n % STARTS), started);
+            LONGS.setRelease(starts, (int) (n % LoopCounters.STARTS), started);
             PRESENTED.setRelease(this, n);
             drew = false;
         }
@@ -99,6 +110,10 @@ final class LoopTally implements LoopCounters {
         int i = kind.ordinal();
         LONGS.setRelease(parks, i, parks[i] + 1L);
         FOCUSED.setRelease(this, focused);
+        if (focused) {
+            FOCUSED_PARKS.setRelease(this, focusedParks + 1L);
+        }
+        PARKED_FRAME.setRelease(this, kind == Park.ZERO ? -1L : frame);
     }
 
     /** One {@link GuiApp#postWake}, which {@code pending} says found a wake already pending. Any thread. */
@@ -114,59 +129,58 @@ final class LoopTally implements LoopCounters {
         return override;
     }
 
-    @Override
     public long frame() {
         return (long) FRAME.getAcquire(this);
     }
 
-    @Override
     public long drawn() {
         return (long) DRAWN.getAcquire(this);
     }
 
-    @Override
     public long presented() {
         return (long) PRESENTED.getAcquire(this);
     }
 
-    @Override
     public long presentedStart(long n) {
         long latest = presented();
-        if (n < 1L || n > latest || latest - n >= STARTS) {
+        if (n < 1L || n > latest || latest - n >= LoopCounters.STARTS) {
             return -1L;
         }
-        long start = (long) LONGS.getAcquire(starts, (int) (n % STARTS));
+        long start = (long) LONGS.getAcquire(starts, (int) (n % LoopCounters.STARTS));
         // The slot may have been reused while it was read: a frame that rolled out meanwhile is not held either.
-        return presented() - n >= STARTS ? -1L : start;
+        return presented() - n >= LoopCounters.STARTS ? -1L : start;
     }
 
-    @Override
     public long parks(Park kind) {
         return (long) LONGS.getAcquire(parks, kind.ordinal());
     }
 
-    @Override
     public long wakes() {
         return (long) WAKES.getAcquire(this);
     }
 
-    @Override
     public long wakesCoalesced() {
         return (long) COALESCED.getAcquire(this);
     }
 
-    @Override
     public boolean focused() {
         return (boolean) FOCUSED.getAcquire(this);
     }
 
-    @Override
     public Focus focusOverride() {
         return override;
     }
 
-    @Override
     public void focusOverride(Focus focus) {
         override = java.util.Objects.requireNonNull(focus, "focus");
+    }
+
+    public long parksFocused() {
+        return (long) FOCUSED_PARKS.getAcquire(this);
+    }
+
+    public boolean parked() {
+        long at = (long) PARKED_FRAME.getAcquire(this);
+        return at >= 0L && at == frame();
     }
 }

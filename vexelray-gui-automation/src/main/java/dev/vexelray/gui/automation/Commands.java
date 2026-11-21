@@ -48,6 +48,13 @@ public interface Commands {
     }
 
     /**
+     * This connection has closed, after its hand (if any) was let go: whatever it set for itself that should not
+     * outlive it lapses here (a {@code focus loop} override, docs/plans/meter.md §2). Nothing by default.
+     */
+    default void ended() {
+    }
+
+    /**
      * If {@code line} is a command whose reply is written while it happens rather than returned whole — the
      * flight recorder's {@code stream} — the thing that writes it; otherwise {@code null}, and the server asks
      * {@link #command} as usual. A streaming command always reads: it never needs the hand.

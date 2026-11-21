@@ -97,6 +97,32 @@ class LoopCountersTest {
     }
 
     @Test
+    void parkedHoldsUntilAWakeAndABareWakeEarnsOnePassAndNoDraw() {
+        try (HarnessApp harness = start()) {
+            configure(harness, Long.MAX_VALUE, 0L, 0L, false);
+            GuiApp app = harness.app();
+            assertTrue(harness.await(app::parked, 2_000), "an idle unfocused loop parks forever");
+            long frame = app.frame();
+            long drawn = app.drawn();
+            long focusedParks = app.parksFocused();
+            long parks = total(parks(app));
+
+            app.postWake();
+            assertTrue(harness.await(() -> app.frame() > frame && app.parked(), 2_000), "the wake ran a pass");
+            sleep(100L);
+            assertEquals(frame + 1L, app.frame(), "one pass per bare wake");
+            assertEquals(drawn, app.drawn(), "a bare wake changes nothing, so nothing is drawn");
+            assertEquals(parks + 1L, total(parks(app)));
+            assertEquals(focusedParks, app.parksFocused(), "unfocused, so no park was decided with focus");
+
+            app.focusOverride(Focus.ON);
+            app.postWake();
+            assertTrue(harness.await(() -> app.parksFocused() > focusedParks, 2_000), "a park under simulated focus");
+            app.focusOverride(Focus.OS);
+        }
+    }
+
+    @Test
     void theFrameNumberAdvancesOncePerFrameAndDrawsAreCounted() {
         Gui gui = new Gui();
         Node label = gui.text("0");

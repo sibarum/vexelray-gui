@@ -1,6 +1,6 @@
 # Meter: measuring the frame loop from the socket
 
-Status: **In progress: step 2 (the counters, `LoopCounters`) landed 2026-10-17; no verb yet.** Three new verbs on the automation server (`meter`, `wake` and
+Status: **Steps 1–5 landed: step 2 (the counters, `LoopCounters`) 2026-10-17; the CPU spike, `meter`, `focus loop` with `size`'s field, and `wake` 2026-11-20. Step 6 (retiring the witness code in vexelray-framework) is not done.** ~~In progress: step 2 (the counters, `LoopCounters`) landed 2026-10-17; no verb yet.~~ Three new verbs on the automation server (`meter`, `wake` and
 `focus loop`) and one new field in `size`'s reply. Together they let a script ask the questions
 render on demand is judged by (how many frames, why the loop parked, what a wake earns, what idling costs) with no
 code in the application under test. `ottermate` relays verbs and knows none
@@ -186,7 +186,12 @@ metadata (the stack's rule: native-image metadata covers every downcall).
 ## 5. Order of work
 
 1. **Spike the CPU calls.** A throwaway that prints process and thread cycles for a running witness, and settles
-   the thread-name question (§4). Everything in §4 depends on its answer.
+   the thread-name question (§4). Everything in §4 depends on its answer. **Done 2026-11-20, as a test rather than a
+   throwaway:** `ProcessCpu` in `vexelray-os-api`, `WindowsProcessCpu` in `vexelray-os-windows` (vexelray `7b52b35`),
+   every downcall in the native metadata, and `ProcessCpuTest`, which spins a named Java thread and finds it by that
+   name. So **HotSpot does set a Windows thread description for each Java thread it names**, and no join to `Thread`
+   names is needed. The primordial `main` thread, and some runtime and driver threads, have none and read
+   `(unnamed)`. The nominal rate is the processor's `~MHz` from the registry.
 2. **The counters and `LoopCounters`** (§3), with a harness test that drives a fake window through each park kind
    and checks the counts. No socket yet. **Landed 2026-10-17:** `dev.vexelray.gui.core.app.LoopCounters`, which
    `GuiApp` implements, with `LoopCountersTest` in `vexelray-gui-harness`. `iterations` is `frame()`, the flight
@@ -194,12 +199,26 @@ metadata (the stack's rule: native-image metadata covers every downcall).
    `presented` those whose frame was emitted for it. The `focus loop` override's effect is in (`focusOverride`); its
    verb and the lapse on disconnect are still step 4.
 3. **`meter`** on the automation server, reading `LoopCounters` and `ProcessCpu`. Document it in
-   [automation.md](../reference/automation.md) §5 and the guide's worked examples.
-4. **`focus loop` and `size`'s field.** Includes putting focus back when a driver disconnects (§2).
-5. **`wake`.**
+   [automation.md](../reference/automation.md) §5 and the guide's worked examples. **Done 2026-11-20**
+   (`LoopVerbs`, answering in a `MeterReading` record rendered by `Replies`). As built: `LoopCounters` gained
+   `parksFocused()`, so `focus` for a window is read from how many of its parks were decided with focus rather than
+   sampled; the keys carry their units (`gap_median_us`, `cpu_core_pct_est`), so the illustrative `gap=` and `cpu=`
+   of §2 became several fields; the thread table has a `-` row for the cycles no living thread accounts for, which is
+   the 2026-10-17 question of whose those 80 ms were; and the reading's own cost (a Toolhelp snapshot, tens of ms) is
+   charged to the connection's thread and shows in the table. ottermate adds `meter <ms>`'s duration to its reply
+   timeout.
+4. **`focus loop` and `size`'s field.** Includes putting focus back when a driver disconnects (§2). **Done
+   2026-11-20.** Setting the override also wakes the loop: a loop parked forever reads focus only at its next park,
+   which the first live run showed as `focus loop on` followed by five seconds of nothing. It needs the control
+   capability but not the hand. The lapse is `Commands.ended()`, which the server calls when a connection closes.
+5. **`wake`.** **Done 2026-11-20.** "Parked" is `LoopCounters.parked()`, added for it: the frame in progress decided a
+   park with a budget and the next frame has not begun. The bare wake is `LoopCounters.postWake()`. Each trial also
+   reports what it drew (`drawn=`), since frame-loop.md step A a pass and a draw are different things.
 6. **Retire the witness code.** In `vexelray-framework`, `PacingMeasurementTest`'s idle probe becomes an ottermate
    script (below) and the `Idle` component, button and readout come out. The animation, tap and storm probes stay
-   as they are: they time what an application's own handler sees, which no driver can see for it.
+   as they are: they time what an application's own handler sees, which no driver can see for it. **Not done
+   (2026-11-20):** vexelray-framework had the author's uncommitted work in it, so it was left alone. The script below
+   ran as written against the gui demo (automation.md §5, *The loop's counters*), so this step is only the removal.
 
 What the idle probe becomes:
 

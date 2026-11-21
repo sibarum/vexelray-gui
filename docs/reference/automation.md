@@ -672,6 +672,64 @@ ok Saved[path=C:\work\notes.txt, bytes=1210]
 
 A landmark named `heard` is shadowed by `await heard`; `await <window>/heard` still reaches it.
 
+#### The loop's counters: `meter`, `wake`, `focus loop`
+
+Three verbs read the frame loop's always-on counters (`LoopCounters`, [meter.md](../plans/meter.md) §2–§4), so a
+render-on-demand claim is checked from a script with no code in the application. They need no probe and no window:
+the counters are the loop's, kept whether or not anything reads them. Each connection has its own meter window and
+its own override (`LoopVerbs`); nothing is reset, so two connections meter at once without disturbing each other.
+
+- **`meter start|read|stop|<ms>`** opens a window (a second `start` is `err a meter is already open`), reads it, or
+  reads and closes it; `meter <ms>` (1 to 600000) opens, waits on the connection's own thread, and closes. The first
+  line is `key=value` pairs: `iterations` (passes begun), `drawn` (passes that asked a presenter for a frame) and
+  `presented`, three numbers and not one; `gaps` and `gap_median_us`/`gap_p99_us`/`gap_max_us`, presented frame start
+  to frame start, from the last 1,024 starts (`gaps=N(last)` when the window presented more); `wakes`, `coalesced`;
+  `parks` by what bounded them (`forever`, `deadline`, `floor`, `ceiling`, `zero`); `focus` for the whole window
+  (`on`, `off`, `mixed`, read from how many of its parks were decided with focus, `(simulated)` while an override held);
+  and `probe` and `log`, because they change the CPU and the gaps. Then the CPU, from cycle counters
+  (`ProcessCpu`, vexelray-os): `cycles` for the process, `cpu_core_pct_est`, a share of one core estimated from the
+  counters' nominal rate (`nominal_mhz`, the processor's `~MHz`), and a table of the threads that spent anything, by
+  native id and description, most first (twelve, then `more=`), with a `-` row for cycles no living thread accounts
+  for. HotSpot names its Java threads in Windows, so they read by their Java names; the primordial `main` thread and
+  some runtime threads have no description and read `(unnamed)`. A platform with no cycle counters answers `cpu=-`
+  and `cpu_missing=`, never a tick-accounted figure. The reading itself is charged to the connection's thread
+  (`vexelray-automation-<n>`): a Toolhelp snapshot of every thread costs tens of milliseconds, and it is in the table.
+- **`wake [n]`** posts `n` (10, at most 100) bare `postWake` calls, each only once the loop is parked
+  (`LoopCounters.parked()`) and at a random phase of its park, and watches 100 ms after each: `earned` (passes begun),
+  `drawn`, and `latency_median_us`/`latency_p95_us`/`latency_max_us` from the wake to the start of the pass it earned.
+  A bare wake carries no mutation, so render on demand earns exactly one pass and no draw. A loop that does not park
+  within a second refuses the trial: `err the loop did not park within 1000ms`.
+- **`focus loop [on|off|os]`** overrides what the loop believes about focus at each park, which decides whether the
+  idle floor applies and nothing else, then wakes the loop so the next park is decided under it. The reply says it is
+  simulated. It needs the control capability (it changes the application's policy) but not the hand. An override
+  lapses to `os` when the connection that set it closes (`Commands.ended`).
+- **`size`** ends with `focus=on|off`, what the loop believed at its last park, `(simulated)` while overridden.
+
+A real run against the gui demo, unfocused (a background run), probe on:
+
+```
+$ ottermate --script idle.txt --launch mvn.cmd -q -pl vexelray-gui-demo -am compile exec:exec -Dautomation=0
+> focus loop off
+ok focus=off(simulated): the loop parks as if no window had focus; the windows themselves are unchanged
+> meter 5000
+ok ms=5050 meter=closed focus=off(simulated) probe=on log=TRACE iterations=0 drawn=0 presented=0 gaps=0 gap_median_us=- gap_p99_us=- gap_max_us=- wakes=0 coalesced=0 parks=- cycles=3.94e8 cpu_core_pct_est=2.71 nominal_mhz=2880 threads=12 more=9
+thread  cycles  share  name
+19516   1.39e8  35.3%  vexelray-automation-1
+14252   9.57e7  24.3%  JVMCI-native CompilerThread0
+27700   1.66e7  4.2%   (unnamed)
+24956   1.42e7  3.6%   G1 Refine#0
+...
+-       6.25e7  15.9%  (no living thread: ended threads, and the readings' skew)
+> focus loop on
+> meter 5000
+ok ms=5044 meter=closed focus=on(simulated) probe=on log=TRACE iterations=25 drawn=0 presented=0 ... parks=floor:25 cycles=6.10e8 cpu_core_pct_est=4.20 nominal_mhz=2880 threads=12 more=10
+> wake 10
+ok n=10 watch_ms=100 earned=1,1,1,1,1,1,1,1,1,1 drawn=0,0,0,0,0,0,0,0,0,0 latency_median_us=331 latency_p95_us=522 latency_max_us=522
+```
+
+Unfocused, the loop did not run once in five seconds; under simulated focus it ran the idle floor's five updates a
+second and drew none of them; each bare wake bought one pass and no draw, a third of a millisecond after it.
+
 ### The protocol
 
 One command per line in; one reply out, terminated by a line containing only `.`. Replies begin `ok` or `err`,
@@ -719,7 +777,10 @@ whether the run succeeded.
 | `hello` | The protocol version, this process, what this socket `serves=`, its connections and the hand; then the windows, the probe, the recorder and each domain, present or `missing(...)`. See *Finding a running application* above. Answered on every socket. |
 | `bus graph` | The program's declared message graph, `ok bus graph lines=<n>` and then its lines, or `err no bus graph: <why>`. See *The declared bus graph* above. |
 | `hear [topic [key]]`, `heard <topic>`, `await heard <topic> [text]`, `unhear [topic]` | Record a declared topic's messages from now on, read them, wait for one containing the text, stop. See *Hearing the program's messages* above. |
-| `bus`, `kron`, `gpu`, `ledger`, `threads`, `heap`, `meter`, `diagnose` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
+| `meter start\|read\|stop\|<ms>` | A window over the frame loop's counters: passes, draws, presented gaps, parks by kind, wakes, focus, and CPU by native thread from cycle counters. See *The loop's counters* above. |
+| `wake [n]` | `n` (10) bare wakes, each while the loop is parked: passes and draws each earned in 100 ms, and the latency to the pass it began. |
+| `focus loop [on\|off\|os]` | Read, or simulate, what the loop believes about focus (the idle floor only); lapses when the connection closes. |
+| `bus`, `kron`, `gpu`, `ledger`, `threads`, `heap`, `diagnose` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
 | `recorder` | The flight recorder: rows held, the span they cover, loss, row rate, frame range, lanes on. See *The flight recorder* below. |
 | `rows [--lane L] [--kind K] [--thread T] [--grep S] [--frame N] [n]` | The last `n` (50) matching rows from the ring, as correlation-log lines with the frame stamp last. |
 | `gaps [ms]` | Silences between frames of `ms` (100) or more, each judged against the park before it — `csvview --gaps` over the ring. |

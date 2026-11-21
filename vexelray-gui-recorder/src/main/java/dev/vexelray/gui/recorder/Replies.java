@@ -252,6 +252,102 @@ public final class Replies {
         return flat.length() <= CELL ? flat : flat.substring(0, CELL - 1) + "~";
     }
 
+    /**
+     * {@code meter}: one line of {@code key=value} pairs a script can assert on, then the threads that spent cycles,
+     * most first. A share of a core is an estimate from the counters' nominal rate, and its key says so.
+     */
+    public static String text(MeterReading m) {
+        StringBuilder sb = new StringBuilder("ok ms=").append(m.ms())
+                .append(m.open() ? " meter=open" : " meter=closed")
+                .append(" focus=").append(m.focus())
+                .append(" probe=").append(m.probe() ? "on" : "off")
+                .append(" log=").append(m.log())
+                .append(" iterations=").append(m.iterations())
+                .append(" drawn=").append(m.drawn())
+                .append(" presented=").append(m.presented());
+        MeterReading.Gaps g = m.gaps();
+        if (g == null) {
+            sb.append(" gaps=0 gap_median_us=- gap_p99_us=- gap_max_us=-");
+        } else {
+            sb.append(" gaps=").append(g.count()).append(g.partial() ? "(last)" : "")
+                    .append(" gap_median_us=").append(g.medianUs())
+                    .append(" gap_p99_us=").append(g.p99Us())
+                    .append(" gap_max_us=").append(g.maxUs());
+        }
+        sb.append(" wakes=").append(m.wakes()).append(" coalesced=").append(m.coalesced()).append(" parks=");
+        if (m.parks().isEmpty()) {
+            sb.append('-');
+        } else {
+            List<String> parks = new ArrayList<>();
+            m.parks().forEach((kind, n) -> parks.add(kind + ":" + n));
+            sb.append(String.join(",", parks));
+        }
+        MeterReading.Cpu cpu = m.cpu();
+        if (cpu == null) {
+            sb.append(" cpu=- cpu_missing=").append(word(m.cpuMissing()));
+            return sb.toString();
+        }
+        double pct = cpu.corePercent(m.ms());
+        sb.append(" cycles=").append(sci(cpu.processCycles()))
+                .append(" cpu_core_pct_est=").append(pct < 0 ? "-" : String.format(Locale.ROOT, "%.2f", pct))
+                .append(" nominal_mhz=").append(cpu.nominalHz() <= 0 ? "-" : cpu.nominalHz() / 1_000_000)
+                .append(" threads=").append(cpu.threads().size()).append(" more=").append(cpu.more());
+        Table t = new Table("thread", "cycles", "share", "name");
+        for (MeterReading.ThreadSpend s : cpu.threads()) {
+            t.row(Long.toString(s.id()), sci(s.cycles()), share(s.cycles(), cpu.processCycles()),
+                    s.name().isEmpty() ? "(unnamed)" : s.name());
+        }
+        if (cpu.unowned() > 0) {
+            t.row("-", sci(cpu.unowned()), share(cpu.unowned(), cpu.processCycles()),
+                    "(no living thread: ended threads, and the readings' skew)");
+        }
+        return sb.append('\n').append(t).toString();
+    }
+
+    /** {@code wake}: what each wake earned, what it drew, and how long until the pass it earned began. */
+    public static String text(WakeTrials w) {
+        List<String> earned = new ArrayList<>();
+        List<String> drawn = new ArrayList<>();
+        List<Long> latencies = new ArrayList<>();
+        for (WakeTrials.Trial t : w.trials()) {
+            earned.add(Long.toString(t.earned()));
+            drawn.add(Long.toString(t.drawn()));
+            if (t.latencyUs() >= 0) {
+                latencies.add(t.latencyUs());
+            }
+        }
+        latencies.sort(null);
+        StringBuilder sb = new StringBuilder("ok n=").append(w.trials().size())
+                .append(" watch_ms=").append(WakeTrials.WATCH_MS)
+                .append(" earned=").append(String.join(",", earned))
+                .append(" drawn=").append(String.join(",", drawn));
+        if (latencies.isEmpty()) {
+            return sb.append(" latency_median_us=- latency_p95_us=- latency_max_us=-").toString();
+        }
+        return sb.append(" latency_median_us=").append(quantile(latencies, 0.5))
+                .append(" latency_p95_us=").append(quantile(latencies, 0.95))
+                .append(" latency_max_us=").append(latencies.get(latencies.size() - 1)).toString();
+    }
+
+    /** The {@code q} quantile of sorted {@code values}, nearest rank. */
+    public static long quantile(List<Long> sorted, double q) {
+        int rank = (int) Math.ceil(q * sorted.size());
+        return sorted.get(Math.max(0, Math.min(sorted.size() - 1, rank - 1)));
+    }
+
+    private static String sci(long v) {
+        return v < 100_000 ? Long.toString(v) : String.format(Locale.ROOT, "%.2e", (double) v).replace("e+0", "e")
+                .replace("e+", "e");
+    }
+
+    private static String share(long part, long whole) {
+        return whole <= 0 ? "-" : String.format(Locale.ROOT, "%.1f%%", part * 100.0 / whole);
+    }
+
+    private static String word(String s) {
+        return s == null || s.isBlank() ? "-" : s.trim().replace(' ', '_');
+    }
+
     /** Columns padded to their widest cell; the last column is left ragged. */
     private static final class Table {
         private final List<String[]> rows = new ArrayList<>();

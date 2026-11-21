@@ -1716,6 +1716,16 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     }
 
     @Override
+    public long parksFocused() {
+        return tally.parksFocused();
+    }
+
+    @Override
+    public boolean parked() {
+        return tally.parked();
+    }
+
+    @Override
     public long wakes() {
         return tally.wakes();
     }

@@ -10,7 +10,8 @@ package dev.vexelray.gui.core.app;
  * at once without either disturbing the other or the loop knowing that either exists. A set of readings is taken at
  * slightly different instants, so it is consistent to within one frame and no better.
  *
- * <p>The only write is {@link #focusOverride(Focus)}, a policy input the loop reads at each park.
+ * <p>The writes are {@link #focusOverride(Focus)}, a policy input the loop reads at each park, and {@link #postWake},
+ * the bare wake an instrument measures the loop with.
  */
 public interface LoopCounters {
 
@@ -44,6 +45,18 @@ public interface LoopCounters {
     /** How many parks {@code kind} bounded. */
     long parks(Park kind);
 
+    /**
+     * How many parks were decided with focus: the idle floor applied to them. Against the sum of {@link #parks} over
+     * a window, this says whether the loop believed itself focused for all of it, none of it, or part.
+     */
+    long parksFocused();
+
+    /**
+     * Whether the loop is parked now: the frame in progress has decided a park with a budget, and the next frame has
+     * not begun. A wake that arrives while this is true is the only thing the next frame owes anything to.
+     */
+    boolean parked();
+
     /** {@link GuiApp#postWake} calls, from every thread. */
     long wakes();
 
@@ -65,6 +78,13 @@ public interface LoopCounters {
      * thread; the next park reads it.
      */
     void focusOverride(Focus focus);
+
+    /**
+     * Owe the loop a pass, carrying nothing: {@link GuiApp#postWake}. The other write, and the one {@code wake} on the
+     * automation socket measures with: a bare wake has no mutation behind it, so what it earns is the loop's half
+     * alone (docs/plans/meter.md §2).
+     */
+    void postWake();
 
     /** What bounded a park, which together with the counts is why the loop ran as often as it did. */
     enum Park {

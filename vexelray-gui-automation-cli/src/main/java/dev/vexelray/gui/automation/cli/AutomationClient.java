@@ -110,6 +110,44 @@ public final class AutomationClient implements AutoCloseable {
      * @throws IOException if the connection dropped, or the application stopped answering within the timeout
      */
     public Reply send(String command) throws IOException {
+        int base = socket.getSoTimeout();
+        long measured = measuredMs(command);
+        if (measured > 0 && base > 0) {
+            socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, base + measured));
+        }
+        try {
+            return exchange(command);
+        } finally {
+            if (measured > 0 && base > 0) {
+                socket.setSoTimeout(base);
+            }
+        }
+    }
+
+    /**
+     * How long a command spends measuring on the other side before it can answer, in ms: {@code meter <ms>} waits its
+     * window out, and {@code wake [n]} up to a second for each park and a watch after each wake
+     * ({@code docs/plans/meter.md} §2). The reply timeout is for an application that stopped answering, so it is
+     * counted on top of the time the command was asked to take. 0 for everything else.
+     */
+    static long measuredMs(String command) {
+        String[] words = command.trim().split("\\s+");
+        try {
+            if (words.length == 2 && words[0].equalsIgnoreCase("meter")
+                    && words[1].chars().allMatch(Character::isDigit)) {
+                return Long.parseLong(words[1]);
+            }
+            if (words[0].equalsIgnoreCase("wake")) {
+                long n = words.length > 1 ? Long.parseLong(words[1]) : 10;
+                return Math.max(0, n) * 1_200L;
+            }
+        } catch (NumberFormatException e) {
+            return 0;       // the server says what is wrong with it, at once
+        }
+        return 0;
+    }
+
+    private Reply exchange(String command) throws IOException {
         out.println(command);
         out.flush();
         List<String> lines = new ArrayList<>();

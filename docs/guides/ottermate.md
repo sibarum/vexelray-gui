@@ -411,6 +411,48 @@ options that ottermate does not know are passed to the command once the command 
 against the park before it. With the probe off, all six verbs answer
 `err the recorder is off: start with -Dprobe=...`.
 
+### Measuring the loop: `meter`, `wake`, `focus loop`
+
+Whether the application idles, what a wake costs and whose CPU it was are read from the loop's own counters
+([automation.md](../reference/automation.md) §5, *The loop's counters*). An agent's run is never focused, so say which
+regime you are measuring rather than finding out afterwards:
+
+```
+focus loop off
+settle
+meter 30000
+focus loop on
+settle
+meter 30000
+wake 10
+focus loop os
+```
+
+```bash
+ottermate --script idle.txt --launch mvn.cmd -q -pl vexelray-gui-demo -am compile exec:exec -Dautomation=0
+```
+
+A real run of it against the gui demo, at 5 s windows:
+
+```
+> meter 5000
+ok ms=5050 meter=closed focus=off(simulated) probe=on log=TRACE iterations=0 drawn=0 presented=0 gaps=0 ... parks=- cycles=3.94e8 cpu_core_pct_est=2.71 nominal_mhz=2880 threads=12 more=9
+thread  cycles  share  name
+19516   1.39e8  35.3%  vexelray-automation-1
+14252   9.57e7  24.3%  JVMCI-native CompilerThread0
+...
+> meter 5000
+ok ms=5044 meter=closed focus=on(simulated) probe=on log=TRACE iterations=25 drawn=0 presented=0 ... parks=floor:25 cycles=6.10e8 cpu_core_pct_est=4.20 nominal_mhz=2880 threads=12 more=10
+> wake 10
+ok n=10 watch_ms=100 earned=1,1,1,1,1,1,1,1,1,1 drawn=0,0,0,0,0,0,0,0,0,0 latency_median_us=331 latency_p95_us=522 latency_max_us=522
+```
+
+Assert on a field, not on prose: `iterations=0` unfocused, `parks=floor:25` at the 200 ms floor, `earned=1` for every
+bare wake. `meter <ms>` and `wake` take as long as they were asked to, so ottermate adds that to its reply timeout for
+those two commands; `--timeout` stays the bound on an application that stopped answering. `probe=on log=TRACE` says
+this was a driven run, the loudest mode, so the CPU is the idle CPU of an instrumented process; and the reading
+itself is in the table, on `vexelray-automation-1`.
+
 ### Reading the declared bus graph
 
 `bus graph` prints the message graph the program declared: its components, each `@Subscribe` mailbox and its topic,

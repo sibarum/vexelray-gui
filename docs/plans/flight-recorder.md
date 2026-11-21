@@ -1,6 +1,6 @@
 # Flight recorder: the automation socket as an instrument panel
 
-Status: **In progress. §9 steps 1–5 landed 2026-10-17: the live sink (atchung), `LoopCounters`, the recorder and its verbs, many observers and one hand, and both forms of the stream (5a text, 5b the Inspector link over elektro-Q). Steps 6–9 remain.** This plan extends the automation socket
+Status: **In progress. §9 steps 1–5 landed 2026-10-17: the live sink (atchung), `LoopCounters`, the recorder and its verbs, many observers and one hand, and both forms of the stream (5a text, 5b the Inspector link over elektro-Q). Step 6 (meter.md's verbs) landed 2026-11-20 but for retiring the witness; steps 7–9 remain.** This plan extends the automation socket
 ([automation.md](../reference/automation.md)) so a running application can report what its frame loop, bus, clock,
 GPU and threads are doing, both to a person and to an agent. It is the first step on the
 [Inspector](../../../vexelray-inspector/docs/roadmap.md) roadmap. It folds in [meter.md](meter.md): that plan's
@@ -342,8 +342,11 @@ actions appear in the recorder, in the stream and in the Inspector, in order wit
      Checked live against the gui demo: a client found the link through the discovery file, streamed `frame` and
      `gpu` for 2.5 s while ottermate clicked, and received 455 rows in 51 batches with 0 lost. It also received 13
      snapshots, the `frames worst 2` table as a query reply, and the refusal of `click`.
-6. **The rest of meter.md:** the CPU spike, then `meter`, `focus loop` and `wake` (meter.md steps 1 and 3–5). Retire
-   the pacing witness code (meter.md step 6).
+6. **Landed 2026-11-20, but for the witness.** **The rest of meter.md:** the CPU spike, then `meter`, `focus loop` and `wake` (meter.md steps 1 and 3–5). Retire
+   the pacing witness code (meter.md step 6). As landed: `ProcessCpu` in vexelray-os (vexelray `7b52b35`), `LoopVerbs`
+   with `MeterReading` and `WakeTrials` records, protocol 1.3, and [automation.md](../reference/automation.md) §5,
+   *The loop's counters*, as the specification; meter.md §5 has what changed on the way. The witness is not retired:
+   it lives in vexelray-framework, which was left alone (meter.md step 6).
 7. **The domain verbs**, each landing with its upstream hook: `bus`, `kron`, `gpu`, `ledger`, `threads`, then
    `heap` after the Q5 spike.
 

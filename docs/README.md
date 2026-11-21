@@ -61,7 +61,7 @@ halves of one mechanism and are best read together.
 | | |
 | --- | --- |
 | [drawing.md](reference/drawing.md) | **Landed**, §8 still ahead. `Picture`, the four-mark alphabet and what bounds it, and the two sinks that make one drawing honest on screen and in a file. §7 is the decision of when it should be a marched surface instead |
-| [typeset.md](reference/typeset.md) | **P0–P4 landed; P5's mechanism landed, its gate waits on an italic or math font; P6 (demo panel) outstanding.** Structured non-editable rich text over an open set of composable boxes, sized as ratios and tone-mapped in log space into a legible pixel range |
+| [typeset.md](reference/typeset.md) | **P0–P6 landed (2026-11-20): P5's gate passed on Noto Sans Italic, and P6 is the demo's Typeset chapter.** Structured non-editable rich text over an open set of composable boxes, sized as ratios and tone-mapped in log space into a legible pixel range |
 | [reliable-plotting.md](reference/reliable-plotting.md) | **Four of five units landed; drawing is the fifth and belongs to the consumer.** Why point sampling cannot be made honest, and the interval substrate that replaces it |
 
 ### Looks

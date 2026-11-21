@@ -387,6 +387,7 @@ Not open questions; decisions taken in P0 that later phases must honour. Listed 
 - **Decide whether the engine memoises `lay`.** It does not today. `arrange` is contractually pure, so the option
   stays open, but a box that iterates — a relaxation pass, a shrink-to-fit — will re-lay the same child many
   times and pay for it every time. Worth measuring before P6 rather than assuming either way.
+  (P6 landed 2026-11-20 without it: the demo's trees are small. Still open.)
 - ~~**The node projection must emit `Length.dp`, not `Length.em`.**~~ **Done in P4** — and the conclusion was
   right while the premise was not, which is worth keeping. The note said the solved basis "already includes zoom
   and DPI". It includes zoom and must *not* include DPI: `dp` resolves as `v · dpi`, so a basis carrying density
@@ -400,6 +401,8 @@ Not open questions; decisions taken in P0 that later phases must honour. Listed 
   only its numbers move — which means node reuse needs no diffing: same content plus same draw count implies the
   nodes are positionally interchangeable, and the rebuild becomes a prop update. Cheap to do, but measure first;
   the whole-subtree rebuild was a deliberate P4 choice and a draw list is small.
+  (P6 landed 2026-11-20 without this measurement; the Typeset chapter's zoom buttons and depth control are
+  where to take it. Still open.)
 
 ---
 

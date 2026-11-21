@@ -8,7 +8,7 @@ a ratio and the renderer tone-maps the whole block into a legible range.
 | Module | `vexelray-gui-typeset` |
 | Depends on | `vexelray-gui-core` (only) |
 | Entry | application edge, optional |
-| Status | **P0–P4 complete** — vocabulary, SPI, tone map, engine, recipes, style and projection. **P5's mechanism has landed** (faces are a family, weight and slope out of the GUI's own `TextFaces`), but its gate waits on an italic or math font being baked. **P6 (demo) remains** |
+| Status | **P0–P6 complete (2026-11-20)** — vocabulary, SPI, tone map, engine, recipes, style and projection; P5's gate passed on Noto Sans Italic; P6, the demo panel, is `TypesetChapter` with a profile switcher, a depth control and zoom. ~~**P5's mechanism has landed** (faces are a family, weight and slope out of the GUI's own `TextFaces`), but its gate waits on an italic or math font being baked. **P6 (demo) remains**~~ |
 
 ---
 
@@ -764,7 +764,7 @@ explicit size on every node, so nothing should ever consult it; if something sta
 fail loudly rather than the block quietly acquiring a dependency on the application's measurer agreeing with the
 atlas.
 
-### P5 — Atlas face — mechanism landed, gate open
+### P5 — Atlas face ✓ (gate passed 2026-11-20)
 
 **Planned as** one `<extraFont>` beside the mono face in `vexelray-text/pom.xml`, sharing the single atlas
 image. **Superseded** by font families (docs/plans/font-families.md): the plugin now bakes whole families, one
@@ -781,11 +781,18 @@ and neither touches this module:
 - `Typeset` takes `TextFaces` and resolves glyphs through the GUI's own chain.
 - `TypesetBlock` projects family, weight and slope onto each text node.
 
-**Gate, still open:** italic-math renders, which needs an italic or math font baked; vexelray-text ships Regular
-only. The degradation path needs no probe any more. With no italic face, an italic request resolves to the
+**Gate: passed (2026-11-20), by the first route.** ~~**Gate, still open:** italic-math renders, which needs an italic
+or math font baked; vexelray-text ships Regular only.~~ vexelray-text now ships Noto Sans Italic
+([font-families.md](../plans/font-families.md) step 4), and binding `mathItalic` to `("sans", 400, ITALIC)` draws
+variables in it. Measured: `ItalicMathTest`, where every letter of a variable advances at the italic face's own
+advance and a run sets to a different width from upright. Drawn: the demo's Typeset chapter binds the key that way,
+and its capture shows italic variables beside upright digits and operators. The second route, a math family for the
+U+1D400 block, is still open as `vexelray/docs/math-face.md` and is a quality upgrade, not this gate.
+
+The degradation path needs no probe any more. With no italic face, an italic request resolves to the
 nearest face, regular, and variables pass through upright at regular's advances, measured and drawn alike.
 
-### P6 — Demo panel
+### P6 — Demo panel ✓
 
 Hand-built trees, a profile switcher, and a zoom control.
 
@@ -798,6 +805,23 @@ once the contrast floor takes over. That is the mechanism, and it is invisible o
 
 Keep the zoom control anyway — not for the tone map, but for the projection. Every glyph is rebuilt on each zoom
 commit, so a zoom drag is where node churn will show if it is going to.
+
+**Done (2026-11-20)**, in `vexelray-gui-demo`'s `TypesetChapter`, checked by eye from ottermate captures:
+- **Hand-built trees:** the four specimens (fenced fraction, continued fraction, cases, matrix), built from
+  `Recipes` in the chapter; no parser.
+- **Profile switcher:** a `Segment` over three records, `Math` (`Profile.math()`), `Narrow` (the same with a 20 px
+  ceiling) and `Unmapped` (no window to fit), each made from the shipped one in a line, since a profile is data.
+  A switch builds a new `Typeset` and new blocks; the four specimens are shallow enough that only the tower shows
+  the difference.
+- **Depth control:** a `Segment` of 1 to 9 over a superscript tower `a^{b^{c^…}}`, with a one-line readout from
+  `Typeset.toneMapFor`: slope, root px, deepest level px, node count. Under `Math` at 100%, depth 3 is slope 1.000
+  with the root lifted to 26.2 px so the deepest level meets the 9 px floor; depth 6 is slope 0.593, compressing,
+  root pinned at the 32 px ceiling, deepest at 9 px. Under `Unmapped`, depth 9's deepest level is 1.0 px, which is
+  what the map is for. The tower's holder has a fixed height, so a depth change never moves the readout or the
+  controls below it.
+- **Zoom:** Smaller, 100% and Larger call the window's `zoomOut`/`zoom(1)`/`zoomIn`; the blocks re-project on the
+  zoom commit and the readout follows it. At 150% the slope is unchanged (§4.3.1). Node churn on a zoom drag is
+  still unmeasured (docs/plans/todo.md §2).
 
 ---
 

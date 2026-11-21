@@ -36,6 +36,12 @@ final class Session {
     /** It was there, and then it was not. */
     static final int DROPPED = 4;
 
+    /**
+     * The person holds the hand of a background run (they checked in from its tray icon), and did not give it back
+     * within {@code --timeout}. Not a failure: running the same command again keeps waiting.
+     */
+    static final int PERSON = 5;
+
     private Session() {
     }
 
@@ -78,6 +84,17 @@ final class Session {
                     out.println("> " + command);
                 }
                 Reply reply = client.send(command);
+                // The person has the hand: the server waited and said so. Ask again until this tool's own --timeout, then
+                // stop with a status of its own, so a caller can tell "wait longer" from "failed".
+                long until = System.nanoTime() + options.replyTimeoutSeconds() * 1_000_000_000L;
+                while (reply.pending() && System.nanoTime() < until) {
+                    reply = client.send(command);
+                }
+                if (reply.pending()) {
+                    out.println(reply.text());
+                    err.println("ottermate: the person holds the hand at '" + command + "'; run it again to keep waiting");
+                    return PERSON;
+                }
                 if (reply.err()) {
                     status = FAILED;
                     out.println(reply.text());

@@ -30,7 +30,8 @@ import java.util.List;
  *
  * <p><b>The status is the verdict.</b> {@code 0} everything answered {@code ok}; {@code 1} something answered
  * {@code err} — including a {@code settle} that timed out, which {@code Automation.settle} reports rather
- * than swallows; {@code 2} the command line; {@code 3} nothing to drive; {@code 4} it went away mid-run.
+ * than swallows; {@code 2} the command line; {@code 3} nothing to drive; {@code 4} it went away mid-run; {@code 5}
+ * the person holds the hand of a background run, past {@code --timeout} (vexelray-gui docs/plans/check-in.md).
  */
 public final class Ottermate {
 
@@ -72,7 +73,8 @@ public final class Ottermate {
             "Loopback only, and there is no option for anything else: the socket is a debugging",
             "instrument and hands whoever reaches it full control of the application's input.",
             "",
-            "exit status: 0 all ok  1 something answered err  2 usage  3 nothing to drive  4 it went away"));
+            "exit status: 0 all ok  1 something answered err  2 usage  3 nothing to drive  4 it went away",
+            "             5 the person holds the hand (they checked in from the tray): run it again to keep waiting"));
 
     private Ottermate() {
     }

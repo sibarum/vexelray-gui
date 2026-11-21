@@ -39,6 +39,14 @@ public record Reply(String command, List<String> lines) {
         return first().startsWith("err");
     }
 
+    /**
+     * Whether the application is waiting for the person: they hold the hand, or have not yet taken one an agent offered
+     * (vexelray-gui docs/plans/check-in.md). Not a failure, and not done: asking again keeps waiting.
+     */
+    public boolean pending() {
+        return first().startsWith("pending");
+    }
+
     /** The reply as it would be printed: the body, newline-separated, without the terminator. */
     public String text() {
         return String.join("\n", lines);

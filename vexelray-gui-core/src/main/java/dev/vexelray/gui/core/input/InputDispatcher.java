@@ -355,7 +355,10 @@ public final class InputDispatcher {
     /** The focus ring, fading between the node focus left and the one it reached. */
     private final FocusFade ringFade = new FocusFade();
     /** A glided container re-decides its scroll lock by where it is heading; one instance, not one per frame. */
-    private final Consumer<RetainedNode> relock = n -> refreshScrollLock(n, glide.targetY(n));
+    private final Consumer<RetainedNode> relock = n -> {
+        refreshScrollLock(n, glide.targetY(n));
+        offsetWritten(n);
+    };
     /** Where the host puts the pointer when the GUI asks; nothing moves until one is installed. */
     private volatile PointerWarp pointerWarp = PointerWarp.NONE;
     /** What letting go of the button means during a drag: the user's preference. */
@@ -1085,6 +1088,26 @@ public final class InputDispatcher {
     }
 
     /**
+     * Install the sink told about each container whose scroll offset this dispatcher wrote (set by Gui, which shifts
+     * its content rather than laying the tree out: docs/plans/incremental-layout.md §S1). With none installed, an
+     * offset written asks for a layout, as it always did.
+     */
+    public void scrollSink(Consumer<RetainedNode> sink) {
+        this.scrollSink = sink;
+    }
+
+    private Consumer<RetainedNode> scrollSink;
+
+    /** {@code n}'s offset was written here: tell the scroll sink, or ask for a layout when there is none. */
+    private void offsetWritten(RetainedNode n) {
+        if (scrollSink != null) {
+            scrollSink.accept(n);
+        } else {
+            requestLayout.run();
+        }
+    }
+
+    /**
      * Install the sink told the pointer's state on the node the framework shades: the nearest under the pointer that
      * answers clicks and hears no {@link InteractionState} of its own (set by Gui, which writes it to the tree as
      * {@code PropKey.POINTER_STATE}, where the node's role colours take it). The same inference as the pointer cursor's,
@@ -1322,9 +1345,7 @@ public final class InputDispatcher {
         pumpDragGesture();
         // After this frame's notches have moved their targets, before the layout that places the content: the
         // offset written here is the one this frame is drawn at. Each step owes the next frame until it arrives.
-        if (glide.step(System.nanoTime(), relock)) {
-            requestLayout.run();
-        }
+        glide.step(System.nanoTime(), relock);   // each container it moved is told to the scroll sink (relock)
         // A fading ring edits no prop, so it asks for its frames the way a focus move does.
         if (ringFade.step(System.nanoTime())) {
             focusStateSink.run();
@@ -1703,28 +1724,28 @@ public final class InputDispatcher {
                 }
                 return;
             }
-            boolean changed = false;
             long now = System.nanoTime();
             // A notch is a fixed distance — position control, and reversible — delivered as a glide when the
-            // application has asked for one (ScrollGlide), and at once when it has not.
+            // application has asked for one (ScrollGlide), and at once when it has not. Either way the container is
+            // told to the scroll sink: at once, it has moved; gliding, it owes the frames its glide steps in.
             if (yOffset != 0) {
                 RetainedNode t = ancestorScrollable(hit, false);
                 if (t != null) {
-                    changed |= glide.by(t, 0f, -(float) yOffset * WHEEL_STEP_EM * em(t), now);
+                    boolean changed = glide.by(t, 0f, -(float) yOffset * WHEEL_STEP_EM * em(t), now);
                     // Judged by where the wheel is heading, not where the view has got to: a lock that stayed
                     // attached until the glide had left the edge would pin it back there every pass, and a
                     // tail-following view could never be scrolled up.
                     refreshScrollLock(t, glide.targetY(t));
+                    if (changed) {
+                        offsetWritten(t);
+                    }
                 }
             }
             if (xOffset != 0) {
                 RetainedNode t = ancestorScrollable(hit, true);
-                if (t != null) {
-                    changed |= glide.by(t, (float) xOffset * WHEEL_STEP_EM * em(t), 0f, now);
+                if (t != null && glide.by(t, (float) xOffset * WHEEL_STEP_EM * em(t), 0f, now)) {
+                    offsetWritten(t);
                 }
-            }
-            if (changed) {
-                requestLayout.run();
             }
         }
 
@@ -2076,7 +2097,7 @@ public final class InputDispatcher {
         } else {
             n.scrollX = clamp(n.scrollX + dir * n.viewW, 0f, Math.max(0f, n.contentW - n.viewW));
         }
-        requestLayout.run();
+        offsetWritten(n);
     }
 
     /** The vertical scrollbar's reserved strip: to the right of the viewport, its full height. */
@@ -2106,7 +2127,7 @@ public final class InputDispatcher {
                     ? clamp((x - scrollDragGrab - n.viewX - n.thumbInsetPx()) / travel, 0f, 1f) : 0f;
             n.scrollX = frac * Math.max(0f, n.contentW - n.viewW);
         }
-        requestLayout.run();
+        offsetWritten(n);
     }
 
     private static boolean inRect(float[] r, float x, float y) {

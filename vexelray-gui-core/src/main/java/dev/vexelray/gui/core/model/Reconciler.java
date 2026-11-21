@@ -461,6 +461,30 @@ public final class Reconciler implements Mutation.Sink {
         return layoutDirty;
     }
 
+    /** Containers whose scroll offset was written since the frame last took them (docs/plans/incremental-layout.md §S1). */
+    private final java.util.Set<RetainedNode> scrolled =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    /**
+     * {@code n}'s scroll offset was written, by this reconciler or by the dispatcher: the frame shifts its content to
+     * it, rather than laying the tree out (§S1), so this asks for a compute pass and a draw and not a layout. GUI thread.
+     */
+    public void scrolled(RetainedNode n) {
+        scrolled.add(n);
+        geometryDirty = true;
+        drawDirty = true;
+    }
+
+    /** Take the containers {@link #scrolled} since the last call, emptying them. GUI thread. */
+    public List<RetainedNode> takeScrolled() {
+        if (scrolled.isEmpty()) {
+            return List.of();
+        }
+        List<RetainedNode> taken = List.copyOf(scrolled);
+        scrolled.clear();
+        return taken;
+    }
+
     /** Nodes given a corner or an elevation since the frame last took them ({@link PropKey#resolvedOnNode}). */
     private final java.util.Set<RetainedNode> rescaled =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -1048,8 +1072,8 @@ public final class Reconciler implements Mutation.Sink {
         if (n == null) {
             return;
         }
-        // Written as asked; the layout pass clamps it to what the content allows, against the content measured
-        // in the same pass rather than the one before. A NaN axis was not asked about, and stays.
+        // Written as asked; the frame clamps it to what the content allows, against the content measured by the
+        // latest layout, this frame's if it lays out. A NaN axis was not asked about, and stays.
         if (!Float.isNaN(x)) {
             n.scrollX = Math.max(0f, x);
         }
@@ -1062,8 +1086,7 @@ public final class Reconciler implements Mutation.Sink {
         if (!Float.isNaN(y)) {
             n.scrollAttached = false;
         }
-        layoutDirty = true;
-        drawDirty = true;
+        scrolled(n);   // a shift, not a layout: the frame clamps it as a layout would (incremental-layout.md §S1)
     }
 
     @Override

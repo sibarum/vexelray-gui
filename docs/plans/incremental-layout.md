@@ -1,8 +1,8 @@
 # Incremental layout: lay out what changed, not the tree
 
-Status: **in progress.** ~~proposed 2026-10-23, not started.~~ S6 (counters, cost tests, shadow layout) landed 2026-11-20,
-first. What the code does today, the invariant the design rests on, six steps, what each must not break, and how
-each is verified.
+Status: **in progress.** ~~proposed 2026-10-23, not started.~~ S6 (counters, cost tests, shadow layout) and S1 landed
+2026-11-20, S6 first. What the code does today, the invariant the design rests on, six steps, what each must not
+break, and how each is verified.
 
 ## What happens today
 
@@ -62,6 +62,24 @@ no place. Rects are absolute, so this is one walk of that subtree, not of the tr
 
 Self-contained, and the largest win while scrolling: a glide currently lays out the whole tree for every frame it
 is in flight.
+
+**Landed 2026-11-20.** Every writer of an offset says which container it moved: the dispatcher (wheel, glide step,
+thumb drag, page on the track) through `InputDispatcher.scrollSink`, `scrollTo` itself, and a reveal through
+`Scrolling.reveal(target, moved)`; each goes to `Reconciler.scrolled`, which asks for a compute pass and a draw, not a
+layout. The frame then calls `FlexLayout.shift` on each: the offset is clamped exactly as a layout clamps it
+(`clampScroll`, shared, which also pins an attached scroll lock), and the flow children and everything shown under them
+move by the difference from `placedScrollX/Y`, the offset they were last placed at — boxes, viewports, and the positions
+motion last recorded, so a displacement is drawn from the shifted place. Floats and docked children stay. The pass is a
+`scroll shift` zone, which `why` lists as a pass with its `shifted=` count. Two deviations from the text above:
+
+- *An overhang is still a layout.* A node that may grow past its slot is clamped to the room its scrolling ancestors
+  leave, and that room moves against it as it scrolls, so a scroller with one shown under it is laid out instead
+  (`flex layout (scroll)` or `flex layout (reveal)`, named apart).
+- *A layout and a shift in one frame:* the layout places everything at the offsets it finds, so the shifts after it
+  are nothing. A reveal after either is shifted at once, innermost first.
+
+Cost tests: a wheel step, `scrollTo`, a thumb drag and a reveal each lay out 0 nodes and shift the 20 rows of the list
+once (`LayoutCostTest`); the shadow layout holds across the suite.
 
 ### S2. A dirty bit per node
 

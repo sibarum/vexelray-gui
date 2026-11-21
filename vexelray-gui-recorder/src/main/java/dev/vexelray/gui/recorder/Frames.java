@@ -67,7 +67,8 @@ final class Frames {
             new Def("clock", Lane.TIME, "batch"),
             new Def("dispatch", Lane.LAYOUT, "dispatch input"),
             new Def("drain", Lane.BUS, "pump drain"),
-            new Def("layout", Lane.LAYOUT, "flex layout", "flex layout (reveal)"),
+            new Def("layout", Lane.LAYOUT, "flex layout", "flex layout (reveal)", "flex layout (scroll)",
+                    "scroll shift"),
             new Def("resolve", Lane.LAYOUT, "resolve geometry"),
             new Def("emit", Lane.DRAW, "emit canvas"),
             new Def("gpu_wait", Lane.GPU, "wait fence", "dxgi wait", "wait image", "acquire image"),
@@ -283,7 +284,7 @@ final class Frames {
         if (lane == Lane.GPU && (kind.equals("dxgi copy+present") || kind.equals("queue present"))) {
             acc.presented = true;
         }
-        if (lane == Lane.LAYOUT && kind.startsWith("flex layout")) {
+        if (lane == Lane.LAYOUT && (kind.startsWith("flex layout") || kind.equals("scroll shift"))) {
             acc.passes.add(new LayoutPass(kind, us(ns)));
         }
     }

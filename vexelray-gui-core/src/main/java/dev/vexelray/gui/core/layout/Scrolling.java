@@ -30,28 +30,41 @@ public final class Scrolling {
      * "reveal" on a page that does not scroll is not an error — it is a request that is already satisfied.
      */
     public static boolean reveal(RetainedNode target) {
+        return reveal(target, moved -> { });
+    }
+
+    /**
+     * As {@link #reveal(RetainedNode)}, telling {@code moved} about each ancestor whose offset it moved, innermost
+     * first: the containers whose content the frame then shifts (docs/plans/incremental-layout.md §S1).
+     */
+    public static boolean reveal(RetainedNode target, java.util.function.Consumer<RetainedNode> moved) {
         if (target == null || !target.visible() || target.parent == null) {
             return false;   // never in the tree, or gone from it since the ask
         }
-        boolean moved = false;
+        boolean any = false;
         float x = target.x;
         float y = target.y;
         for (RetainedNode a = target.parent; a != null; a = a.parent) {
             if (!a.visible()) {
-                return moved;   // an ancestor is hidden: its geometry is stale, and nothing under it is on screen
+                return any;   // an ancestor is hidden: its geometry is stale, and nothing under it is on screen
             }
+            boolean shifted = false;
             if (a.overflowY) {
                 float applied = scrollBy(a, scrollDelta(y, target.h, a.viewY, a.viewH), true);
                 y -= applied;
-                moved |= applied != 0f;
+                shifted |= applied != 0f;
             }
             if (a.overflowX) {
                 float applied = scrollBy(a, scrollDelta(x, target.w, a.viewX, a.viewW), false);
                 x -= applied;
-                moved |= applied != 0f;
+                shifted |= applied != 0f;
+            }
+            if (shifted) {
+                moved.accept(a);
+                any = true;
             }
         }
-        return moved;
+        return any;
     }
 
     /**

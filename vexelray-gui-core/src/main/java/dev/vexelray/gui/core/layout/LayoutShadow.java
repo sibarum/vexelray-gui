@@ -112,6 +112,8 @@ public final class LayoutShadow {
         private final boolean overhung;
         private final List<dev.vexelray.text.TextLayout.LineSpan> lineSpans;
         private final String cutText;
+        private final float placedScrollX;
+        private final float placedScrollY;
 
         Laid(RetainedNode n) {
             f = floats(n);
@@ -120,6 +122,8 @@ public final class LayoutShadow {
             overhung = n.overhung;
             lineSpans = n.lineSpans;
             cutText = n.cutText;
+            placedScrollX = n.placedScrollX;
+            placedScrollY = n.placedScrollY;
         }
 
         private static float[] floats(RetainedNode n) {
@@ -188,6 +192,8 @@ public final class LayoutShadow {
             n.overhung = overhung;
             n.lineSpans = lineSpans;
             n.cutText = cutText;
+            n.placedScrollX = placedScrollX;   // bookkeeping, not output: put back, not compared
+            n.placedScrollY = placedScrollY;
         }
     }
 }

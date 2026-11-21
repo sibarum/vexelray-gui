@@ -751,8 +751,10 @@ GUI thread, per dirty/animating frame:
         Remove w/ onExit -> lifecycle;  animatable -> animation
   5. lifecycle.tick(now); animation.tick(now)
   6. if layoutDirty: layout(root, viewport)                        // boxes, viewports, overflow
+  6'. for each container whose offset was written (wheel, bar, scrollTo): shift its flow content by the
+        difference, clamped as a layout clamps -- a scroll is a shift, not a layout (incremental-layout.md §S1)
   6a. for each Reveal asked this frame: scroll its ancestors the least that shows it;
-        if one moved, layout again -- a container bakes its offset into its children
+        each one moved shifts its content, as any offset written does: no layout (incremental-layout.md §S1)
   6b. if layoutRan || geometryDirty:                               // the compute phase (§4)
         resolveGeometry(root, measurer)   // caret-follow scroll, text metrics, gutter -> onto the tree
         publishLayout(root)               // pure copy -> LayoutSnapshot on the bus

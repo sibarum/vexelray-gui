@@ -171,6 +171,11 @@ public final class RetainedNode {
     public float contentW;
     public float contentH;
     public float scrollbarPx;
+    // The offset this node's flow children are placed at now: written by the layout that placed them and by each
+    // scroll shift since (docs/plans/incremental-layout.md §S1). A scroll offset that moved is shifted by the
+    // difference, without a layout, since nothing about a size depends on it.
+    public float placedScrollX;
+    public float placedScrollY;
 
     // Where this node actually is: its box intersected with every clip its ancestors impose, resolved once per
     // changed frame by Clip.resolve after displacement has had its say (docs/reference/layout-read-model.md §2.1). Zero

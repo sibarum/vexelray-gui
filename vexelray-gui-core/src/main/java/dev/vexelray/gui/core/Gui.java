@@ -455,6 +455,12 @@ public final class Gui implements AutoCloseable {
             reconciler.markLayoutDirty();
             wake("layout requested");
         });
+        // An offset the dispatcher writes is a shift of that container's content, not a layout (incremental-layout.md
+        // §S1); and like a layout asked for, it is a change nothing on the bus says, so it wakes the loop.
+        this.input.scrollSink(n -> {
+            reconciler.scrolled(n);
+            wake("scrolled");
+        });
         this.input.focusTopic(focusEventTopic);
         // Tab reveals what it lands on, exactly as Node.scrollIntoView would: posted during dispatch, drained this
         // frame and answered after this frame's layout, so no frame shows focus out of view.
@@ -1877,6 +1883,40 @@ public final class Gui implements AutoCloseable {
         }
     }
 
+    /**
+     * Shift each of {@code scrollers}' content to the offset it holds now ({@code FlexLayout.shift}, §S1), counting the
+     * nodes moved; false when one could not be shifted, and the tree must be laid out instead.
+     */
+    private static boolean shifted(java.util.List<RetainedNode> scrollers) {
+        if (scrollers.isEmpty()) {
+            return true;
+        }
+        long moved = 0;
+        try (Zone probeZone = Probe.zone(Lane.LAYOUT, "scroll shift")) {
+            for (RetainedNode s : scrollers) {
+                long n = FlexLayout.shift(s);
+                if (n < 0) {
+                    return false;
+                }
+                moved += n;
+            }
+        }
+        laidOut(new LayoutCount(0, 0, 0, 0, 0, moved));
+        return true;
+    }
+
+    /** A whole layout, where a shift could not do: named apart, so its cost is attributable. Answers true. */
+    private boolean relaid(RetainedNode r, float viewportW, float viewportH, float layoutW, float layoutH,
+                           Metrics.Frame m, TextMeasurer tm, String why) {
+        LayoutCount did;
+        try (Zone probeZone = Probe.zone(Lane.LAYOUT, why)) {
+            did = FlexLayout.layout(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
+        }
+        laidOut(did);
+        metrics.layoutRan(m);
+        return true;
+    }
+
     private RetainedNode frameBody(float viewportW, float viewportH, TextMeasurer tm) {
         // Dispatch this frame's input first, against the previous frame's laid-out tree (§8, §10): a click may
         // register a mutation, which the drain below then applies in the same frame.
@@ -1941,21 +1981,22 @@ public final class Gui implements AutoCloseable {
                 laidOut(did);
                 metrics.layoutRan(m);
             }
+            // Offsets written since the last frame — the wheel, a bar, scrollTo — are a shift, not a layout: each
+            // container's content moves by what its offset moved, and nothing is measured (incremental-layout.md §S1).
+            // A layout this frame placed everything at the offsets it found, so its shifts are nothing.
+            if (!shifted(reconciler.takeScrolled())) {
+                layoutRan |= relaid(r, viewportW, viewportH, layoutW, layoutH, m, tm, "flex layout (scroll)");
+            }
             // Reveal requests are answered here: after the layout that says where everything is, and before the
-            // publish that tells everyone else. A scroller that moved is laid out a second time rather than left
-            // to catch up next frame — a container bakes its scroll offset into its children's positions, so one
-            // that moved after the pass would publish rects for where its rows used to be, and the frame's own
-            // hit-testing would aim at them. The extra pass is paid only on frames where something asked.
+            // publish that tells everyone else. A scroller that moved is shifted at once rather than left to catch
+            // up next frame — a container bakes its scroll offset into its children's positions, so one that moved
+            // after the pass would publish rects for where its rows used to be, and the frame's own hit-testing would
+            // aim at them. Innermost first, as Scrolling.reveal moves them.
             for (RetainedNode asked : reconciler.takeReveals()) {
-                if (dev.vexelray.gui.core.layout.Scrolling.reveal(asked)) {
-                    // The second pass the comment above pays for. Named apart so its cost is attributable.
-                    LayoutCount did;
-                    try (Zone probeZone = Probe.zone(Lane.LAYOUT, "flex layout (reveal)")) {
-                        did = FlexLayout.layout(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
-                    }
-                    laidOut(did);
-                    layoutRan = true;
-                }
+                dev.vexelray.gui.core.layout.Scrolling.reveal(asked, reconciler::scrolled);
+            }
+            if (!shifted(reconciler.takeScrolled())) {
+                layoutRan |= relaid(r, viewportW, viewportH, layoutW, layoutH, m, tm, "flex layout (reveal)");
             }
             // A corner or an elevation written since the last frame is not a layout, but its px is the layout's to
             // resolve: done for just those nodes, laid out or not (PropKey.resolvedOnNode).

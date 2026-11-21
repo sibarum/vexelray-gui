@@ -160,6 +160,108 @@ public final class FlexLayout {
         n.elevationPx = n.elevation().scalarPx(own, n.w);
     }
 
+    /**
+     * Clamp {@code n}'s persisted scroll to what its content allows, {@code maxX} and {@code maxY}; and, under a scroll
+     * lock (§8.5) while attached, pin the vertical offset to the locked edge so growth keeps the edge in view (log
+     * tailing). The dispatcher toggles {@code scrollAttached} as the user scrolls off and onto the edge. What a layout
+     * does to an offset, and what a shift does to one (§S1), so the two cannot disagree.
+     */
+    private static void clampScroll(RetainedNode n, float maxX, float maxY) {
+        n.scrollX = clamp(n.scrollX, 0f, maxX);
+        n.scrollY = clamp(n.scrollY, 0f, maxY);
+        if (n.scrollAttached) {
+            LayoutEnums.ScrollLock lock = n.scrollLock();
+            if (lock == LayoutEnums.ScrollLock.TOP) {
+                n.scrollY = 0f;
+            } else if (lock == LayoutEnums.ScrollLock.BOTTOM) {
+                n.scrollY = maxY;
+            }
+        }
+    }
+
+    /**
+     * Move {@code n}'s flow content to the scroll offset {@code n} holds now from the one it was placed at, without a
+     * layout (docs/plans/incremental-layout.md §S1). An offset is an input to no size — overflow, the scrollbar's strip
+     * and the content's extent depend on the content alone — so a scroll moves the flow children and everything under
+     * them by the difference, and nothing else: one walk of that subtree, no measuring. The offset is clamped first,
+     * exactly as a layout clamps it. Floating and docked children stay: they are anchored to the frame, not the content.
+     *
+     * <p>Not a shift where something under {@code n} may grow past its slot ({@code overhang}): how far it grows is
+     * clamped to the room its scrolling ancestors leave, which moves against it as it scrolls.
+     *
+     * @return how many nodes moved, or {@code -1} when this must be a layout instead
+     */
+    public static long shift(RetainedNode n) {
+        if (n.layoutCtx == null) {
+            return 0;   // never laid out: its first layout places it at whatever offset it holds
+        }
+        List<RetainedNode> kids = flowChildren(n);
+        if (kids.isEmpty()) {
+            return 0;   // a text leaf's offset moves its glyphs, which TextGeometry places; an empty box has none
+        }
+        clampScroll(n, Math.max(0f, n.contentW - n.viewW), Math.max(0f, n.contentH - n.viewH));
+        float dx = n.placedScrollX - n.scrollX;
+        float dy = n.placedScrollY - n.scrollY;
+        if (dx == 0f && dy == 0f) {
+            return 0;
+        }
+        for (RetainedNode c : kids) {
+            if (overhangs(c)) {
+                return -1;
+            }
+        }
+        long moved = 0;
+        for (RetainedNode c : kids) {
+            moved += translate(c, dx, dy);
+        }
+        n.placedScrollX = n.scrollX;
+        n.placedScrollY = n.scrollY;
+        if (n.layoutRectKnown) {
+            // As Displacement.settle would have recorded it, had this been a layout: a scroll carries, it moves nothing.
+            n.layoutScrollX = n.scrollX;
+            n.layoutScrollY = n.scrollY;
+        }
+        return moved;
+    }
+
+    /** Whether {@code n} or anything shown under it may grow past its slot. */
+    private static boolean overhangs(RetainedNode n) {
+        if (n.overhang()) {
+            return true;
+        }
+        for (RetainedNode c : n.children) {
+            if (c.visible() && overhangs(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Move {@code n} and everything shown under it by {@code (dx, dy)}: its box, its viewport, and the position motion
+     * last recorded for it, which a displacement is drawn from. A hidden node is not laid out, so not moved either.
+     * Returns how many nodes moved.
+     */
+    private static long translate(RetainedNode n, float dx, float dy) {
+        n.x += dx;
+        n.y += dy;
+        n.viewX += dx;
+        n.viewY += dy;
+        if (n.layoutRectKnown) {
+            n.layoutX += dx;
+            n.layoutY += dy;
+            n.layoutViewX += dx;
+            n.layoutViewY += dy;
+        }
+        long moved = 1;
+        for (RetainedNode c : n.children) {
+            if (c.visible()) {
+                moved += translate(c, dx, dy);
+            }
+        }
+        return moved;
+    }
+
     /** Resolve {@code n}'s render scalars and place its children within its content box. Recurses. */
     private static void layoutBox(RetainedNode n, LayoutContext ctx, Pass tm) {
         layoutBox(n, ctx, tm, 0f, 0f);
@@ -277,18 +379,9 @@ public final class FlexLayout {
         }
 
         // Clamp the persisted scroll to the new content, then record the viewport/content/overflow for the renderer.
-        n.scrollX = clamp(n.scrollX, 0f, Math.max(0f, neededW - viewW));
-        float maxScrollY = Math.max(0f, neededH - viewH);
-        n.scrollY = clamp(n.scrollY, 0f, maxScrollY);
-        // Scroll-lock (§8.5): while attached, pin the vertical offset to the locked edge so growth keeps the
-        // edge in view (log tailing). The dispatcher toggles scrollAttached as the user scrolls off/onto the edge.
-        if (n.scrollAttached) {
-            switch (n.scrollLock()) {
-                case TOP -> n.scrollY = 0f;
-                case BOTTOM -> n.scrollY = maxScrollY;
-                case NONE -> { }
-            }
-        }
+        clampScroll(n, Math.max(0f, neededW - viewW), Math.max(0f, neededH - viewH));
+        n.placedScrollX = n.scrollX;
+        n.placedScrollY = n.scrollY;
         n.overflowX = overX;
         n.overflowY = overY;
         n.scrollbarPx = sb;

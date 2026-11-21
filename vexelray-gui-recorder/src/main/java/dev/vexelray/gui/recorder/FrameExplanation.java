@@ -79,7 +79,8 @@ public record FrameExplanation(long frame, long atNs, long tookUs, String drawn,
     /**
      * One layout pass.
      *
-     * @param kind   {@code flex layout}, or {@code flex layout (reveal)} for the second pass a reveal pays for
+     * @param kind   {@code flex layout}; {@code flex layout (scroll)} or {@code flex layout (reveal)} for a pass a
+     *               scroll could not be shifted without; or {@code scroll shift}, offsets moved with no layout
      * @param us     its time
      * @param counts what it did, as its {@code layout count} row says: nodes laid out, measurements and cache hits,
      *               nodes shifted (docs/plans/incremental-layout.md §S6); empty when the row is not in the ring

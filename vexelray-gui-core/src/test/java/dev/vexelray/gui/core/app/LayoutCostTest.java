@@ -50,6 +50,100 @@ class LayoutCostTest {
         }
     }
 
+    /** A list of twenty 10px rows in a 100px column that scrolls: the scroller a wheel, a bar and scrollTo move. */
+    static Node list(Gui gui) {
+        Node list = gui.column().width(Length.FILL).height(Length.dp(100)).scroll(false, true);
+        for (int i = 0; i < 20; i++) {
+            list.append(gui.box().width(Length.FILL).height(Length.dp(10)));
+        }
+        gui.root().children(list);
+        return list;
+    }
+
+    static RetainedNode find(RetainedNode n, long id) {
+        if (n.id == id) {
+            return n;
+        }
+        for (RetainedNode c : n.children) {
+            RetainedNode f = find(c, id);
+            if (f != null) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    static void publish(Gui gui, sibarum.tactroller.api.InputEvent e) {
+        gui.bus().publish(gui.input(), e);
+    }
+
+    /** §S1: a wheel step moves the rows it scrolls, and lays out nothing. */
+    @Test
+    void aWheelStepIsAShiftAndLaysOutNothing() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            list(gui);
+            frame(gui);
+            publish(gui, new sibarum.tactroller.api.InputEvent.Scrolled(0, -1, 50, 50, 0));
+            LayoutCount did = frame(gui);
+            assertEquals(0, did.passes(), "no layout pass");
+            assertEquals(0, did.laidOut(), "a scroll is not a size");
+            assertEquals(20, did.shifted(), "every row moved, once");
+        }
+    }
+
+    /** §S1: so does {@code scrollTo}. */
+    @Test
+    void scrollToIsAShiftAndLaysOutNothing() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node list = list(gui);
+            frame(gui);
+            list.scrollTo(Float.NaN, 30f);
+            LayoutCount did = frame(gui);
+            assertEquals(0, did.laidOut());
+            assertEquals(20, did.shifted());
+            list.scrollTo(Float.NaN, 30f);
+            assertEquals(LayoutCount.NONE, frame(gui), "the same offset again moves nothing");
+        }
+    }
+
+    /** §S1: a reveal used to pay for a second pass; it is a shift too. */
+    @Test
+    void aRevealIsAShiftAndLaysOutNothing() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node list = gui.column().width(Length.FILL).height(Length.dp(100)).scroll(false, true);
+            Node last = null;
+            for (int i = 0; i < 20; i++) {
+                last = gui.box().width(Length.FILL).height(Length.dp(10));
+                list.append(last);
+            }
+            gui.root().children(list);
+            frame(gui);
+            last.scrollIntoView();
+            LayoutCount did = frame(gui);
+            assertEquals(0, did.laidOut());
+            assertEquals(20, did.shifted());
+        }
+    }
+
+    /** §S1: and dragging the scrollbar's thumb. */
+    @Test
+    void aScrollbarDragIsAShiftAndLaysOutNothing() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node list = list(gui);
+            RetainedNode n = find(Seams.of(gui).frame(W, H, LayoutCostTest::mono), list.id());
+            float[] thumb = n.vThumbRect();
+            int x = Math.round(thumb[0] + thumb[2] / 2f);
+            int y = Math.round(thumb[1] + 2f);
+            publish(gui, new sibarum.tactroller.api.InputEvent.ButtonPressed(
+                    sibarum.tactroller.api.MouseButton.LEFT, x, y, 0));
+            frame(gui);
+            publish(gui, new sibarum.tactroller.api.InputEvent.PointerMoved(x, y + 20, 0, 20, 0));
+            LayoutCount did = frame(gui);
+            assertEquals(0, did.laidOut(), "a drag of the thumb is a scroll, and a scroll is not a size");
+            assertEquals(20, did.shifted());
+        }
+    }
+
     @Test
     void aColourLaysOutNothing() {
         try (Gui gui = new Gui(Atchung.create())) {

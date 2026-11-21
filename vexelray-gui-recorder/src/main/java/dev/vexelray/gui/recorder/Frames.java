@@ -101,6 +101,10 @@ final class Frames {
         final List<LayoutPass> passes = new ArrayList<>(2);
         int slow;
         Map<String, Topic> published = Map.of();
+        // The first edit that made the tree need layout (export.md M3): its row's detail, thread and cause.
+        String layoutEdit;
+        String layoutThread;
+        long layoutCause;
 
         Acc(long frame) {
             this.frame = frame;
@@ -193,6 +197,11 @@ final class Frames {
         }
         if (kind.startsWith("SLOW ")) {
             acc.slow++;
+        }
+        if (lane == Lane.LAYOUT && acc.layoutEdit == null && kind.equals("mutation layout")) {
+            acc.layoutEdit = detail;
+            acc.layoutThread = thread;
+            acc.layoutCause = rows.cause(i);
         }
         if (lane == Lane.FRAME && kind.equals("wake")) {
             if (acc.wakes++ == 0) {

@@ -164,7 +164,15 @@ public final class Queries {
         Frames.Acc before = null;
         for (Frames.Acc f : r.frames()) {
             if (f.frame == frame && f.complete()) {
-                return Frames.explain(f, before, r.lanes(), r.targetSpan());
+                FrameExplanation e = Frames.explain(f, before, r.lanes(), r.targetSpan());
+                if (f.layoutEdit == null) {
+                    return e;
+                }
+                List<String> unrecorded = e.unrecorded().stream().filter(u -> !u.startsWith("layout cause")).toList();
+                return new FrameExplanation(e.frame(), e.atNs(), e.tookUs(), e.drawn(), e.presented(), e.woke(),
+                        e.stages(), e.inside(), e.passes(), e.drained(), e.published(), e.park(), e.waitedUs(),
+                        e.slowSpans(), unrecorded, e.see(), e.span(),
+                        layoutCause(recorder, f.layoutEdit, f.layoutThread, f.layoutCause));
             }
             before = f;
         }
@@ -186,6 +194,52 @@ public final class Queries {
      */
     public static Diagnosis diagnose(Recorder recorder, String since, java.util.Map<String, String> thresholds) {
         return Diagnoses.run(recorder, since, thresholds);
+    }
+
+    /**
+     * The first layout edit of a frame, with its cause resolved: the cause's source by its {@code cause.source} row,
+     * and the {@code @Trace} sites it passed through (its {@code trace.<label>} rows anywhere in the ring) by their
+     * {@code trace.site} rows. One scan of the ring, only when {@code why} has such an edit to explain.
+     */
+    static FrameExplanation.LayoutCause layoutCause(Recorder recorder, String edit, String thread, long cause) {
+        if (cause == sibarum.probe.Cause.NONE) {
+            return new FrameExplanation.LayoutCause(edit, thread, "-", "-", "-", List.of());
+        }
+        String formatted = sibarum.probe.Cause.format(cause);
+        String[] parts = formatted.split("\\.");
+        String sourceKey = parts.length == 3 ? parts[1] : "";
+        String kind = sibarum.probe.Cause.kindOf(cause).name().toLowerCase(Locale.ROOT);
+        java.util.Map<String, String> sites = new java.util.HashMap<>();
+        java.util.LinkedHashMap<String, String> via = new java.util.LinkedHashMap<>();
+        String[] source = {"-"};
+        Scan.all(recorder, (rows, i) -> {
+            String k = rows.kind(i);
+            if (k.equals("cause.source")) {
+                String d = rows.detail(i);
+                if (d.startsWith(sourceKey + " ")) {
+                    source[0] = d.substring(sourceKey.length() + 1);
+                }
+            } else if (k.equals("trace.site")) {
+                String d = rows.detail(i).trim();
+                int space = d.indexOf(' ');
+                if (space > 0) {
+                    sites.put(d.substring(0, space).replace(",", ""), d);
+                }
+            } else if (k.startsWith("trace.") && !k.equals("trace.text") && !k.equals("trace.exit")
+                    && rows.cause(i) == cause) {
+                String d = rows.detail(i).trim();
+                String id = d.isEmpty() ? k : d.split("[ ,]", 2)[0];
+                via.putIfAbsent(id, k.substring("trace.".length()));
+            }
+        });
+        List<String> named = new ArrayList<>();
+        via.forEach((id, label) -> {
+            String site = sites.get(id);
+            String line = site == null ? null : java.util.Arrays.stream(site.split("[ ,]+"))
+                    .filter(w -> w.contains("(") && w.contains(".java:")).findFirst().orElse(null);
+            named.add(line != null ? line : label + " (site " + id + ")");
+        });
+        return new FrameExplanation.LayoutCause(edit, thread, formatted, kind, source[0], named);
     }
 
     /** Every complete frame in the ring, summarised, and the span read; empty when the rows carry no frame stamp. */

@@ -139,7 +139,15 @@ public final class Replies {
         line(sb, "woke", woke(e.woke()));
         line(sb, "stage", stages(e.stages()) + "   (us; together they make up took_us)");
         line(sb, "inside", stages(e.inside()) + "   (us)");
-        line(sb, "layout", passes(e.passes()));
+        FrameExplanation.LayoutCause lc = e.layoutCause();
+        line(sb, "layout", passes(e.passes()) + (lc == null ? "" : ", first dirtied by " + lc.edit() + " ("
+                + lc.thread() + "), cause " + lc.cause() + " (" + lc.causeKind()
+                + (lc.source().equals("-") ? "" : ", " + lc.source()) + ")"));
+        if (lc != null) {
+            for (String site : lc.via()) {
+                line(sb, "", "via " + site);
+            }
+        }
         line(sb, "bus", bus(e.drained(), e.published()));
         line(sb, "park", e.park() + " waited_us=" + num(e.waitedUs()));
         line(sb, "also", "slow_spans=" + e.slowSpans());

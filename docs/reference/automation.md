@@ -491,6 +491,24 @@ How each verb reads the rows the probe already writes:
   200.6 ms gaps, and those are `expected`.
 - **The `unknown` line** names what `why` would need that no row records today: the loop's frame budget, GC,
   and what made layout dirty.
+- **What made layout dirty** (export.md M3, since 2026-11-20). With the layout lane traced, every edit is a
+  `mutation <outcome>` row with its cause, so `why` names the frame's first `mutation layout` edit on its `layout`
+  line: the edit, the thread that applied it, its cause, the cause's kind and, when the ring still holds the
+  source's `cause.source` row, its name. Under it, one `via` line per `@Trace` site that cause passed through,
+  resolved to its qualified line by the ring's `trace.site` rows. A frame whose first layout edit is in the ring
+  drops `layout cause` from its `unknown` line. A real run against the gui demo:
+
+  ```
+  $ ottermate why 3
+  ok frame=3 at=+4.380s took_us=21610 drawn=yes presented=yes over=+3.819s..+4.401s lost=0
+  ...
+  layout  1 pass: flex layout 1430us, first dirtied by Remove node=2300 (main), cause 90475.t02.2 (timer)
+  ...
+  unknown budget_us (the loop marks no frame budget, so over_us cannot be given); gc (the probe has no gc rows)
+  ```
+
+  The demo traces no methods, so it has no `via` lines; its timer source was registered before the ring's oldest
+  row, so the source's name is not given.
 
 `ottermate` hands options it does not know to the command once the command has begun, so
 `ottermate rows --frame 88 --lane gpu`, the line `why` prints, runs as written.

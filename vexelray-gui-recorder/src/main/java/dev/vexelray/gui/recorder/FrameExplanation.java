@@ -28,11 +28,22 @@ import java.util.List;
  * @param unrecorded what a fuller answer would need that no row records
  * @param see        the verb that shows the evidence
  * @param span       the rows this was computed from: the frame before (for what woke it) and the frame itself
+ * @param layoutCause the first edit in the frame that made the tree need layout, with its cause and the traced
+ *                    sites that cause passed through (export.md M3); {@code null} when no such edit is in the ring
  */
 public record FrameExplanation(long frame, long atNs, long tookUs, String drawn, String presented, Wake woke,
                                List<Stage> stages, List<Stage> inside, List<LayoutPass> passes, long drained,
                                List<Published> published, String park, long waitedUs, long slowSpans,
-                               List<String> unrecorded, String see, Span span) {
+                               List<String> unrecorded, String see, Span span, LayoutCause layoutCause) {
+
+    /** Without a layout cause: a frame that did not lay out, or whose mutation rows are not in the ring. */
+    public FrameExplanation(long frame, long atNs, long tookUs, String drawn, String presented, Wake woke,
+                            List<Stage> stages, List<Stage> inside, List<LayoutPass> passes, long drained,
+                            List<Published> published, String park, long waitedUs, long slowSpans,
+                            List<String> unrecorded, String see, Span span) {
+        this(frame, atNs, tookUs, drawn, presented, woke, stages, inside, passes, drained, published, park, waitedUs,
+                slowSpans, unrecorded, see, span, null);
+    }
 
     public FrameExplanation {
         stages = List.copyOf(stages);
@@ -82,5 +93,24 @@ public record FrameExplanation(long frame, long atNs, long tookUs, String drawn,
      * @param threads the threads that published, comma-separated
      */
     public record Published(String topic, int count, String threads) {
+    }
+
+    /**
+     * What first made a frame lay out: the first {@code mutation layout} row in it (docs/plans/export.md M3).
+     *
+     * @param edit      the edit, as the mutation row names it ({@code SetText node=4502 chars=5})
+     * @param thread    the thread that applied it
+     * @param cause     its cause, as the probe formats it ({@code 3f2a1.t07.4f2}), or {@code -} for none
+     * @param causeKind the kind of source that began that cause ({@code timer}, {@code input}, ...), or {@code -}
+     * @param source    the source's name when the ring holds its {@code cause.source} row, or {@code -}
+     * @param via       the {@code @Trace} sites that cause passed through, in order, as fully qualified lines where the
+     *                  ring holds their {@code trace.site} rows and as labels where it does not
+     */
+    public record LayoutCause(String edit, String thread, String cause, String causeKind, String source,
+                              List<String> via) {
+
+        public LayoutCause {
+            via = List.copyOf(via);
+        }
     }
 }

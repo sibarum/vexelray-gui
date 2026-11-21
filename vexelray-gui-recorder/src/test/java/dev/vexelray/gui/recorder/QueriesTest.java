@@ -289,4 +289,40 @@ class QueriesTest {
         assertThrows(IllegalArgumentException.class,
                 () -> Queries.diagnose(f.ring, null, java.util.Map.of("missed-vblank", "1")));
     }
+
+    @Test
+    void whyNamesTheEditThatFirstMadeTheFrameLayOutAndItsCause() {
+        sibarum.probe.Cause.Source clock = sibarum.probe.Cause.source("test.transport", sibarum.probe.Cause.Kind.TIMER);
+        long tick = clock.next();
+        String key = sibarum.probe.Cause.format(tick).split("[.]")[1];
+        Feed f = new Feed();
+        f.main(Lane.APP, "cause.source", key + " test.transport");
+        f.main(Lane.TRACE, "trace.site", "00ab12 showTransport dev.example.Viewer.showTransport(Viewer.java:1584)");
+        f.frame(1, "7.00ms", "10ms", "10.00ms");
+        f.frame = 2;
+        f.ring.row(f.seq++, f.ms * 1_000_000L, 0, "timer", Lane.TRACE, "trace.showTransport", "00ab12", tick);
+        f.ring.row(f.seq++, f.ms * 1_000_000L, 0, "main", Lane.LAYOUT, "mutation draw", "SetProp node=9 TRANSLATE_X=1.0",
+                tick);
+        f.ring.row(f.seq++, f.ms * 1_000_000L, 0, "main", Lane.LAYOUT, "mutation layout", "SetText node=4502 chars=5",
+                tick);
+        f.ring.row(f.seq++, f.ms * 1_000_000L, 0, "main", Lane.LAYOUT, "mutation layout", "SetText node=7 chars=2",
+                sibarum.probe.Cause.NONE);
+        f.frame(2, "9.00ms", "10ms", "4.00ms");
+        f.frame(3, "7.00ms", "10ms", null);
+
+        FrameExplanation e = Queries.why(f.ring, 2);
+        FrameExplanation.LayoutCause lc = e.layoutCause();
+        assertEquals("SetText node=4502 chars=5", lc.edit());
+        assertEquals(sibarum.probe.Cause.format(tick), lc.cause());
+        assertEquals("timer", lc.causeKind());
+        assertEquals("test.transport", lc.source());
+        assertEquals(List.of("dev.example.Viewer.showTransport(Viewer.java:1584)"), lc.via());
+        assertFalse(e.unrecorded().stream().anyMatch(u -> u.startsWith("layout cause")), e.unrecorded().toString());
+        String text = Replies.text(e);
+        assertTrue(text.contains(", first dirtied by SetText node=4502 chars=5 (main), cause "
+                + sibarum.probe.Cause.format(tick) + " (timer, test.transport)"), text);
+        assertTrue(text.contains("\n        via dev.example.Viewer.showTransport(Viewer.java:1584)"), text);
+
+        assertEquals(null, Queries.why(f.ring, 3).layoutCause(), "a frame with no layout edit has none");
+    }
 }

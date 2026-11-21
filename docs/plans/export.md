@@ -1,6 +1,6 @@
 # Capture and export: what just happened, in one file
 
-Status: **proposed 2026-10-23; step 1 (the mutation lane) done 2026-10-23; step 2 (causes) done 2026-11-20. Revised 2026-10-24: M2 is correlation
+Status: **proposed 2026-10-23; step 1 (the mutation lane) done 2026-10-23; steps 2 (causes) and 3 (the layout cause in `why`) done 2026-11-20. Revised 2026-10-24: M2 is correlation
 IDs (atchung's [correlation.md](../../../atchung/docs/correlation.md)), and video is out.** Ctrl+Shift+E in a debug
 run captures the last stretch of time: its probe rows, the log lines of the same span and the tree as it was at
 that moment. The Inspector, or the application's own debug menu, exports what was captured as one zip that a person
@@ -207,6 +207,13 @@ Each step lands, and is useful, on its own.
    whose handler writes; the test drains both outside the tick's cause, and the write's `mutation layout` row
    carries the tick's cause.
 3. **M3, the layout cause in `why`.** Verified by a test whose frame lays out because of one known text change.
+   **Done 2026-11-20.** No change to the reconciler was needed: the mutation rows of M1 already carry their outcome
+   and, since M2, their cause, so the first `mutation layout` row of a frame is the edit that first set
+   `layoutDirty`. `why` reads it (`FrameExplanation.LayoutCause`), names the cause's kind and source, and resolves
+   the `@Trace` rows in that cause through the ring's `trace.site` rows into `via` lines (automation.md §5). Tested
+   by `QueriesTest.whyNamesTheEditThatFirstMadeTheFrameLayOutAndItsCause` (a timer's `SetText` traced through a
+   site), and checked live: the gui demo's frame 3 was `first dirtied by Remove node=2300 (main), cause
+   90475.t02.2 (timer)`.
 4. **The capture.** `debug.capture` in the keymap of a debug run, the mark, the frozen span and the tree. Verified
    by a test that captures, keeps writing past the ring's size, and still reads the whole span.
 5. **The export verb and the zip.** Verified by a test that exports a capture and reads `summary.md` back, and by

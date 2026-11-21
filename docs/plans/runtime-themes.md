@@ -1,8 +1,10 @@
 # Runtime themes: a theme is part of the ubershader
 
-**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2–R5 landed 2026-11-20 (the paint
-table; every stale site gone; a theme's code recomposed live, pending and cross-faded); R6 below, each with its own status.** See §0 for what changed under
-this plan between its writing and R2. The measurement that makes this checkable is a capture diff:
+**Status: done 2026-11-20.** R0 and R1 landed 2026-10-19 (measurements and node paints); R2–R6 on 2026-11-20:
+the paint table, every stale site gone, a theme's code lowered on a worker and swapped in with a cross-fade, and
+the gate empty for a values swap and a code swap alike. Open, for the author: whose code wins with several trees or
+under a scope, and a precompiled path for themes' compositions (R4). §0 records what changed under this plan
+between its writing and R2. The measurement that makes this checkable is a capture diff:
 build a tree in `Theme.DARK`, swap to `Theme.LIGHT`, settle and capture;
 build it fresh in `Theme.LIGHT` and capture; diff the two. The plan is done when that diff is empty, and stays empty
 under a guard. Today it is not: **1539 stale pixels** in `RethemeCaptureTest` (harness), all from §5 sites — tabs
@@ -297,6 +299,23 @@ Composite values (marks, icon tints, effect styles, spans) cannot hold a `Paint`
   a style, a span or a cue.
 - The capture-diff test from R0 passes, for a values-only swap and for a swap between two themes with different
   contributions. That is the done criterion.
+
+**Landed 2026-11-20. The done criterion holds.**
+
+- *The guard*: `RethemeGuardTest.noFrameworkClassHandsAThemeColourToACompositeValue`, through
+  `ThemeSources.handedDownOutside`: no class in the inspected modules calls a `Color`-taking member of `Sketch`,
+  `Span`, `ImageSdg`, `ImageField`, `Cue`, `DropIndicator` or an effect library's style record, unless it is the
+  sink itself or the calling method takes a colour of its own (an overload handing on its caller's, as
+  `Node.field(texture, side, spread, Color)` does). `PaletteGuardTest` already forbids minting a colour, so a colour
+  that reaches one of those came out of a theme. Allowed: `ColorPicker` (its swatches). It found nothing beyond that
+  overload, since R3 had moved the last site. A synthesized widget is reported for `Sketch.line(..., Color)` and not
+  for `Sketch.line(..., Ink)`. *Not inspected*: `vexelray-gui-icons` and `vexelray-gui-file-icons` are not in
+  `Bytecode.INSPECTED`, so `IconView`'s band (R3) is outside the guard as it is outside the other guards.
+- *The gate*: `RethemeCaptureTest` passes both ways at tolerance 2 and ceiling 0 — values (`DARK` to `LIGHT`) and
+  code (`DARK` to `LIGHT.code(ThemeCode.of(HALF_FILL))`), each diffed empty against a tree born in the target theme
+  in every region, the code case also shown to differ from plain `LIGHT`.
+- *What it does not cover*: the swap is within one window, in the harness (a hidden, background run on this
+  machine's GPU); two windows, scoped code and a precompiled theme are R4's open items.
 
 ## 4. What stays a CPU decision
 

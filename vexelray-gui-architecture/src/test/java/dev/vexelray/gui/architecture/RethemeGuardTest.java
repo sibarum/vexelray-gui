@@ -54,6 +54,41 @@ class RethemeGuardTest {
                         + "Finish.LETTERPRESS rather than theme.lit() / theme.letterpress().");
     }
 
+    /**
+     * The classes allowed to hand a colour to a mark, a span, a tint, a style or a cue, and why (R6). Never the way to
+     * fix a failing build: write the role.
+     */
+    private static final Set<String> HANDS_DOWN = Set.of(
+            // The swatches show the colour the user chose: the same in every theme by definition.
+            "dev/vexelray/gui/widget/ColorPicker");
+
+    @Test
+    void noFrameworkClassHandsAThemeColourToACompositeValue() {
+        List<String> violations = new ArrayList<>();
+        for (String module : Bytecode.INSPECTED) {
+            Path classes = Bytecode.classesOf(module);
+            for (Path classFile : Bytecode.classFiles(classes)) {
+                violations.addAll(ThemeSources.handedDownOutside(HANDS_DOWN, Bytecode.read(classFile)));
+            }
+        }
+        assertEquals(List.of(), violations,
+                "a framework class resolved a colour and handed it to a mark, a span, a tint, a style or a cue, so a "
+                        + "theme swapped later cannot reach it. Hand the role: Sketch.fill(..., Role.LINE), "
+                        + "Span.background(a, b, Role.LINE), tint(Role.INK), Role.DANGER.alpha(0.55f).");
+    }
+
+    /** Proof of life for the composite guard: a sketch handed a colour is reported; one handed a role is not. */
+    @Test
+    void theCompositeGuardReportsAColourAndPermitsARole() {
+        String sketch = "dev/vexelray/gui/draw/Sketch";
+        assertEquals(List.of("dev/vexelray/gui/widget/PretendWidget.style() hands a resolved colour to Sketch.line"),
+                ThemeSources.handedDownOutside(Set.of(), classCalling("dev/vexelray/gui/widget/PretendWidget", sketch,
+                        "line", "(DDDDDL" + ColourSources.COLOR + ";)L" + sketch + ";", false)));
+        assertEquals(List.of(),
+                ThemeSources.handedDownOutside(Set.of(), classCalling("dev/vexelray/gui/widget/PretendWidget", sketch,
+                        "line", "(DDDDDLdev/vexelray/gui/draw/Ink;)L" + sketch + ";", false)));
+    }
+
     /** Proof of life: a synthesized widget writing a resolved colour must be reported. */
     @Test
     void theGuardReportsAResolvedColourWritten() {

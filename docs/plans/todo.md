@@ -482,7 +482,7 @@ Wanted eventually, deliberately not now.
   rested on its line for 250 ms (`8ccd580c`), and pointing at a command closed one after the same rest. Both were
   the one place in the framework where something appeared or went because the hand passed by. Now a submenu opens
   on a click, Right or Enter, and closes on a click elsewhere, Left or Escape; pointing only moves the mark.
-- ~~**A theme swapped at runtime.**~~ **Node paints done (2026-10-19); the rest is a plan** — see
+- ~~**A theme swapped at runtime.**~~ **Done (2026-11-20): node paints (2026-10-19), then the paint table and a theme's own shader code, swapped live** — see
   [runtime-themes.md](runtime-themes.md). A node holds a `Paint` and a `Finish`, resolved per frame, which is the
   "right one" below; where interaction state is applied was answered by `Role.at(state)`, so the handler still says
   which state and the theme says what it looks like. The original note: `Gui.theme(Theme)` is read when a widget writes a prop, so a swap after the tree

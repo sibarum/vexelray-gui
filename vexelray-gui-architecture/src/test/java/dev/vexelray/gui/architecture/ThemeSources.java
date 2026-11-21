@@ -101,4 +101,70 @@ final class ThemeSources {
         }, ClassReader.SKIP_FRAMES);
         return violations;
     }
+
+    /**
+     * The composite values a colour can be handed to, beside a node (runtime-themes.md R6): a picture's marks, a span,
+     * an icon's tint, an effect's style, a cue, a drop indicator. Each takes a {@code Role} (an ink, a paint) as well
+     * as a {@code Color}, and the renderer draws the role from the paint table in whichever theme the tree is in; the
+     * colour overload is for a colour that means itself. An owner ending in {@code /} is a package: every style record
+     * an effect library declares.
+     */
+    static final List<String> COMPOSITE_SINKS = List.of(
+            "dev/vexelray/gui/draw/Sketch",
+            "dev/vexelray/gui/core/text/Span",
+            "dev/vexelray/gui/core/ImageSdg",
+            "dev/vexelray/gui/core/ImageField",
+            "dev/vexelray/gui/widget/Cue",
+            "dev/vexelray/gui/widget/DropIndicator",
+            "dev/vexelray/shadelets/");
+
+    /**
+     * Every call {@code classFile} makes that hands a {@code Color} to a {@link #COMPOSITE_SINKS} member, unless its
+     * top-level class is in {@code allowed} or is the sink itself, or the calling method takes a colour itself (an
+     * overload handing on its caller's). Since
+     * {@link PaletteGuardTest} forbids a framework class minting a colour, a colour that gets there came out of a
+     * theme, and is the theme of the moment it was built in: the R1 mistake made on a mark rather than a node.
+     * Returns {@code "owner.method() hands a resolved colour to Sketch.fill"} per violation.
+     */
+    static List<String> handedDownOutside(Set<String> allowed, byte[] classFile) {
+        List<String> violations = new ArrayList<>();
+        String colour = "L" + ColourSources.COLOR + ";";
+        new ClassReader(classFile).accept(new ClassVisitor(Opcodes.ASM9) {
+            private String self = "?";
+
+            @Override
+            public void visit(int version, int access, String name, String sig, String superName, String[] ifs) {
+                self = name;
+            }
+
+            @Override
+            public MethodVisitor visitMethod(int access, String method, String desc, String sig, String[] ex) {
+                String outer = Bytecode.outer(self);
+                // A method that takes a colour hands on its caller's, as an overload does: the colour is the caller's
+                // choice, and the caller is the one the guard reads.
+                if (allowed.contains(outer) || desc.substring(0, desc.indexOf(')') + 1).contains(colour)) {
+                    return null;
+                }
+                String where = self + "." + method;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(int op, String owner, String name, String d, boolean itf) {
+                        String args = d.substring(0, d.indexOf(')') + 1);
+                        if (!args.contains(colour) || Bytecode.outer(owner).equals(outer)) {
+                            return;
+                        }
+                        for (String sink : COMPOSITE_SINKS) {
+                            if (sink.endsWith("/") ? owner.startsWith(sink) && owner.indexOf('/', sink.length()) < 0
+                                    : Bytecode.outer(owner).equals(sink)) {
+                                String simple = owner.substring(owner.lastIndexOf('/') + 1);
+                                violations.add(where + "() hands a resolved colour to " + simple + "." + name);
+                                return;
+                            }
+                        }
+                    }
+                };
+            }
+        }, ClassReader.SKIP_FRAMES);
+        return violations;
+    }
 }

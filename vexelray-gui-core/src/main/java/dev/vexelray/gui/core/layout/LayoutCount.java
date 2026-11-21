@@ -10,7 +10,8 @@ package dev.vexelray.gui.core.layout;
  * @param measured    intrinsic measurements asked for, a cache hit included
  * @param measureHits of those, how many a measurement cached on the node answered
  * @param textHits    line breaks and caret advances a text cache on the node answered, rather than the measurer
- * @param shifted     nodes moved by a scroll offset with no layout: a scroll is a shift (§S1)
+ * @param shifted     nodes moved without being laid out: by a scroll, which is a shift (§S1), or with a box that moved
+ *                    with nothing in it changed (§S4)
  */
 public record LayoutCount(long passes, long laidOut, long measured, long measureHits, long textHits, long shifted) {
 

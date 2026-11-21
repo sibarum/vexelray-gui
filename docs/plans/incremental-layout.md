@@ -1,8 +1,8 @@
 # Incremental layout: lay out what changed, not the tree
 
-Status: **in progress.** ~~proposed 2026-10-23, not started.~~ S6 (counters, cost tests, shadow layout), S1 and S3 landed
-2026-11-20, S6 first. What the code does today, the invariant the design rests on, six steps, what each must not
-break, and how each is verified.
+Status: **in progress.** ~~proposed 2026-10-23, not started.~~ S6 (counters, cost tests, shadow layout), S1, S3,
+and S2 with S4 landed 2026-11-20, S6 first; S5 not started. What the code does today, the invariant the design rests
+on, six steps, what each must not break, and how each is verified.
 
 ## What happens today
 
@@ -105,6 +105,32 @@ becomes "is the root's either bit set".
 
 S2 alone changes no costs; it is what S3 and S4 key off.
 
+**Landed 2026-11-20, with S4.** `RetainedNode.needsLayout` and `childNeedsLayout`, set by `Reconciler.relayout(n)`,
+which marks `n` and walks to the root every time (not stopping at a marked ancestor, since a layout leaves the bits of a
+hidden subtree it does not visit). The reconciler's `layoutDirty` stays, meaning "a layout is owed"; the bits say what.
+How each input is covered:
+
+- `setProp` marks the node, and its parent unless the key reaches the parent only through the node's measured size
+  (`PropKey.layoutOwn`: text and type, padding, border, gap, flow, scrolling — a whitelist, so a key added later marks
+  the parent by default). `SCROLLER` also marks every child (`PropKey.layoutOfChildren`): a child's own layout reads
+  whether its parent is one. `setText` marks the node.
+- `insert` marks the old parent, the new one and the node moved (its own layout reads its parent); `arrange` the parent,
+  and each moved node and its old parent; `remove`, a departure, a lift, a hide or show at the end of a fade, and an
+  un-lift mark the parent (and the node where it is placed differently). `scrollToEdge` marks the node.
+- *Whole*, with every node laid out afresh: `markLayoutDirty` (now meaning that), which `Seams.ask` uses; a theme swap
+  (`retheme`); a new window size, zoom or density (`Metrics.Frame.moved()`). A shift that falls back to a layout is
+  whole too.
+- *Drawn rects.* A frame after one that displaced something, or with an asked part's offset registered (the demo always
+  has one: `Progress`), holds drawn positions, which a skipped subtree would keep and `Displacement.settle` would record
+  as laid out. Rather than lay such a frame out whole, `Displacement.undisplace` first puts every node back where settle
+  recorded layout left it — a walk, no measuring — and the pass is incremental as usual; the shadow checks those frames
+  too.
+- *Two inputs that were not layout props and are now*, found by the shadow and by reading `natural`: `CLIP` (a clipped
+  box gives way to nothing when its parent is short of room) and `EDITABLE` (an editable text measures a caret gutter).
+  Before, a change to either waited for some other edit to reflow it.
+- A departure's marks are set after the frame's layout; the bits survive the frame's `clearDirty`, and the frame owes
+  the next one a layout (`Reconciler.layoutOwed`, which replaced the old `markLayoutDirty` there).
+
 ### S3. Measurements cached on the node
 
 Store `measure(n, axis, knownWidth)` results on the node, keyed by axis, known width and the node's em, and clear
@@ -125,7 +151,8 @@ four wrap widths, keyed by measurer and px), because everything else it depends 
 `RetainedNode.set` drops it on any prop written — so a cache that survives is right by construction. `measureLines`,
 `textBlockHeight`, `cut` and the text measure all go through it (`Pass.nodeLines`, `nodeAdvances`, `nodeIntrinsic`); a
 string that is not the node's text (the ellipsis mark, a cut, the gutter's digit) is not cached. The shadow pass caches
-nothing, in either direction. Cost test: eight levels of auto-sized row-in-column around a wrapping label compute at
+nothing, in either direction. *With S2 (same day)*, an entry is also believed by a later incremental pass while the
+node has neither bit, and the entries from before are dropped when a pass clears its bits (`Measures`). Cost test: eight levels of auto-sized row-in-column around a wrapping label compute at
 most four measurements per node laid out (`LayoutCostTest.aFullPassMeasuresEachNodeOncePerQuestion`: 197 asked, 105
 answered from the node).
 
@@ -148,6 +175,56 @@ Fixed-size nodes, and nodes sized by their parent (`FILL`, grow, stretch), are n
 does not depend on their content at all. A label's new text inside a fixed-width cell lays out that one leaf.
 
 S2 and S4 belong together, and §S6's shadow comparison lands before them.
+
+**Landed 2026-11-20.** `FlexLayout.layoutBox` records the box each node was laid out in (`laidX/Y/W/H`, the floor, the
+context by value), and in an incremental pass:
+
+- *Clean, same box and context*: returns. If only its position moved, its subtree is carried by the difference
+  (`carry`: boxes, views, records), which the counters report as `shifted`, not laid out.
+- *Dirty below only, same box and position*: `descend` asks of each marked child whether it **held** — every
+  measurement taken of it before this pass, re-taken now, comes out the same (`Measures.old`, which keeps the value an
+  entry had before this pass even when something re-measured the node earlier in the same pass, as an ancestor's own
+  measure does). If all held, the parent's arrangement cannot have changed (anything it reads off a child directly
+  marks the parent, §S2), and only the marked children are laid out, in the boxes they have. If one did not, the parent
+  places its children again, and each of them skips, is carried or is laid out by the same rules.
+- *Dirty itself, or a new box*: laid out as before.
+
+Two things the text above does not say, both found by the cost tests:
+
+- **A child is laid out once per pass, in its final placement.** `place` ran up to three times per container (measure,
+  re-measure at the reserved width, re-place at the offset) and laid each child out in every one, so a subtree was laid
+  out again at each level above it — and a skipped subtree was laid out anyway, since the first two placements are not
+  the box it ends in. The first two now only answer how much room the children need (`place(..., lay=false)`); the last
+  is the one each child is laid out in. Full passes gain the most: eight nested rows in columns went from 72 nodes laid
+  out to 26.
+- **A subtree that may overhang is always laid out** (`overhangBelow`, kept by the layout): how far a node grows past
+  its slot is clamped to the room its scrolling ancestors leave, which nothing under the node records. So the chain from
+  the root down to any node with `overhang` set is placed again on every pass, though everything beside the chain is
+  still skipped.
+
+The shadow layout holds across the suite, and `IncrementalLayoutFuzzTest` drives it with random edit sequences (twelve
+seeds, 400 edits each: text, sizes, padding, margin, gap, visibility, alignment, direction, scroll offsets, wrapping,
+text size, overhang, floats, clipping, adding, removing and moving nodes) over rows, columns, scrollers and wrapping
+labels; and again with an asked part offsetting a random node on every frame, so every layout starts from drawn rects.
+Made to mark the parent too seldom (`WIDTH` treated as the node's own), it fails at step 98 of the first seed. It found
+the `CLIP` input above, and an ancestor that descended into a child which took on an overhang without recording that
+something below it may now overhang (`overhangBelow` is kept on the descend path too). Run locally over 300 and 300
+seeds, it holds.
+Cost tests (`LayoutCostTest`): a label's text in a fixed-width cell lays out 1 node; a label that grows in a fixed row
+lays out the row and the label and carries the label after it; a row added to a scrolling list lays out the list and the
+new row.
+
+*Measured in the gui demo*, the same workload as §S3's (type "hello world" into chapter 1's log field, then switch to
+chapter 21 and back): `laid_out` 8366 before S2+S4 (and 8366 after S3) → **548**, `measured` 26283 → 7115 → **1591**,
+`text_hits` 5356. The typing alone: 180 nodes laid out over its two passes → 18. `why` on a keystroke's frame now says
+what it cost and what asked for it:
+
+```
+layout  1 pass: flex layout 704us (laid_out=10 measured=12 measure_hits=10 text_hits=2 shifted=0), first dirtied by SetText node=54 chars=70 (main), cause de1b5.c03.5 (command, automation.command)
+```
+
+Ten, not one, because the field and its log sit on chains that hold an `overhang` node, which are always placed again
+(above). Four wheel notches over chapter 21's Scroller still lay out nothing (`shifted=6519`).
 
 ### S5. Narrow the passes after layout
 

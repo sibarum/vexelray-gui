@@ -166,6 +166,31 @@ public final class Displacement {
     }
 
     /**
+     * Put every shown node back where layout last put it, as {@link #settle} recorded it: undo {@link #displace}. What an
+     * incremental layout needs first on a tree whose rects are drawn ones (docs/plans/incremental-layout.md §S4): a
+     * subtree it skips keeps the rects it has, and settle would record a drawn position as a laid-out one. A node with
+     * no record was never displaced, so it is where layout put it already.
+     */
+    public static void undisplace(RetainedNode node) {
+        if (!node.visible()) {
+            return;   // not laid out, not displaced: what it holds is stale either way, and no pass reads it
+        }
+        if (node.layoutRectKnown) {
+            node.x = node.layoutX;
+            node.y = node.layoutY;
+            node.w = node.layoutW;
+            node.h = node.layoutH;
+            node.viewX = node.layoutViewX;
+            node.viewY = node.layoutViewY;
+            node.viewW = node.layoutViewW;
+            node.viewH = node.layoutViewH;
+        }
+        for (RetainedNode child : node.children) {
+            undisplace(child);
+        }
+    }
+
+    /**
      * Draw every node at its settled position plus the displacement it and its ancestors are carrying, and
      * report whether anything is still short of where it belongs.
      *

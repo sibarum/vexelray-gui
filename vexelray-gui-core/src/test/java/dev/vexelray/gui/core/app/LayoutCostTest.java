@@ -169,6 +169,61 @@ class LayoutCostTest {
         }
     }
 
+    /**
+     * §S4: a label's new text inside a fixed-width cell lays out that one leaf. The cell's size does not depend on its
+     * content, and the label's measured size did not change, so nothing above it is placed again.
+     */
+    @Test
+    void aLabelsTextInAFixedWidthCellLaysOutOneNode() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node label = gui.text("x = 2");
+            Node cell = gui.box().width(Length.dp(120)).height(Length.dp(30)).children(label);
+            Node row = gui.row().children(cell, gui.text("beside it"), gui.box().width(Length.dp(40)).height(Length.dp(20)));
+            gui.root().children(row, gui.text("below"));
+            frame(gui);
+            label.text("x = 3");
+            LayoutCount did = frame(gui);
+            assertEquals(1, did.passes());
+            assertEquals(1, did.laidOut(), "the label alone: " + did);
+        }
+    }
+
+    /**
+     * §S4: a label that grows in a fixed-size row lays out the row, whose arrangement its width changed, and itself.
+     * The label after it moves along and is not laid out again; the row's own size is fixed, so the walk stops there.
+     */
+    @Test
+    void aLabelThatGrowsLaysOutItsParentAndStopsWhereTheSizeHeld() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node label = gui.text("short");
+            Node after = gui.text("after");
+            Node row = gui.row().width(Length.dp(300)).height(Length.dp(40)).children(gui.text("before"), label, after);
+            gui.root().children(row, gui.text("below"));
+            frame(gui);
+            label.text("rather longer");
+            LayoutCount did = frame(gui);
+            assertEquals(1, did.passes());
+            assertEquals(2, did.laidOut(), "the row and the label: " + did);
+            assertEquals(1, did.shifted(), "the label after it, moved along with nothing in it laid out");
+        }
+    }
+
+    /**
+     * §S4: a row added to a list lays out the list and the new row. The rows already there keep their boxes and are
+     * not visited; the list's own size is its parent's, so its parent is not visited either.
+     */
+    @Test
+    void aRowAddedToAListLaysOutTheListAndTheNewRow() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node list = list(gui);
+            frame(gui);
+            list.append(gui.box().width(Length.FILL).height(Length.dp(10)));
+            LayoutCount did = frame(gui);
+            assertEquals(1, did.passes());
+            assertEquals(2, did.laidOut(), "the list and the new row: " + did);
+        }
+    }
+
     @Test
     void aColourLaysOutNothing() {
         try (Gui gui = new Gui(Atchung.create())) {

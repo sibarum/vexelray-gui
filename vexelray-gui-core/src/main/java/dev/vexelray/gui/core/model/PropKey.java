@@ -161,8 +161,16 @@ public enum PropKey {
      * same masking asked for outright, by a container that does not scroll and has no overflow to detect —
      * because what escapes it is a {@link #TRANSLATE_X translated} child, which by design adds no overflow and so
      * can never trigger the scrolling kind. A container that pages slide through needs to say where it ends.
+     *
+     * <p>Drawn, and also measured: a clipped box gives way to nothing when its parent is short of room (its least size
+     * is its inset, FlexLayout.least), so a change reflows. Found by the shadow layout (incremental-layout.md §S6).
      */
-    CLIP(false),
+    CLIP(false) {
+        @Override
+        public boolean affectsLayout(Object before, Object after) {
+            return true;
+        }
+    },
     /**
      * How far this node is drawn out from under its ancestors' clips (Float in (0, 1], absent for not at all): the
      * fourth visual transform of architecture.md §7. At any value above zero the renderer paints the node a second
@@ -200,7 +208,14 @@ public enum PropKey {
     H_ALIGN(false),
     V_ALIGN(false),
     // Text editing (visual/state only — caret position and blink don't reflow the line):
-    EDITABLE(false),
+    // Editable text measures a caret gutter beside its glyphs (FlexLayout.natural, TextMetrics' insets), so a change
+    // reflows the node, though nothing else about editing does.
+    EDITABLE(false) {
+        @Override
+        public boolean affectsLayout(Object before, Object after) {
+            return true;
+        }
+    },
     CARET(false),        // caret offset into the text (Integer), or absent/-1 for no caret
     CARET_ON(false),     // caret blink phase: true = currently shown
     SELECT_START(false), // selection range start (Integer char offset); == SELECT_END means no selection
@@ -441,6 +456,30 @@ public enum PropKey {
      */
     public boolean geometryAffecting() {
         return layoutAffecting || this == CARET || this == H_ALIGN || this == V_ALIGN;
+    }
+
+    /**
+     * Whether a layout change to this prop reaches the node's parent only through the node's measured size, so that
+     * marking the node alone is enough (docs/plans/incremental-layout.md §S2): the parent re-places its children only if
+     * a measurement it took of the node comes out different. True for what is inside the node — its text and type, its
+     * padding, border, gap and flow, whether it scrolls. False for what the parent reads off the node itself while
+     * placing it — its size, margin, visibility, float, dock, overhang, text size (its em) and theme — which mark the
+     * parent too. A key not named here marks the parent: the safe answer for one added later.
+     */
+    public boolean layoutOwn() {
+        return this == TEXT || this == SPANS || this == FONT || this == FONT_WEIGHT || this == FONT_SLOPE
+                || this == WORD_WRAP || this == LINE_NUMBERS || this == ELLIPSIS || this == MULTILINE
+                || this == DIRECTION || this == JUSTIFY || this == ALIGN_ITEMS || this == PADDING || this == PADDING_X
+                || this == PADDING_Y || this == BORDER_WIDTH || this == GAP || this == SCROLL_X || this == SCROLL_Y
+                || this == SCROLL_LOCK || this == SCROLLER || this == CLIP || this == EDITABLE;
+    }
+
+    /**
+     * Whether each of the node's children reads this prop in its own layout, so a change marks them as well (§S2):
+     * {@link #SCROLLER}, which decides whether a child's own content may scroll without having said so.
+     */
+    public boolean layoutOfChildren() {
+        return this == SCROLLER;
     }
 
     /**

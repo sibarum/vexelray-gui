@@ -176,7 +176,8 @@ public final class Reconciler implements Mutation.Sink {
                 n.liftedW = n.w;
                 n.liftedH = n.h;
                 lifted.add(n);
-                layoutDirty = true;
+                relayout(n);   // placed as a float now, at the rect it had
+                relayout(p);   // and its place in the flow given up
                 exits.replaced(n);
                 if (in != null) {
                     swappedIn.add(in);
@@ -271,11 +272,11 @@ public final class Reconciler implements Mutation.Sink {
         if (n.hiding) {
             hideNow(n);
         } else if (n.parent != null) {
+            relayout(n.parent);
             n.parent.children.remove(n);
             n.parent = null;
             departed.add(n);   // released by the next depart, as one that faded is
         }
-        layoutDirty = true;
         drawDirty = true;
     }
 
@@ -326,13 +327,12 @@ public final class Reconciler implements Mutation.Sink {
         for (RetainedNode n : lifted) {
             if (n.hiding) {
                 hideNow(n);   // a view swapped out is the application's to keep: hidden, not detached
-                layoutDirty = true;
                 drawDirty = true;
             } else if (n.leaving && n.parent != null) {
+                relayout(n.parent);
                 n.parent.children.remove(n);
                 n.parent = null;
                 departed.add(n);
-                layoutDirty = true;
                 drawDirty = true;
             }
         }
@@ -341,6 +341,8 @@ public final class Reconciler implements Mutation.Sink {
 
     /** Hide {@code n}, which was fading out to be hidden, for real: back in the flow, not drawn, its place given up. */
     private void hideNow(RetainedNode n) {
+        relayout(n);
+        relayout(n.parent);   // its place in the flow given up
         n.hiding = false;
         n.leaving = false;
         n.lifted = false;
@@ -418,11 +420,11 @@ public final class Reconciler implements Mutation.Sink {
                 continue;
             }
             if (g.parent != null) {
+                relayout(g.parent);
                 g.parent.children.remove(g);
                 g.parent = null;
             }
             departed.add(g);
-            layoutDirty = true;
             drawDirty = true;
         }
         return hidden || !departed.isEmpty();
@@ -459,6 +461,51 @@ public final class Reconciler implements Mutation.Sink {
 
     public boolean layoutDirty() {
         return layoutDirty;
+    }
+
+    /**
+     * Whether the next layout must lay out every node afresh, rather than only what is marked (docs/plans/
+     * incremental-layout.md §S2): asked for by a cause no node owns, a theme swap, or {@link #markLayoutDirty}.
+     */
+    private boolean fullLayout = true;
+
+    /** Whether the next layout must be a whole one ({@link #fullLayout}), and clear it: read by the pass that does it. */
+    public boolean takeFullLayout() {
+        boolean was = fullLayout;
+        fullLayout = false;
+        return was;
+    }
+
+    /**
+     * Mark {@code n} as needing layout, and every ancestor as having a descendant that does (§S2): the one place an
+     * edit says what it changed, and so what the next layout must visit. Walks to the root every time, rather than
+     * stopping at an ancestor already marked, because a layout leaves the bits of what it does not visit (a hidden
+     * subtree) where they are. Null marks nothing.
+     */
+    private void relayout(RetainedNode n) {
+        if (n == null) {
+            return;
+        }
+        n.needsLayout = true;
+        for (RetainedNode a = n.parent; a != null; a = a.parent) {
+            a.childNeedsLayout = true;
+        }
+        layoutDirty = true;
+    }
+
+    /** Ask for a whole layout next frame: every node laid out afresh ({@link #fullLayout}). */
+    private void relayoutAll() {
+        fullLayout = true;
+        layoutDirty = true;
+    }
+
+    /**
+     * Owe the next frame a layout without marking anything more: what a departure detached is marked already, and the
+     * frame clears its own dirty flags after it (Gui).
+     */
+    public void layoutOwed() {
+        layoutDirty = true;
+        drawDirty = true;
     }
 
     /** Containers whose scroll offset was written since the frame last took them (docs/plans/incremental-layout.md §S1). */
@@ -521,9 +568,12 @@ public final class Reconciler implements Mutation.Sink {
         semanticDirty = false;
     }
 
-    /** Force a relayout next frame — used when scroll offsets change (which reposition without a tree mutation). */
+    /**
+     * Force a whole relayout next frame, every node laid out afresh: for a cause no node owns (an asked part registered,
+     * whose offsets are drawn from where a layout last recorded each node).
+     */
     public void markLayoutDirty() {
-        layoutDirty = true;
+        relayoutAll();
         drawDirty = true;
     }
 
@@ -659,8 +709,10 @@ public final class Reconciler implements Mutation.Sink {
                 p.children.add(index, ch);
             }
             attached(ch, was, p);
+            relayout(was);
+            relayout(p);
+            relayout(ch);   // its own layout reads its parent (whether it is a Scroller)
         }
-        layoutDirty = true;
         drawDirty = true;
     }
 
@@ -756,8 +808,12 @@ public final class Reconciler implements Mutation.Sink {
             if (from != p || n.leaving) {
                 attached(n, from == p ? p : from, p);
             }
+            if (from != p) {
+                relayout(from);
+                relayout(n);
+            }
         }
-        layoutDirty = true;
+        relayout(p);
         drawDirty = true;
     }
 
@@ -828,13 +884,13 @@ public final class Reconciler implements Mutation.Sink {
                 return;
             }
             if (n.parent != null) {
+                relayout(n.parent);
                 n.parent.children.remove(n);
             } else {
                 departed.remove(n);
             }
             removeSubtree(n);
         }
-        layoutDirty = true;
         drawDirty = true;
     }
 
@@ -920,7 +976,15 @@ public final class Reconciler implements Mutation.Sink {
                 rescaled.add(n);
             }
             if (key.affectsLayout(before, value)) {
-                layoutDirty = true;
+                relayout(n);
+                if (!key.layoutOwn()) {
+                    relayout(n.parent);   // the parent reads it itself, not only through the node's measured size
+                }
+                if (key.layoutOfChildren()) {
+                    for (RetainedNode c : n.children) {
+                        relayout(c);   // each child's own layout reads it
+                    }
+                }
             } else if (key.geometryAffecting()) {
                 geometryDirty = true;
             } else if (key.describes()) {
@@ -939,7 +1003,7 @@ public final class Reconciler implements Mutation.Sink {
             retexted(n);
             n.set(PropKey.TEXT, text);
             reshaped(n);
-            layoutDirty = true;
+            relayout(n);   // its parent sees it only through its measured size (PropKey.layoutOwn)
             drawDirty = true;
         }
     }
@@ -1061,7 +1125,7 @@ public final class Reconciler implements Mutation.Sink {
         // be guessing at a content height that has not been measured yet.
         if (n != null && n.scrollLock() != dev.vexelray.gui.core.layout.LayoutEnums.ScrollLock.NONE) {
             n.scrollAttached = true;
-            layoutDirty = true;
+            relayout(n);
             drawDirty = true;
         }
     }
@@ -1123,7 +1187,7 @@ public final class Reconciler implements Mutation.Sink {
         drawDirty = true;
         // And laid out again: a theme decides lengths as well as colours (its shape, density and type), and every token
         // in the tree reads the new one. Once per swap; a swap that changes no length lays out to the same places.
-        layoutDirty = true;
+        relayoutAll();
         // The named colours no node's channel holds (spans, picture marks, tints) fade on one amount for the whole
         // tree, from the look before to this one. Let go first, so a swap made while one was fading starts from none.
         repaints.repainted(PaintMotion.TREE, PaintMotion.Channel.THEME, PaintMotion.NONE_OF_IT, PaintMotion.NONE_OF_IT);
@@ -1192,7 +1256,8 @@ public final class Reconciler implements Mutation.Sink {
                 n.leaving = false;
                 if (n.lifted) {
                     n.lifted = false;
-                    layoutDirty = true;
+                    relayout(n);
+                    relayout(n.parent);   // back in the flow
                 }
                 enters.entered(n);
                 presenceDirty = true;
@@ -1219,7 +1284,8 @@ public final class Reconciler implements Mutation.Sink {
         if (!n.visible() && n.parent.layoutCtx != null && shown(n.parent)) {
             n.set(PropKey.VISIBLE, Boolean.TRUE);
             reshaped(n.parent);
-            layoutDirty = true;
+            relayout(n);
+            relayout(n.parent);
             drawDirty = true;
             if (enters != EnterMotion.NONE) {
                 enters.entered(n);
@@ -1283,7 +1349,8 @@ public final class Reconciler implements Mutation.Sink {
         for (java.util.Map.Entry<RetainedNode, Theme> e : now.entrySet()) {
             repainted(e.getKey(), was.get(e.getKey()), e.getValue());
         }
-        layoutDirty = true;
+        relayout(n);
+        relayout(n.parent);   // a theme decides the node's own lengths, which its parent places
         drawDirty = true;
     }
 

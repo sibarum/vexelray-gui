@@ -112,8 +112,14 @@ public final class LayoutShadow {
         private final boolean overhung;
         private final List<dev.vexelray.text.TextLayout.LineSpan> lineSpans;
         private final String cutText;
-        private final float placedScrollX;
-        private final float placedScrollY;
+        // Bookkeeping, not output: what incremental layout keeps on the node to know what it may skip. Put back, not
+        // compared — the full pass writes its own.
+        private final float[] book;
+        private final boolean laidKnown;
+        private final boolean overhangBelow;
+        private final boolean needsLayout;
+        private final boolean childNeedsLayout;
+        private final LayoutContext laidCtx;
 
         Laid(RetainedNode n) {
             f = floats(n);
@@ -122,8 +128,13 @@ public final class LayoutShadow {
             overhung = n.overhung;
             lineSpans = n.lineSpans;
             cutText = n.cutText;
-            placedScrollX = n.placedScrollX;
-            placedScrollY = n.placedScrollY;
+            book = new float[] {n.laidX, n.laidY, n.laidW, n.laidH, n.laidFloorW, n.laidFloorH, n.placedScrollX,
+                n.placedScrollY};
+            laidKnown = n.laidKnown;
+            overhangBelow = n.overhangBelow;
+            needsLayout = n.needsLayout;
+            childNeedsLayout = n.childNeedsLayout;
+            laidCtx = n.laidCtx;
         }
 
         private static float[] floats(RetainedNode n) {
@@ -192,8 +203,19 @@ public final class LayoutShadow {
             n.overhung = overhung;
             n.lineSpans = lineSpans;
             n.cutText = cutText;
-            n.placedScrollX = placedScrollX;   // bookkeeping, not output: put back, not compared
-            n.placedScrollY = placedScrollY;
+            n.laidX = book[0];
+            n.laidY = book[1];
+            n.laidW = book[2];
+            n.laidH = book[3];
+            n.laidFloorW = book[4];
+            n.laidFloorH = book[5];
+            n.placedScrollX = book[6];
+            n.placedScrollY = book[7];
+            n.laidKnown = laidKnown;
+            n.overhangBelow = overhangBelow;
+            n.needsLayout = needsLayout;
+            n.childNeedsLayout = childNeedsLayout;
+            n.laidCtx = laidCtx;
         }
     }
 }

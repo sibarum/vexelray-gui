@@ -363,7 +363,10 @@ changed frame onto `RetainedNode.lineSpans` — the layout sizes from it, the co
 geometry from it, and the renderer draws from that. Two stages independently re-breaking the same text is
 how the box stops matching the lines drawn in it.
 
-Layout runs only when structure or a layout-affecting prop changed (`layoutDirty`). Derived geometry has
+Layout runs only when structure or a layout-affecting prop changed (`layoutDirty`). And then only what changed: an edit marks the node
+it changed and its ancestors, a pass skips any subtree given the box it had with nothing marked in it, and stops at a
+node whose measured size held; a scroll moves content without a layout at all ([incremental-layout.md](../plans/incremental-layout.md)
+§S1, §S2, §S4). A shadow full layout checks every test frame against it (§S6). Derived geometry has
 its own, weaker flag: `geometryDirty` re-runs the compute phase and republishes without a relayout, which
 is what a caret move needs — it moves the view without reflowing anything.
 

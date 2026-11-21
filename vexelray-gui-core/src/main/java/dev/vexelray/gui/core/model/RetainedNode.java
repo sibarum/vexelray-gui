@@ -180,6 +180,23 @@ public final class RetainedNode {
     // pass that took them, and its text broken into lines, good until any prop of the node is written (set, below).
     public dev.vexelray.gui.core.layout.Measures measures;
     public dev.vexelray.gui.core.layout.TextCache textCache;
+    // Incremental layout (docs/plans/incremental-layout.md §S2, §S4). An edit marks the node it changed (needsLayout) and
+    // every ancestor (childNeedsLayout); a layout clears them as it visits. A new node needs laying out.
+    public boolean needsLayout = true;
+    public boolean childNeedsLayout;
+    // The box this node was last laid out in, with the floor and the context: given the same again, with nothing marked
+    // in it, its subtree is as it was and the pass does not visit it.
+    public boolean laidKnown;
+    public float laidX;
+    public float laidY;
+    public float laidW;
+    public float laidH;
+    public float laidFloorW;
+    public float laidFloorH;
+    public LayoutContext laidCtx;
+    // Whether something under this node may grow past its slot (PropKey.OVERHANG): how far is clamped to the room its
+    // ancestors leave, which nothing under this node records, so such a subtree is always laid out.
+    public boolean overhangBelow;
 
     // Where this node actually is: its box intersected with every clip its ancestors impose, resolved once per
     // changed frame by Clip.resolve after displacement has had its say (docs/reference/layout-read-model.md §2.1). Zero

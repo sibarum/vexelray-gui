@@ -1970,13 +1970,23 @@ public final class Gui implements AutoCloseable {
         }
         if (r != null) {
             boolean layoutRan = reconciler.layoutDirty() || m.moved();
+            // Whether the rects are drawn ones: a displacement or a part's offset was walked in after the last layout.
+            boolean drawnRects = displaced || !asked.isEmpty();
             if (layoutRan) {
                 // Counted as well as timed. Render-on-demand means a still window should lay out almost never,
                 // so a layout count that tracks the frame count is not a slow layout - it is a dirty flag that
                 // is always set, and no amount of making the pass faster will fix that.
+                // Only what the edits marked is laid out (incremental-layout.md §S2, §S4), unless the whole tree must be:
+                // a new size, zoom, density or theme, or something asked for it. Rects that hold drawn positions (a
+                // frame after one that displaced something, or a part's offset registered) are put back where layout
+                // left them first, or a skipped subtree would keep them and settle would record them as laid out.
+                boolean whole = reconciler.takeFullLayout() | m.moved();
+                if (drawnRects && !whole) {
+                    Displacement.undisplace(r);
+                }
                 LayoutCount did;
                 try (Zone probeZone = Probe.zone(Lane.LAYOUT, "flex layout")) {
-                    did = FlexLayout.layout(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
+                    did = FlexLayout.layout(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm, !whole);
                 }
                 laidOut(did);
                 metrics.layoutRan(m);
@@ -2006,7 +2016,7 @@ public final class Gui implements AutoCloseable {
             // The shadow layout (incremental-layout.md §S6), in a test run: a full pass beside whatever this frame did
             // or skipped, failing on any difference. Only where the rects are layout's own: a frame after one that drew
             // something displaced, or with a part's offset registered, holds drawn positions until it lays out.
-            if (LayoutShadow.on() && !displaced && asked.isEmpty()) {
+            if (LayoutShadow.on() && (!drawnRects || layoutRan)) {
                 LayoutShadow.check(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
             }
             if (layoutRan) {
@@ -2149,8 +2159,9 @@ public final class Gui implements AutoCloseable {
             reconciler.clearDirty();
             if (departing) {
                 // A node detached above leaves a gap the next layout closes (and the next drain may yet fill), and
-                // a release still owed for it: both are the next frame's, so the next frame must come.
-                reconciler.markLayoutDirty();
+                // a release still owed for it: both are the next frame's, so the next frame must come. Its parent is
+                // marked already (Reconciler.depart); the layout is only owed again, past this frame's clearDirty.
+                reconciler.layoutOwed();
                 wake("departure");
             }
             // Render-on-change: everything above that could alter a pixel. The reconciler's bit covers edits that

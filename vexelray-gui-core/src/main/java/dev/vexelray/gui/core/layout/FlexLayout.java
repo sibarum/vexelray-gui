@@ -52,22 +52,29 @@ public final class FlexLayout {
          * shadow's does neither: it is the pass from scratch the others are checked against.
          */
         final boolean cache;
+        /**
+         * Whether this pass lays out only what changed (§S4): it skips a subtree given the box it had with nothing marked
+         * in it, and believes what a clean node's measurements said in an earlier pass. A full pass visits every node.
+         */
+        final boolean incremental;
         /** This pass, among all of them: what a node's {@link Measures} are good for. */
         final long id = PASSES.incrementAndGet();
         long laidOut;
         long measured;
         long measureHits;
         long textHits;
+        long shifted;
 
-        Pass(TextMeasurer tm, boolean reports, boolean cache) {
+        Pass(TextMeasurer tm, boolean reports, boolean cache, boolean incremental) {
             this.tm = tm;
             this.reports = reports;
             this.cache = cache;
+            this.incremental = incremental;
         }
 
         /** {@code tm} as a pass: itself when it is one already, so a public entry inside a pass counts into it. */
         static Pass of(TextMeasurer tm) {
-            return tm instanceof Pass p ? p : new Pass(tm, true, true);
+            return tm instanceof Pass p ? p : new Pass(tm, true, true, false);
         }
 
         /** {@code n}'s text cache for this measurer at {@code px}, made if need be; null on a pass that caches nothing. */
@@ -129,7 +136,7 @@ public final class FlexLayout {
         }
 
         LayoutCount count() {
-            return new LayoutCount(1, laidOut, measured, measureHits, textHits, 0);
+            return new LayoutCount(1, laidOut, measured, measureHits, textHits, shifted);
         }
 
         @Override
@@ -180,7 +187,18 @@ public final class FlexLayout {
      */
     public static LayoutCount layout(RetainedNode root, float w, float h, float canvasW, float canvasH,
                                      LayoutContext ctx, TextMeasurer tm) {
-        Pass pass = new Pass(tm, true, true);
+        return layout(root, w, h, canvasW, canvasH, ctx, tm, false);
+    }
+
+    /**
+     * As {@link #layout(RetainedNode, float, float, float, float, LayoutContext, TextMeasurer)}; with
+     * {@code incremental}, laying out only what the tree's dirty bits say changed (docs/plans/incremental-layout.md §S2,
+     * §S4), and leaving every other subtree as the last pass left it. Whole, every node is laid out afresh: what a
+     * change of window size, zoom, density or theme needs, and what a tree holding drawn positions needs.
+     */
+    public static LayoutCount layout(RetainedNode root, float w, float h, float canvasW, float canvasH,
+                                     LayoutContext ctx, TextMeasurer tm, boolean incremental) {
+        Pass pass = new Pass(tm, true, true, incremental);
         layout(root, w, h, canvasW, canvasH, ctx, pass);
         return pass.count();
     }
@@ -191,7 +209,7 @@ public final class FlexLayout {
      */
     static void layoutFull(RetainedNode root, float w, float h, float canvasW, float canvasH, LayoutContext ctx,
                            TextMeasurer tm) {
-        layout(root, w, h, canvasW, canvasH, ctx, new Pass(tm, false, false));
+        layout(root, w, h, canvasW, canvasH, ctx, new Pass(tm, false, false, false));
     }
 
     private static void layout(RetainedNode root, float w, float h, float canvasW, float canvasH, LayoutContext ctx,
@@ -280,7 +298,7 @@ public final class FlexLayout {
         }
         long moved = 0;
         for (RetainedNode c : kids) {
-            moved += translate(c, dx, dy);
+            moved += translate(c, dx, dy, true);
         }
         n.placedScrollX = n.scrollX;
         n.placedScrollY = n.scrollY;
@@ -306,16 +324,26 @@ public final class FlexLayout {
     }
 
     /**
-     * Move {@code n} and everything shown under it by {@code (dx, dy)}: its box, its viewport, and the position motion
-     * last recorded for it, which a displacement is drawn from. A hidden node is not laid out, so not moved either.
-     * Returns how many nodes moved.
+     * Move {@code n} and everything shown under it by {@code (dx, dy)}: its box, its viewport, the box it was laid out
+     * in (§S4), and with {@code motion} the position motion last recorded for it, which a displacement is drawn from —
+     * what a scroll shift needs, since no settle follows it. A hidden node is not laid out, so not moved either. Returns
+     * how many nodes moved.
      */
-    private static long translate(RetainedNode n, float dx, float dy) {
+    private static long translate(RetainedNode n, float dx, float dy, boolean motion) {
         n.x += dx;
         n.y += dy;
+        return carry(n, dx, dy, motion);
+    }
+
+    /** As {@link #translate}, for a node whose own box has been moved already: its viewport, its record, its subtree. */
+    private static long carry(RetainedNode n, float dx, float dy, boolean motion) {
         n.viewX += dx;
         n.viewY += dy;
-        if (n.layoutRectKnown) {
+        if (n.laidKnown) {
+            n.laidX += dx;
+            n.laidY += dy;
+        }
+        if (motion && n.layoutRectKnown) {
             n.layoutX += dx;
             n.layoutY += dy;
             n.layoutViewX += dx;
@@ -324,7 +352,7 @@ public final class FlexLayout {
         long moved = 1;
         for (RetainedNode c : n.children) {
             if (c.visible()) {
-                moved += translate(c, dx, dy);
+                moved += translate(c, dx, dy, motion);
             }
         }
         return moved;
@@ -341,6 +369,111 @@ public final class FlexLayout {
      * overflows it.
      */
     private static void layoutBox(RetainedNode n, LayoutContext ctx, Pass tm, float floorW, float floorH) {
+        // Incremental (docs/plans/incremental-layout.md §S4): a node given the box, floor and context it was last laid out
+        // in, with nothing under it that may grow past its slot, is laid out already if nothing in it is marked — moved
+        // with its box if its box moved — and, if only something below it is, laid out below it alone when everything
+        // its children were measured by still measures the same.
+        if (tm.incremental && !n.overhangBelow && sameBox(n, ctx, floorW, floorH)) {
+            boolean moved = n.x != n.laidX || n.y != n.laidY;
+            if (!n.needsLayout && !n.childNeedsLayout) {
+                if (moved) {
+                    tm.shifted += carry(n, n.x - n.laidX, n.y - n.laidY, false);
+                }
+                return;
+            }
+            if (!n.needsLayout && !moved && descend(n, ctx, tm)) {
+                n.overhangBelow = overhangsBelow(n);   // a child laid out may have taken one on, or let one go
+                settled(n, tm);
+                return;
+            }
+        }
+        layoutOwn(n, ctx, tm, floorW, floorH);
+        n.laidKnown = true;
+        n.laidX = n.x;
+        n.laidY = n.y;
+        n.laidW = n.w;
+        n.laidH = n.h;
+        n.laidFloorW = floorW;
+        n.laidFloorH = floorH;
+        n.laidCtx = ctx;
+        n.overhangBelow = overhangsBelow(n);
+        settled(n, tm);
+    }
+
+    /** Whether anything shown under {@code n} may grow past its slot, as its children last recorded it. */
+    private static boolean overhangsBelow(RetainedNode n) {
+        for (RetainedNode c : n.children) {
+            if (c.visible() && (c.overhang() || c.overhangBelow)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code n} is given the box, floor and context it was last laid out in; where it is aside. */
+    private static boolean sameBox(RetainedNode n, LayoutContext ctx, float floorW, float floorH) {
+        return n.laidKnown && n.w == n.laidW && n.h == n.laidH && floorW == n.laidFloorW && floorH == n.laidFloorH
+                && Measures.same(ctx, n.laidCtx);
+    }
+
+    /** {@code n} is laid out: clear its bits, and keep only the measurements this pass took of it (Measures#keep). */
+    private static void settled(RetainedNode n, Pass tm) {
+        n.needsLayout = false;
+        n.childNeedsLayout = false;
+        if (tm.cache && n.measures != null) {
+            n.measures.keep(tm.id);
+        }
+    }
+
+    /**
+     * Lay out below {@code n} alone, in the boxes its children already have, if no child marked has changed any
+     * measurement {@code n} placed it by ({@link #held}); false, having changed nothing, if one has, and then {@code n}
+     * places its children again. {@code n} itself is unmarked, so nothing it reads off a child directly changed
+     * (PropKey.layoutOwn): what it placed them by is their measurements and its own props.
+     */
+    private static boolean descend(RetainedNode n, LayoutContext ctx, Pass tm) {
+        LayoutContext in = inner(n, ctx);
+        for (RetainedNode c : n.children) {
+            if (c.visible() && (c.needsLayout || c.childNeedsLayout) && !held(c, in, tm)) {
+                return false;
+            }
+        }
+        for (RetainedNode c : n.children) {
+            if (c.visible() && (c.needsLayout || c.childNeedsLayout)) {
+                layoutBox(c, in, tm, 0f, 0f);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether every measurement taken of {@code c} before this pass comes out the same now: its size, as everything
+     * that placed it saw it, did not change (§S4, "stop where the size did not change"). Each is taken afresh in this
+     * pass, so a child found held has its measurements ready for its own layout.
+     */
+    private static boolean held(RetainedNode c, LayoutContext in, Pass tm) {
+        Measures m = c.measures;
+        if (m == null) {
+            return true;   // nothing was asked of it: it was placed by its props and its parent's alone
+        }
+        if (!m.comparable(in)) {
+            return false;
+        }
+        byte[] kinds = new byte[Measures.CAP];
+        float[] widths = new float[Measures.CAP];
+        float[] values = new float[Measures.CAP];
+        int k = m.old(tm.id, kinds, widths, values);
+        for (int i = 0; i < k; i++) {
+            float now = measure(c, Measures.axis(kinds[i]), in, tm, widths[i], Measures.least(kinds[i]));
+            if (Float.compare(now, values[i]) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Lay {@code n} out in the box its parent gave it: resolve its scalars and place its children. Recurses. */
+    private static void layoutOwn(RetainedNode n, LayoutContext ctx, Pass tm, float floorW, float floorH) {
         tm.laidOut++;
         // Resolve the render inputs the tree renderer needs, now that this node's border-box is known. Percent
         // padding/border/corner use the node's own border-box width as the basis (CSS convention).
@@ -400,7 +533,7 @@ public final class FlexLayout {
         float roomH = Math.max(baseH, floorContentH);
 
         // Pass 1: place in the full content box (no scroll) to measure how much space the children need.
-        float[] need = place(n, baseX, baseY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm);
+        float[] need = place(n, baseX, baseY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm, false);
         // Laid out on the floor, the content is at least the floor — even where a stretched child, which never
         // counts toward the extent, is all that fills it.
         float neededW = Math.max(floorContentW, row ? need[0] : need[1]);
@@ -441,7 +574,8 @@ public final class FlexLayout {
         roomW = Math.max(viewW, floorContentW);
         roomH = Math.max(viewH, floorContentH);
         if (viewW < baseW - EPS || viewH < baseH - EPS) {
-            float[] reNeed = place(n, baseX, baseY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm);
+            float[] reNeed = place(n, baseX, baseY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm,
+                    false);
             neededW = Math.max(floorContentW, row ? reNeed[0] : reNeed[1]);
             neededH = Math.max(floorContentH, row ? reNeed[1] : reNeed[0]);
         }
@@ -460,10 +594,10 @@ public final class FlexLayout {
         n.contentW = neededW;
         n.contentH = neededH;
 
-        // Re-place in the (possibly reduced) viewport, offset by the scroll, when scrolling is in effect.
-        if (overX || overY || n.scrollX != 0f || n.scrollY != 0f) {
-            place(n, baseX - n.scrollX, baseY - n.scrollY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm);
-        }
+        // Place for good, in the (possibly reduced) viewport, offset by the scroll: the one placement each child is laid
+        // out in. The passes above only asked how much room the children need, and a child laid out in each of them
+        // was laid out up to three times, its subtree with it, at every level (incremental-layout.md §S4).
+        place(n, baseX - n.scrollX, baseY - n.scrollY, row ? roomW : roomH, row ? roomH : roomW, row, gap, in, tm, true);
 
         // Floating children last, against the settled frame — out of the flow above, on top of it on screen.
         placeFloating(n, in, tm);
@@ -471,11 +605,12 @@ public final class FlexLayout {
 
     /**
      * Place {@code n}'s children starting at {@code (originX, originY)} within {@code availMain}×{@code availCross},
-     * recursing into each. Returns {@code {neededMain, neededCross}} — the space the children actually occupy, used
-     * by the caller to detect overflow.
+     * recursing into each when {@code lay}. Returns {@code {neededMain, neededCross}} — the space the children actually
+     * occupy, used by the caller to detect overflow. Without {@code lay} it is only that question: the children's
+     * boxes are written and nothing under them is laid out, nor grown past its slot.
      */
     private static float[] place(RetainedNode n, float originX, float originY, float availMain, float availCross,
-                                 boolean row, float gap, LayoutContext ctx, Pass tm) {
+                                 boolean row, float gap, LayoutContext ctx, Pass tm, boolean lay) {
         List<RetainedNode> kids = flowChildren(n);
         Axis cross = row ? Axis.VERTICAL : Axis.HORIZONTAL;
         boolean scrollCross = scrollsAlong(n, cross);
@@ -575,11 +710,13 @@ public final class FlexLayout {
                 c.w = cs;
             }
             // The slot is decided and the siblings are placed against it; an overhanging node may now grow past it.
-            c.overhung = false;
-            if (c.overhang()) {
-                overhang(c, ctx, tm);
+            if (lay) {
+                c.overhung = false;
+                if (c.overhang()) {
+                    overhang(c, ctx, tm);
+                }
+                layoutBox(c, ctx, tm);
             }
-            layoutBox(c, ctx, tm);
             cursor += 2f * mMain + ms + gap + extraGap;
         }
         return new float[]{used, neededCross};
@@ -1005,7 +1142,7 @@ public final class FlexLayout {
      * declares its minimum by how it is built, not by a number it reports.
      */
     public static float[] frameFloor(RetainedNode root, LayoutContext ctx, TextMeasurer measurer) {
-        Pass tm = Pass.of(measurer);
+        Pass tm = new Pass(measurer, true, false, false);   // its context is the window's: nothing to keep
         Dock.Floor floor = new Dock.Floor();
         if (root != null) {
             LayoutContext in = inner(root, ctx);
@@ -1073,7 +1210,8 @@ public final class FlexLayout {
         byte kind = Measures.kind(axis, least);
         Measures cached = n.measures;
         if (tm.cache && cached != null) {
-            float v = cached.get(tm.id, ctx, kind, knownWidth);
+            float v = cached.get(tm.id, tm.incremental && !n.needsLayout && !n.childNeedsLayout, ctx, kind,
+                    knownWidth);
             if (!Float.isNaN(v)) {
                 tm.measureHits++;
                 return v;

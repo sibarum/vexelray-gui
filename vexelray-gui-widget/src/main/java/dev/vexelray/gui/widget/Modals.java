@@ -287,6 +287,9 @@ public final class Modals implements AutoCloseable {
         // Nothing to repaint before the next dialog: the page and the message hold roles, not the colours they
         // resolved to, so a theme given to this tree after it was built reaches them without being written again.
         bar.title(modal.title());
+        // What it is, named by its title, so a script says dialog "Unsaved changes" rather than knowing which window
+        // the question opened in (docs/plans/otter.md §3.7 rule 3); a screen reader is told the same.
+        gui.root().role("dialog").name(modal.title());
         message.text(modal.message());
         Modal.Severity kind = modal.severity();
         severity.icon(kind.icon()).tint(kind.tone());

@@ -68,6 +68,16 @@ discovery (`hello`, the protocol's `major.minor`, at 1.8 when Phase 1 began), th
   `WindowsTest.aWindowBlockedByAModalDialogRefusesInputAndStillReads`. Before this, `WindowView` carried no enabled
   state and the same click answered `ok`. `GuiApp`'s half is not unit-tested (it needs a real window); unrun with a
   real dialog.
+- **§4 item 5d, selectors across windows: done (2026-11-20), protocol 1.13.** `Windows` matches a selector target in
+  every open window and acts in the one that has it, without moving the session's `window` choice; matches in two
+  windows are an ambiguity that names each window and suggests `<selector> in window "<name>"`. `in window "x"`
+  narrows to a window and `window "x"` alone is the window itself (`look window "Preferences"`); `@window/landmark`
+  is the `Address` form, as before. `await <selector> exists|absent` is asked over every window, polled, because the
+  dialog it waits for has no window yet when the wait begins. `Modals` gives its tree the role `dialog`, named by
+  the title. `WindowsTest.aSelectorFindsItsWindowAndIsAmbiguousAcrossTwo`. Unrun: `Modals`' role against a real
+  dialog (its `open` needs a `GuiApp`).
+- **§4 item 6, the automation socket in the gui demo:** already there before this plan's work began
+  (`-Dautomation`, `vexelray-gui-demo/pom.xml`).
 
 The design is tuned for its main user so far, an agent that cannot see the screen, and §2 says what that
 means. It is also meant to be pleasant for a person at a prompt, and wherever the two conflict the plan

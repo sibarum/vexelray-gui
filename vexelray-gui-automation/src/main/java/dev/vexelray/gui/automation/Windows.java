@@ -308,6 +308,22 @@ public final class Windows implements Commands {
                 return choose(open, rest);
             }
             WindowView target = addressed(open, verb, rest);
+            if (target == null && verb.equals("await")) {
+                Automation.AwaitSelector form = Automation.AwaitSelector.parse(rest);
+                if (form != null) {
+                    return awaitAcross(form);
+                }
+            }
+            if (target == null) {
+                Routed routed = routed(open, verb, rest);
+                if (routed != null && routed.refusal() != null) {
+                    return routed.refusal();
+                }
+                if (routed != null) {
+                    target = routed.view();
+                    trimmed = parts[0] + (routed.rest().isEmpty() ? "" : " " + routed.rest());
+                }
+            }
             if (target == null) {
                 target = current(open);
             }
@@ -416,6 +432,146 @@ public final class Windows implements Commands {
             found = named;
         }
         return found;
+    }
+
+    /** The verbs whose first argument is a target, and so can be routed to the window their selector names. */
+    private static final java.util.Set<String> TARGETING = java.util.Set.of("move", "click", "rightclick", "down", "up",
+            "scroll", "touch", "tap", "drag", "go", "get", "expect", "look");
+
+    /** Where a command goes: a window and the line it is given there, or why it goes nowhere. */
+    private record Routed(WindowView view, String rest, String refusal) {
+    }
+
+    /**
+     * The window a command's selector names, for that command only (otter.md §3.7 rules 2 and 3); {@code null} when
+     * its target is not a selector, and the session's choice applies as it always did.
+     *
+     * <ul>
+     *   <li>{@code ... in window "Preferences"}, or the target {@code window "Preferences"} itself (the whole window),
+     *       names the window outright, and the scope is taken off before the window's driver reads the line.</li>
+     *   <li>Otherwise the selector is matched in every open window, and the exactly-one rule holds across them: one
+     *       window with matches is where it goes (its driver still says if they are several), two or more is an
+     *       ambiguity that lists each candidate with the selector that picks it, window included.</li>
+     * </ul>
+     */
+    private Routed routed(List<WindowView> open, String verb, String rest) {
+        if (!TARGETING.contains(verb) || rest.isEmpty()) {
+            return null;
+        }
+        List<Selector.Token> t;
+        Selector.Parsed p;
+        try {
+            t = Selector.tokens(rest);
+            p = Selector.prefix(t, 0);
+        } catch (Selector.Refusal e) {
+            return null;              // the window's driver says what is wrong with it
+        }
+        if (p.selector().legacy()) {
+            return null;
+        }
+        List<String> names = names(open);
+        for (int i = 0; i + 1 < p.next(); i++) {
+            if (!t.get(i).isWord("window") || t.get(i + 1).kind() != Selector.TokenKind.STRING) {
+                continue;
+            }
+            String name = t.get(i + 1).text();
+            int at = names.indexOf(name);
+            if (at < 0) {
+                for (int k = 0; k < open.size(); k++) {
+                    at = name.equals(open.get(k).name()) ? k : at;
+                }
+            }
+            if (at < 0) {
+                return new Routed(null, null, "err no window \"" + name + "\"; windows lists what is open");
+            }
+            WindowView w = open.get(at);
+            String target;
+            if (i == 0 && p.next() == 2) {
+                target = "#" + w.gui().semanticSnapshot().rootId();      // the window itself
+            } else if (i >= 1 && t.get(i - 1).isWord("in") && i + 2 == p.next()) {
+                target = Selector.join(t, 0, i - 1);                      // ... in window "x": the window is the scope
+            } else {
+                return new Routed(null, null, "err a window is named last: <selector> in window \"" + name + "\"");
+            }
+            String after = Selector.join(t, p.next(), t.size());
+            return new Routed(w, after.isEmpty() ? target : target + " " + after, null);
+        }
+        List<WindowView> where = new ArrayList<>();
+        List<String> lines = new ArrayList<>();
+        int found = 0;
+        for (int k = 0; k < open.size(); k++) {
+            WindowView w = open.get(k);
+            Selector.View v = new Selector.View(w.gui().semanticSnapshot(), w.gui().layoutSnapshot());
+            List<Long> matches;
+            try {
+                matches = p.selector().all(v);
+            } catch (Selector.Refusal e) {
+                continue;             // a scope that is not in this window: no candidates here
+            }
+            if (!matches.isEmpty()) {
+                where.add(w);
+                found += matches.size();
+                for (long id : matches) {
+                    var n = v.sem().node(id);
+                    lines.add("  #" + id + " " + Selector.roleOrKind(n) + (n.name().isEmpty() ? ""
+                            : " " + Selector.quote(n.name())) + " in window " + Selector.quote(names.get(k))
+                            + "    try: " + Selector.suggest(v, id) + " in window " + Selector.quote(names.get(k)));
+                }
+            }
+        }
+        if (where.size() == 1) {
+            return new Routed(where.getFirst(), rest, null);
+        }
+        if (where.size() > 1) {
+            return new Routed(null, null, "err " + found + " nodes in " + where.size() + " windows match "
+                    + p.selector() + ":\n" + String.join("\n", lines));
+        }
+        return null;
+    }
+
+    /**
+     * {@code await <selector> exists|absent} over every open window, asked again as windows open and close: a dialog is
+     * requested before it exists (otter.md §3.7 rule 4), so the window it will be in is not there to choose when the wait
+     * begins. Polled, because a window that does not exist yet has no layout commit to wake on.
+     */
+    private String awaitAcross(Automation.AwaitSelector form) {
+        long deadline = System.nanoTime() + Automation.AWAIT_TIMEOUT_MS * 1_000_000L;
+        while (true) {
+            List<WindowView> open = source.get();
+            List<String> names = names(open);
+            int found = 0;
+            String one = null;
+            for (int k = 0; k < open.size(); k++) {
+                WindowView w = open.get(k);
+                Selector.View v = new Selector.View(w.gui().semanticSnapshot(), w.gui().layoutSnapshot());
+                List<Long> matches;
+                try {
+                    matches = form.target().all(v);
+                } catch (Selector.Refusal e) {
+                    continue;
+                }
+                found += matches.size();
+                if (matches.size() == 1) {
+                    one = "ok #" + matches.getFirst() + " " + Selector.suggest(v, matches.getFirst())
+                            + (open.size() > 1 ? " in window " + Selector.quote(names.get(k)) : "");
+                }
+            }
+            if (form.present() ? found == 1 : found == 0) {
+                return form.present() ? one : "ok absent";
+            }
+            if (System.nanoTime() >= deadline) {
+                return "err " + form.target() + (form.present()
+                        ? (found == 0 ? " did not appear" : " still matches " + found + " nodes")
+                        : " was still there (" + found + (found == 1 ? " node)" : " nodes)"))
+                        + " within " + Automation.AWAIT_TIMEOUT_MS + "ms";
+            }
+            try {
+                Thread.sleep(FIRST_WINDOW_POLL_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return "err interrupted";
+            }
+        }
     }
 
     /**

@@ -346,7 +346,7 @@ public final class Selector {
         return s.substring(i, j);
     }
 
-    private static String join(List<Token> tokens, int from, int to) {
+    static String join(List<Token> tokens, int from, int to) {
         StringBuilder sb = new StringBuilder();
         for (int i = from; i < to; i++) {
             Token t = tokens.get(i);

@@ -134,6 +134,42 @@ class WindowsTest {
         }
     }
 
+    /**
+     * A selector is matched in every open window and the exactly-one rule holds across them (otter.md §3.7 rules 2 and
+     * 3): a node in one window is acted on there without a {@code window} command, a name in two is an ambiguity that
+     * says which window each is in, and {@code in window "..."} narrows to one.
+     */
+    @Test
+    void aSelectorFindsItsWindowAndIsAmbiguousAcrossTwo() {
+        AtomicInteger mainClicks = new AtomicInteger();
+        AtomicInteger viewClicks = new AtomicInteger();
+        try (Gui main = window("main", "Main home", mainClicks);
+             Gui view = window("viewport", "Viewport home", viewClicks)) {
+            Windows windows = new Windows(() -> List.of(
+                    new WindowView("main", main, WindowControls.NONE, true),
+                    new WindowView("viewport", view, WindowControls.NONE, false)));
+
+            assertTrue(windows.command("click button \"Viewport home\"").startsWith("ok"));
+            Seams.of(view).frame(W, H, NO_TEXT);
+            assertEquals(1, viewClicks.get(), "found in the viewport, and clicked there");
+            assertEquals("ok main", windows.command("window"), "and the session's choice did not move");
+
+            String both = windows.command("click @home");
+            assertTrue(both.startsWith("err 2 nodes in 2 windows match @home:"), both);
+            assertTrue(both.contains("in window \"viewport\"    try: @home in window \"viewport\""), both);
+
+            assertTrue(windows.command("click @home in window \"viewport\"").startsWith("ok"));
+            Seams.of(view).frame(W, H, NO_TEXT);
+            assertEquals(2, viewClicks.get());
+            assertTrue(windows.command("look window \"viewport\" cols 40").startsWith("ok look"),
+                    windows.command("look window \"viewport\" cols 40"));
+            assertTrue(windows.command("get button ~\"home\" in window \"nowhere\"").startsWith("err no window"));
+            assertTrue(windows.command("await button \"Viewport home\" exists").startsWith("ok #"));
+            assertEquals("ok absent", windows.command("await button \"Nobody\" absent"));
+            assertEquals(0, mainClicks.get());
+        }
+    }
+
     @Test
     void oneSocketTreesShootsAndClicksInANamedSecondWindow(@TempDir Path dir) throws IOException {
         AtomicInteger mainClicks = new AtomicInteger();

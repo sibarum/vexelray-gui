@@ -238,6 +238,16 @@ rect actually changed, and:
 
 Last, because until S1–S4 land, layout is the larger cost and these walks are not worth complicating.
 
+**Not started (2026-11-20): its condition is not shown yet.** Measured after S2 and S4, a keystroke in the gui demo's
+log field: the `flex layout` zone 200–350µs for 8–10 nodes laid out, `resolve` 60–90µs (six keystrokes, `why`). So the
+post-layout walks do not dominate. What is left inside the layout zone is likely (not yet profiled) its own walks: the
+`NestedScroll` and `UnaskedScroll` reports after every pass, and the chain to the root of each `overhang` node, which is
+always placed again. Before the zone, `Displacement.undisplace` walks the tree for every pass in an application with an
+asked part (the demo's `Progress`). `Clip.resolve` and `publish` have no zones of their own, so their share is not yet
+a number. Two questions for the author before S5: whether the two reports may run on whole passes only (they say each
+finding once per process), and whether `Clip.resolve` and `ReadModels.publish` should get zones, so the condition can
+be read.
+
 ### S6. Measured first, and the invariant tested
 
 **Counters**, alongside the existing `flex layout` probe zone: nodes laid out per pass, `measure` calls, measure
@@ -273,7 +283,8 @@ test suite after.
   pass writes, runs a full pass on the same tree rather than a copy, fails on any difference (rect, view, content,
   overflow, scroll, the resolved scalars, line spans, the cut, the root's overhangs; positions within 0.01px, since an
   offset added is not bit for bit a position placed), and puts the record back, so it never repairs what it checks.
-  Not yet driven with random edit sequences over the demo chapters: the existing suite (2349 tests) is what drives it.
+  The existing suite drives it, and since S4 so does `IncrementalLayoutFuzzTest` with random edit sequences over a
+  generated tree; not yet over the demo chapters themselves.
 - *What it found on day one*: `CORNER`, `CORNER_BOTTOM` and `ELEVATION` are not layout props but are resolved to px
   only by a layout, so a card dropped on a `Board` kept the shadow it was lifted with until something else laid the
   tree out. They now re-resolve on the node alone (`PropKey.resolvedOnNode`, `FlexLayout.rescale`). And

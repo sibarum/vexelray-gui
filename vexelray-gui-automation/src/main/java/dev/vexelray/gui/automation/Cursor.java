@@ -109,6 +109,11 @@ public final class Cursor {
     }
 
     /** Where the pointer is now. State, not a parameter: this is what makes the next path start somewhere. */
+    /** Whether a button is held down: a {@code down} not yet let go. */
+    public boolean holding() {
+        return !held.isEmpty();
+    }
+
     public int x() {
         return x;
     }

@@ -193,6 +193,18 @@ public final class Automation implements Commands {
     }
 
     @Override
+    public long version() {
+        return gui.semanticSnapshot().version();
+    }
+
+    @Override
+    public boolean holding() {
+        synchronized (heldKeys) {
+            return !heldKeys.isEmpty() || cursor.holding();
+        }
+    }
+
+    @Override
     public void letGo() {
         cursor.letGo();
         releaseHeldKeys();

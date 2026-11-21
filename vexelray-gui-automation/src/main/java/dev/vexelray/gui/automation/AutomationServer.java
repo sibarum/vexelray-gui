@@ -73,7 +73,7 @@ public final class AutomationServer implements AutoCloseable {
      * before, which refuses a major it does not know rather than guessing. {@code hello} and the discovery file
      * both report it. {@code ottermate} restates the major it speaks, as it restates {@link #DEFAULT_PORT}.
      */
-    public static final String PROTOCOL = "1.13";
+    public static final String PROTOCOL = "1.14";
 
     /** How long a refused connection is answered before it is closed, if it does not close first. */
     private static final int REFUSED_LINGER_MS = 5_000;
@@ -81,6 +81,7 @@ public final class AutomationServer implements AutoCloseable {
     static final String HAND_HELP = String.join("\n",
             "hand                     who holds the hand (drives input), and which connection this is",
             "hand take | release      take the hand if it is free, or let it go (closing the connection also lets go)",
+            "hand give <message>      offer the hand to the person from the tray, window still hidden; settle waits for it back",
             "hello                    the protocol version, this process, and what it offers now",
             "help [verb | --schema]   this list; one verb's forms, reply fields and what it needs; every verb as JSON");
 
@@ -108,10 +109,52 @@ public final class AutomationServer implements AutoCloseable {
     private int numbered;
     private volatile boolean running = true;
 
-    /** Guards {@link #holder} and {@link #heldSince}: who has the hand, and from when. */
+    /** Guards {@link #holder} and {@link #heldSince}: who has the hand, and from when; and the person's half below. */
     private final Object hand = new Object();
     private Connection holder;
     private long heldSince;
+
+    // --- The person as a holder of the hand (docs/plans/check-in.md). All guarded by hand. ---
+
+    /** How long a check-in waits for a held key or button to be let go before letting go of it. Open in the plan. */
+    static final long DEFAULT_HOLD_LIMIT_MS = 3_000L;
+    /** How long a driving verb or a settle waits for the person to give the hand back before answering pending. */
+    static final long DEFAULT_HAND_WAIT_MS = 30_000L;
+
+    /** Whether the person holds the hand: checked in from the tray, not yet checked out. */
+    private boolean person;
+    private long personSince;
+    /** Who gets the hand when the person gives it back: whoever held it at the check-in, if still connected. */
+    private Connection returnTo;
+    /** A check-in asked for and waiting for the next command boundary with nothing held. */
+    private boolean checkInAsked;
+    private long checkInAskedAt;
+    /** An agent's {@code hand give}: what it asked the person, who asked, and when. */
+    private String offer;
+    private Connection offeredBy;
+    private long offeredAt;
+    /** The surface's version when the person took the hand, and the line said when it came back. */
+    private long versionAtCheckIn;
+    private String lastReturn = "";
+    /** How many driving lines are running now: a check-in waits for none. */
+    private int driving;
+    /** Connections that held the hand before the person did and have not read since: their next drive is refused once. */
+    private final java.util.Map<Connection, String> stale = new java.util.HashMap<>();
+    private volatile long holdLimitMs = DEFAULT_HOLD_LIMIT_MS;
+    private volatile long handWaitMs = DEFAULT_HAND_WAIT_MS;
+    /** Which way the windows face; {@link dev.vexelray.os.BackgroundRun#presence(dev.vexelray.os.BackgroundRun.Presence)}. */
+    private volatile java.util.function.Consumer<dev.vexelray.os.BackgroundRun.Presence> facing =
+            dev.vexelray.os.BackgroundRun::presence;
+    /** How {@code hand give} says its message; {@link dev.vexelray.os.BackgroundRun#announce}. */
+    private volatile java.util.function.BiConsumer<String, String> announcer = dev.vexelray.os.BackgroundRun::announce;
+
+    /** The verbs that read the screen, after which a connection is no longer acting on a stale picture. */
+    private static final Set<String> READS = Set.of("tree", "find", "shot", "get", "look", "expect", "where",
+            "windows", "size");
+
+    /** Every server that serves control, for the tray's Check-in entry, which is the process's. */
+    private static final Set<AutomationServer> LIVE = ConcurrentHashMap.newKeySet();
+    private static final java.util.concurrent.atomic.AtomicBoolean TRAY = new java.util.concurrent.atomic.AtomicBoolean();
 
     /** Start listening on {@link #DEFAULT_PORT}. */
     public static AutomationServer start(Commands automation) throws IOException {
@@ -171,6 +214,266 @@ public final class AutomationServer implements AutoCloseable {
         this.thread = new Thread(this::serve, "vexelray-automation");
         this.thread.setDaemon(true);      // an instrument must never be the reason a process will not exit
         this.thread.start();
+        LIVE.add(this);
+        trayEntry();
+    }
+
+    // --- Check-in and check-out ----------------------------------------------------------------------------------
+
+    /**
+     * The background run's tray gets one entry for the hand, once per process (docs/plans/check-in.md, *The menu*):
+     * {@code Check-in}, {@code Check-in: <the agent's request>} while an offer is open, {@code Check-out} while the person
+     * holds it. It sits above the separator and {@code Exit Program}, which ends the run; this never does. Clicking the
+     * notification an offer raised is a check-in too.
+     */
+    private static void trayEntry() {
+        if (dev.vexelray.os.BackgroundRun.active() && TRAY.compareAndSet(false, true)) {
+            dev.vexelray.os.BackgroundRun.addMenuItem(AutomationServer::trayLabel, AutomationServer::trayChosen);
+            dev.vexelray.os.BackgroundRun.onAnnouncementClicked(() -> LIVE.forEach(AutomationServer::checkIn));
+        }
+    }
+
+    /** What the tray's entry says now. */
+    static String trayLabel() {
+        String asked = null;
+        for (AutomationServer s : LIVE) {
+            synchronized (s.hand) {
+                if (s.person) {
+                    return "Check-out";
+                }
+                if (s.offer != null) {
+                    asked = s.offer;
+                }
+            }
+        }
+        return asked == null ? "Check-in" : "Check-in: " + (asked.length() > 60 ? asked.substring(0, 59) + "…" : asked);
+    }
+
+    private static void trayChosen() {
+        boolean out = false;
+        for (AutomationServer s : LIVE) {
+            synchronized (s.hand) {
+                out |= s.person;
+            }
+        }
+        for (AutomationServer s : LIVE) {
+            if (out) {
+                s.checkOut();
+            } else {
+                s.checkIn();
+            }
+        }
+    }
+
+    /**
+     * The person asks for the hand. It changes holder at the next command boundary with nothing held: at once when no
+     * driving line is running and nothing is held (a {@code settle} or an {@code await} is not driving), after the line
+     * that is running ends, or, if a key or a button stays held, after the hold limit lets go of it. Any thread.
+     */
+    public void checkIn() {
+        synchronized (hand) {
+            if (person || checkInAsked) {
+                return;
+            }
+            checkInAsked = true;
+            checkInAskedAt = System.nanoTime();
+            boundary();
+        }
+        long limit = holdLimitMs;
+        Thread timer = new Thread(() -> {
+            try {
+                Thread.sleep(limit);
+            } catch (InterruptedException e) {
+                return;
+            }
+            synchronized (hand) {
+                boundary();
+            }
+        }, "vexelray-automation-check-in");
+        timer.setDaemon(true);
+        timer.start();
+    }
+
+    /**
+     * The person gives the hand back: to whoever held it at the check-in, if still connected, and that connection is
+     * marked stale until it reads; to nobody otherwise. A check-in still waiting for its boundary is called off. Any
+     * thread.
+     */
+    public void checkOut() {
+        synchronized (hand) {
+            if (checkInAsked && !person) {
+                checkInAsked = false;
+                hand.notifyAll();
+                return;
+            }
+            if (!person) {
+                return;
+            }
+            person = false;
+            long now = System.nanoTime();
+            String change = "(v" + versionAtCheckIn + " -> v" + automation.version() + ")";
+            lastReturn = "hand back after " + duration(now - personSince) + " " + change;
+            Connection back = returnTo != null && open.contains(returnTo) ? returnTo : null;
+            returnTo = null;
+            holder = back;
+            heldSince = now;
+            if (back != null) {
+                stale.put(back, change);
+            }
+            markPerson("release (check-out)" + (back == null ? "" : " to #" + back.number));
+            facing.accept(dev.vexelray.os.BackgroundRun.Presence.AGENT);
+            hand.notifyAll();
+        }
+    }
+
+    /** Called holding {@link #hand}: take the check-in if this is a boundary, or the hold limit has run out. */
+    private void boundary() {
+        if (!checkInAsked || person || driving > 0) {
+            return;
+        }
+        boolean holds = holder != null && holder.session.holding();
+        if (holds && System.nanoTime() - checkInAskedAt < holdLimitMs * 1_000_000L) {
+            return;
+        }
+        if (holds) {
+            // The holder's thread is between lines (nothing is driving), so this is the one place that touches its
+            // hand: what hand release does, last pressed first.
+            try {
+                holder.session.letGo();
+            } catch (RuntimeException e) {
+                LOG.warn("letting go for the check-in failed: " + e.getMessage());
+            }
+            mark("agent.hand", holder, "release (check-in, held keys dropped)");
+        }
+        returnTo = offeredBy != null ? offeredBy : holder;
+        if (holder != null && !holds) {
+            mark("agent.hand", holder, "release (check-in)");
+        }
+        holder = null;
+        person = true;
+        personSince = System.nanoTime();
+        checkInAsked = false;
+        offer = null;
+        offeredBy = null;
+        versionAtCheckIn = automation.version();
+        markPerson("take (check-in)");
+        facing.accept(dev.vexelray.os.BackgroundRun.Presence.PERSON);
+        hand.notifyAll();
+    }
+
+    /** Called holding {@link #hand}: whether {@code c} must wait for the person before driving or settling. */
+    private boolean waitsForPerson(Connection c) {
+        return person || offer != null && offeredBy == c || checkInAsked && holder != c;
+    }
+
+    /** Called holding {@link #hand}: what a wait that ran out says, which is not a failure. */
+    private String pending(Connection c) {
+        if (person) {
+            return "pending the person holds the hand (since " + at(personSince) + ")";
+        }
+        if (offer != null && offeredBy == c) {
+            return "pending the person has not taken the hand yet (offered " + at(offeredAt) + ")";
+        }
+        return "pending the person is checking in (asked " + at(checkInAskedAt) + ")";
+    }
+
+    /**
+     * Before a driving line: wait while the person has, or is taking, the hand, up to {@link #handWaitMs}; then
+     * {@code pending}. Once the hand is back, a connection that held it before is refused once as stale, so it reads
+     * the screen the person changed before acting on it. {@code null} when the line may go ahead.
+     */
+    private String awaitHand(Connection c) {
+        synchronized (hand) {
+            long deadline = System.nanoTime() + handWaitMs * 1_000_000L;
+            while (waitsForPerson(c)) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000L;
+                if (remaining <= 0) {
+                    return pending(c);
+                }
+                try {
+                    hand.wait(remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return "err interrupted";
+                }
+            }
+            String was = stale.remove(c);
+            return was == null ? null
+                    : "err stale: the person had the hand " + was + "; read before acting (tree, find, get, look, shot"
+                            + " or settle)";
+        }
+    }
+
+    /**
+     * {@code settle} with the person in the picture: the application is not settled while the person has it, whatever
+     * its frame queue says. A check-in while the settle runs takes effect at once (a settle is not driving) and the
+     * settle goes on waiting, now for the hand to come back; it answers {@code pending} at {@link #handWaitMs}, and
+     * once the hand is back {@code ok v52 hand back after 1m12s (v14 -> v52)}, which counts as reading.
+     */
+    private String settle(Connection c, String line) {
+        boolean waited;
+        synchronized (hand) {
+            waited = waitsForPerson(c);
+        }
+        if (!waited) {
+            String reply = c.session.command(line);
+            synchronized (hand) {
+                if (!waitsForPerson(c)) {
+                    if (reply.startsWith("ok")) {
+                        stale.remove(c);
+                    }
+                    return reply;
+                }
+            }
+        }
+        synchronized (hand) {
+            long deadline = System.nanoTime() + handWaitMs * 1_000_000L;
+            while (waitsForPerson(c)) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000L;
+                if (remaining <= 0) {
+                    return pending(c);
+                }
+                try {
+                    hand.wait(remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return "err interrupted";
+                }
+            }
+        }
+        String reply = c.session.command(line);
+        synchronized (hand) {
+            if (!reply.startsWith("ok")) {
+                return reply;
+            }
+            stale.remove(c);
+            return reply + " " + lastReturn;
+        }
+    }
+
+    /** For tests: the hold limit, the wait before pending, and where presence and announcements go. */
+    void personHooks(long holdLimitMs, long handWaitMs,
+                     java.util.function.Consumer<dev.vexelray.os.BackgroundRun.Presence> facing,
+                     java.util.function.BiConsumer<String, String> announcer) {
+        this.holdLimitMs = holdLimitMs;
+        this.handWaitMs = handWaitMs;
+        this.facing = facing;
+        this.announcer = announcer;
+    }
+
+    private String at(long t) {
+        return String.format(Locale.ROOT, "+%.1fs", (t - started) / 1e9);
+    }
+
+    private static String duration(long nanos) {
+        long s = nanos / 1_000_000_000L;
+        return s >= 60 ? s / 60 + "m" + s % 60 + "s" : String.format(Locale.ROOT, "%.1fs", nanos / 1e9);
+    }
+
+    private static void markPerson(String detail) {
+        if (Probe.ON) {
+            Probe.mark(Lane.APP, "agent.hand", "person " + detail);
+        }
     }
 
     /** The port actually bound — worth asking when 0 was requested. */
@@ -337,6 +640,17 @@ public final class AutomationServer implements AutoCloseable {
             }
         } finally {
             release(c, "disconnect");
+            synchronized (hand) {
+                // An offer it made, a hand the person would have given back to it, and a stale mark all go with it.
+                if (offeredBy == c) {
+                    offer = null;
+                    offeredBy = null;
+                }
+                if (returnTo == c) {
+                    returnTo = null;
+                }
+                stale.remove(c);
+            }
             try {
                 c.session.ended();
             } catch (RuntimeException e) {
@@ -398,20 +712,44 @@ public final class AutomationServer implements AutoCloseable {
         }
         if (verb.equals("hand")) {
             return serves.contains(Capability.CONTROL)
-                    ? hand(c, parts.length > 1 ? parts[1].trim().toLowerCase(Locale.ROOT) : "")
+                    ? hand(c, parts.length > 1 ? parts[1].trim() : "")
                     : refusal(verb, Capability.CONTROL);
         }
         String unserved = unserved(c, line);
         if (unserved != null) {
             return unserved;
         }
+        if (verb.equals("settle")) {
+            return settle(c, line);
+        }
         if (c.session.drives(line)) {
+            String waited = awaitHand(c);
+            if (waited != null) {
+                return waited;
+            }
             String refused = take(c);
             if (refused != null) {
                 return refused;
             }
+            synchronized (hand) {
+                driving++;
+            }
+            try {
+                return c.session.command(line);
+            } finally {
+                synchronized (hand) {
+                    driving--;
+                    boundary();       // the line is over: a check-in waiting for it takes the hand now
+                }
+            }
         }
-        return c.session.command(line);
+        String reply = c.session.command(line);
+        if (READS.contains(verb) && reply.startsWith("ok")) {
+            synchronized (hand) {
+                stale.remove(c);
+            }
+        }
+        return reply;
     }
 
     /** The refusal for a line needing a capability this socket does not serve, or {@code null} when it serves it. */
@@ -433,20 +771,45 @@ public final class AutomationServer implements AutoCloseable {
                 + "; " + needed.word() + (where == null ? " is off" : " is on " + where);
     }
 
-    private String hand(Connection c, String what) {
+    private String hand(Connection c, String rest) {
+        String[] words = rest.split("\\s+", 2);
+        String what = words[0].toLowerCase(Locale.ROOT);
         switch (what) {
             case "" -> {
                 synchronized (hand) {
+                    String offered = offer == null ? "" : " (offered to the person " + at(offeredAt) + " by connection "
+                            + offeredBy.number + ": " + offer + ")";
+                    if (person) {
+                        return "ok the person since " + at(personSince) + ", checked in; it returns to "
+                                + (returnTo == null ? "nobody" : "connection " + returnTo.number)
+                                + " (this is connection " + c.number + ")";
+                    }
                     if (holder == null) {
-                        return "ok free (this is connection " + c.number + ")";
+                        return "ok free (this is connection " + c.number + ")" + offered;
                     }
                     return "ok connection " + holder.number + " since " + since()
-                            + (holder == c ? " (this one)" : " (this is connection " + c.number + ")");
+                            + (holder == c ? " (this one)" : " (this is connection " + c.number + ")") + offered;
                 }
             }
             case "take" -> {
+                boolean withdrew;
+                synchronized (hand) {
+                    if (person) {
+                        return pending(c);
+                    }
+                    withdrew = offer != null && offeredBy == c;
+                    if (withdrew) {
+                        offer = null;
+                        offeredBy = null;
+                        hand.notifyAll();
+                    }
+                }
                 String refused = take(c);
-                return refused != null ? refused : "ok connection " + c.number + " holds the hand";
+                return refused != null ? refused : (withdrew ? "ok withdrew the offer; " : "ok ")
+                        + "connection " + c.number + " holds the hand";
+            }
+            case "give" -> {
+                return give(c, words.length > 1 ? words[1].trim() : "");
             }
             case "release" -> {
                 synchronized (hand) {
@@ -457,9 +820,39 @@ public final class AutomationServer implements AutoCloseable {
                 return release(c, "release") ? "ok released" : "ok the hand was free";
             }
             default -> {
-                return "err hand takes take, release, or nothing";
+                return "err hand takes take, release, give <message>, or nothing";
             }
         }
+    }
+
+    /**
+     * {@code hand give <message>}: offer the hand to the person without taking the foreground (docs/plans/check-in.md,
+     * *The agent's side*). The message is said from the tray icon and carried by its menu entry; the window stays
+     * cloaked until the person accepts, which is an ordinary check-in. From now on this connection's driving lines and
+     * its {@code settle} wait as if the person held the hand; {@code hand take} withdraws an offer nobody accepted.
+     */
+    private String give(Connection c, String message) {
+        if (message.isEmpty()) {
+            return "err hand give needs a message for the person: hand give Please sign in, then hand it back";
+        }
+        synchronized (hand) {
+            if (person) {
+                return "err the person holds the hand already (since " + at(personSince) + ")";
+            }
+            if (holder != null && holder != c) {
+                return refusal();
+            }
+            offer = message;
+            offeredBy = c;
+            offeredAt = System.nanoTime();
+        }
+        mark("agent.hand", c, "give: " + message);
+        try {
+            announcer.accept(app + " asks for you", message);
+        } catch (RuntimeException e) {
+            LOG.warn("announcing the offer failed: " + e.getMessage() + "; the tray menu still carries it");
+        }
+        return "ok offered to the person";
     }
 
     /**
@@ -470,7 +863,8 @@ public final class AutomationServer implements AutoCloseable {
     private String hello(Connection c) {
         String held;
         synchronized (hand) {
-            held = holder == null ? "free" : holder.number + "(since " + since() + ")";
+            held = person ? "person(since " + at(personSince) + ")"
+                    : holder == null ? "free" : holder.number + "(since " + since() + ")";
         }
         StringBuilder sb = new StringBuilder("ok protocol=").append(PROTOCOL)
                 .append(" app=").append(app)
@@ -589,6 +983,7 @@ public final class AutomationServer implements AutoCloseable {
 
     @Override
     public void close() {
+        LIVE.remove(this);
         running = false;
         if (discovery != null && ownsDiscovery) {
             discovery.close();

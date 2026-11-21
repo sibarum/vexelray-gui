@@ -207,6 +207,24 @@ public final class Windows implements Commands {
         return parts.length > 1 ? parts[1].trim() : "";
     }
 
+    /** The main window's semantic version: what the reply after a hand return compares. */
+    @Override
+    public long version() {
+        List<WindowView> open = source.get();
+        return open.stream().filter(WindowView::main).findFirst().or(() -> open.stream().findFirst())
+                .map(v -> v.gui().semanticSnapshot().version()).orElse(-1L);
+    }
+
+    /** Whether any window's driver holds a key or a button across commands. */
+    @Override
+    public boolean holding() {
+        List<Automation> all;
+        synchronized (drivers) {
+            all = List.copyOf(drivers.values());
+        }
+        return all.stream().anyMatch(Automation::holding);
+    }
+
     /** Every window's pointer: there is one hand, whichever window it was last used in. */
     @Override
     public void letGo() {

@@ -48,6 +48,22 @@ public interface Commands {
     }
 
     /**
+     * The version of what this surface shows now (the main window's semantic snapshot), for the reply after the hand
+     * comes back from the person ({@code v14 -> v52}, docs/plans/check-in.md); {@code -1} when it has none.
+     */
+    default long version() {
+        return -1L;
+    }
+
+    /**
+     * Whether the hand is holding something across commands, a key a {@code keydown} pressed or a button a {@code down}
+     * pressed: then this is not a command boundary, and a check-in waits for it, or for the hold limit.
+     */
+    default boolean holding() {
+        return false;
+    }
+
+    /**
      * This connection has closed, after its hand (if any) was let go: whatever it set for itself that should not
      * outlive it lapses here (a {@code focus loop} override, docs/plans/meter.md §2). Nothing by default.
      */

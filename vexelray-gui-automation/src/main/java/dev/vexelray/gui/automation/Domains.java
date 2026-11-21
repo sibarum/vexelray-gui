@@ -20,8 +20,6 @@ final class Domains {
         m.put("bus", "the atchung topic registry and tap");
         m.put("kron", "the kronometer snapshot");
         m.put("gpu", "presenter statistics from GuiApp");
-        m.put("ledger", "the public probe Ledger snapshot");
-        m.put("threads", "ProcessCpu in vexelray-os");
         m.put("heap", "the native-image heap and GC spike (flight-recorder.md Q5)");
         m.put("diagnose", "the domain verbs it reads");
         return java.util.Collections.unmodifiableMap(m);

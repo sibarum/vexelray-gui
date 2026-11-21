@@ -315,13 +315,13 @@ final class LoopVerbs {
 
     // --- the process's CPU -------------------------------------------------
 
-    private record Cpus(ProcessCpu cpu, String missing) {
+    record Cpus(ProcessCpu cpu, String missing) {
     }
 
     private static volatile Cpus cpus;
 
     /** Looked up once: the platform's cycle counters, or why there are none. */
-    private static Cpus cpu() {
+    static Cpus cpu() {
         Cpus c = cpus;
         if (c == null) {
             try {

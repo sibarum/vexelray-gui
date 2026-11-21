@@ -329,6 +329,61 @@ public final class Replies {
                 .append(" latency_max_us=").append(latencies.get(latencies.size() - 1)).toString();
     }
 
+    /**
+     * {@code ledger}: each kind's opened, closed and live counts since the probe started, then the longest-open
+     * resources with their age. The ledger keeps no sizes, and the reply says so rather than printing a zero.
+     */
+    public static String text(LedgerReading r) {
+        sibarum.probe.LedgerSnapshot s = r.ledger();
+        long kindsLive = s.kinds().stream().filter(k -> k.live() != 0).count();
+        StringBuilder sb = new StringBuilder("ok kinds=").append(s.kinds().size())
+                .append(" kinds_live=").append(kindsLive)
+                .append(" live=").append(s.live())
+                .append(" oldest=").append(s.oldest().size())
+                .append(" more=").append(Math.max(0, s.live() - s.oldest().size()))
+                .append(" over=since_probe_start bytes=- (the ledger records no sizes)");
+        Table kinds = new Table("kind", "opened", "closed", "live");
+        for (sibarum.probe.LedgerSnapshot.Kind k : s.kinds()) {
+            kinds.row(k.kind(), Long.toString(k.opened()), Long.toString(k.closed()), Long.toString(k.live()));
+        }
+        sb.append('\n').append(kinds);
+        if (!s.oldest().isEmpty()) {
+            Table open = new Table("seq", "opened", "age_s", "lane", "thread", "kind");
+            for (sibarum.probe.LedgerSnapshot.Open o : s.oldest()) {
+                open.row(Long.toString(o.seq()), at(o.openedNanos()),
+                        String.format(Locale.ROOT, "%.1f", (r.atNanos() - o.openedNanos()) / 1e9), o.lane(),
+                        o.thread(), o.kind());
+            }
+            sb.append('\n').append(open);
+        }
+        return sb.toString();
+    }
+
+    /** {@code threads}: every native thread, most cycles first, with the JVM's state for a Java thread. */
+    public static String text(ThreadsReading t) {
+        long busy = t.threads().stream().filter(r -> r.cycles() > 0).count();
+        double pct = t.nominalHz() <= 0 || t.ms() <= 0 ? -1
+                : t.processCycles() * 100.0 / (t.nominalHz() * (t.ms() / 1000.0));
+        StringBuilder sb = new StringBuilder("ok ms=").append(t.ms())
+                .append(" threads=").append(t.threads().size())
+                .append(" spent=").append(busy)
+                .append(" cycles=").append(sci(t.processCycles()))
+                .append(" cpu_core_pct_est=").append(pct < 0 ? "-" : String.format(Locale.ROOT, "%.2f", pct))
+                .append(" more=").append(Math.max(0, t.threads().size() - ThreadsReading.LISTED));
+        Table table = new Table("thread", "cycles", "core_pct_est", "state", "name");
+        for (ThreadsReading.Row r : t.threads().subList(0, Math.min(t.threads().size(), ThreadsReading.LISTED))) {
+            double p = t.nominalHz() <= 0 || t.ms() <= 0 ? -1 : r.cycles() * 100.0 / (t.nominalHz() * (t.ms() / 1000.0));
+            table.row(Long.toString(r.id()), sci(r.cycles()),
+                    p < 0 ? "-" : String.format(Locale.ROOT, "%.2f", p), r.state(),
+                    r.name().isEmpty() ? "(unnamed)" : r.name());
+        }
+        if (t.unowned() > 0) {
+            table.row("-", sci(t.unowned()), "-", "-", "(no thread alive at the end: ended threads, and the skew)");
+        }
+        return sb.append('\n').append(table)
+                .append("\nunknown lane (vexelray-framework's lane gauges are not on this socket)").toString();
+    }
+
     /** The {@code q} quantile of sorted {@code values}, nearest rank. */
     public static long quantile(List<Long> sorted, double q) {
         int rank = (int) Math.ceil(q * sorted.size());

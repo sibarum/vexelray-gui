@@ -453,6 +453,17 @@ those two commands; `--timeout` stays the bound on an application that stopped a
 this was a driven run, the loudest mode, so the CPU is the idle CPU of an instrumented process; and the reading
 itself is in the table, on `vexelray-automation-1`.
 
+### What is open, and whose threads are busy: `ledger`, `threads`
+
+```bash
+ottermate ledger 5          # open resources by kind, and the five open longest
+ottermate threads 2000      # every native thread's cycles over two seconds, with the JVM's state
+```
+
+`ledger` needs the probe (a driven run has it) and says `bytes=-`: the ledger counts resources, it does not size them.
+`threads` needs cycle counters, which only Windows has so far; elsewhere it answers `err threads needs cycle counters`.
+A real run of both is in [automation.md](../reference/automation.md) §5, *Domain snapshots*.
+
 ### Reading the declared bus graph
 
 `bus graph` prints the message graph the program declared: its components, each `@Subscribe` mailbox and its topic,

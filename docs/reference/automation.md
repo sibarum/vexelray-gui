@@ -730,6 +730,48 @@ ok n=10 watch_ms=100 earned=1,1,1,1,1,1,1,1,1,1 drawn=0,0,0,0,0,0,0,0,0,0 latenc
 Unfocused, the loop did not run once in five seconds; under simulated focus it ran the idle floor's five updates a
 second and drew none of them; each bare wake bought one pass and no draw, a third of a millisecond after it.
 
+#### Domain snapshots: `ledger`, `threads`
+
+The flight recorder's per-domain verbs land as their upstream hooks do ([flight-recorder.md](../plans/flight-recorder.md)
+§5, §8). Two have (`DomainVerbs`); `bus`, `kron`, `gpu` and `heap` still answer `err not available yet: ...`, and
+`hello`'s `domain` line says which are there.
+
+- **`ledger [n]`** reads atchung-probe's open/close ledger while the process runs (`Probe.ledger`, `LedgerSnapshot`):
+  each kind's `opened`, `closed` and `live` since the probe started, then the `n` (10, at most 1000) longest-open
+  resources with their lane, thread, when they were opened on the probe's clock and their age. The ledger exists only
+  while the probe is on, and records no sizes, so the reply says `bytes=-` rather than print a zero. A kind whose
+  `live` grows across two readings of the same workload is the leak.
+- **`threads [ms]`** samples every native thread's cycles over `ms` (1000, at most 60000) through `ProcessCpu`, as
+  `meter` does, with `core_pct_est` per thread and, for a Java thread whose name is unique, the JVM's state
+  (`RUNNABLE`, `WAITING`, ...; `-` for a runtime or driver thread). Forty rows, most cycles first, then `more=`. The
+  lane column the plan names needs vexelray-framework's lane gauges, which this socket cannot see, so the reply ends
+  with an `unknown lane` line instead.
+
+A real run against the gui demo, two seconds after start:
+
+```
+$ ottermate ledger 5
+ok kinds=7 kinds_live=7 live=16 oldest=5 more=11 over=since_probe_start bytes=- (the ledger records no sizes)
+kind                opened  closed  live
+AtlasTexture        10      0       10
+BoundStorageBuffer  1       0       1
+DxgiPresenter       1       0       1
+...
+seq  opened   age_s  lane  thread  kind
+1    +2.451s  2.0    gpu   main    AtlasTexture
+...
+$ ottermate threads 1000
+ok ms=1050 threads=79 spent=23 cycles=3.56e8 cpu_core_pct_est=11.76 more=39
+thread  cycles  core_pct_est  state          name
+23844   1.40e8  4.62          RUNNABLE       vexelray-automation-1
+24708   6.07e7  2.01          -              JVMCI-native CompilerThread1
+14544   2.02e7  0.67          -              (unnamed)
+...
+11968   4.42e5  0.01          TIMED_WAITING  vexelray-caret-blink
+...
+unknown lane (vexelray-framework's lane gauges are not on this socket)
+```
+
 ### The protocol
 
 One command per line in; one reply out, terminated by a line containing only `.`. Replies begin `ok` or `err`,
@@ -780,7 +822,9 @@ whether the run succeeded.
 | `meter start\|read\|stop\|<ms>` | A window over the frame loop's counters: passes, draws, presented gaps, parks by kind, wakes, focus, and CPU by native thread from cycle counters. See *The loop's counters* above. |
 | `wake [n]` | `n` (10) bare wakes, each while the loop is parked: passes and draws each earned in 100 ms, and the latency to the pass it began. |
 | `focus loop [on\|off\|os]` | Read, or simulate, what the loop believes about focus (the idle floor only); lapses when the connection closes. |
-| `bus`, `kron`, `gpu`, `ledger`, `threads`, `heap`, `diagnose` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
+| `ledger [n]` | The probe's open/close ledger: each kind's opened, closed and live counts since the probe started, then the `n` (10) longest-open resources with lane, thread and age. No sizes: the ledger records none. See *Domain snapshots* above. |
+| `threads [ms]` | Every native thread: cycles over a sample of `ms` (1000), an estimated share of a core, and the JVM's state for a Java thread. See *Domain snapshots* above. |
+| `bus`, `kron`, `gpu`, `heap`, `diagnose` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
 | `recorder` | The flight recorder: rows held, the span they cover, loss, row rate, frame range, lanes on. See *The flight recorder* below. |
 | `rows [--lane L] [--kind K] [--thread T] [--grep S] [--frame N] [n]` | The last `n` (50) matching rows from the ring, as correlation-log lines with the frame stamp last. |
 | `gaps [ms]` | Silences between frames of `ms` (100) or more, each judged against the park before it — `csvview --gaps` over the ring. |

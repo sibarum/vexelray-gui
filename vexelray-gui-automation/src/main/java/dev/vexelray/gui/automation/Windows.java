@@ -175,7 +175,8 @@ public final class Windows implements Commands {
         if (LoopVerbs.owns(verb, rest(line))) {
             return LoopVerbs.needs(verb);
         }
-        if (RecorderVerbs.owns(verb) || verb.equals("stream") || verb.equals("replay") || Domains.owns(verb)) {
+        if (RecorderVerbs.owns(verb) || verb.equals("stream") || verb.equals("replay") || Domains.owns(verb)
+                || DomainVerbs.owns(verb)) {
             return Capability.DIAGNOSTICS;
         }
         return Automation.verbNeeds(verb);
@@ -218,7 +219,9 @@ public final class Windows implements Commands {
                 + " lost_total=" + r.lost() + " frame_stamp=" + (r.stamped() ? "yes" : "no")));
         lines.add("domain  loop=" + (counters != null ? "yes" : "no") + " recorder=" + (r != null ? "yes" : "no")
                 + " stream=" + (r != null ? "text" : "no") + " bus.hear=" + hearing.word()
-                + " bus.graph=" + (BusGraph.text().isPresent() ? "yes" : "no") + loop.describe() + Domains.line());
+                + " bus.graph=" + (BusGraph.text().isPresent() ? "yes" : "no") + loop.describe()
+                + " ledger=" + (sibarum.probe.Probe.ON ? "yes" : "no(probe off)")
+                + " threads=" + (LoopVerbs.cpu().cpu() != null ? "yes" : "no") + Domains.line());
         return lines;
     }
 
@@ -262,6 +265,9 @@ public final class Windows implements Commands {
             if (LoopVerbs.owns(verb, rest)) {
                 return loop.answer(verb, rest);
             }
+            if (DomainVerbs.owns(verb)) {
+                return DomainVerbs.answer(verb, rest);
+            }
             if (Domains.owns(verb)) {
                 return Domains.answer(verb);
             }
@@ -290,7 +296,7 @@ public final class Windows implements Commands {
                 reply = reply + loop.focusField();
             }
             return verb.equals("help") ? reply + "\n" + HELP + "\n" + Hearing.HELP + "\n" + RecorderVerbs.HELP
-                    + "\n" + LoopVerbs.HELP : reply;
+                    + "\n" + LoopVerbs.HELP + "\n" + DomainVerbs.HELP : reply;
         } catch (RuntimeException e) {
             return "err " + e.getClass().getSimpleName() + ": " + e.getMessage();
         }

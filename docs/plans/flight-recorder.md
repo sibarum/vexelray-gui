@@ -1,6 +1,6 @@
 # Flight recorder: the automation socket as an instrument panel
 
-Status: **In progress. §9 steps 1–5 landed 2026-10-17: the live sink (atchung), `LoopCounters`, the recorder and its verbs, many observers and one hand, and both forms of the stream (5a text, 5b the Inspector link over elektro-Q). Step 6 (meter.md's verbs) landed 2026-11-20 but for retiring the witness; steps 7–9 remain.** This plan extends the automation socket
+Status: **In progress. §9 steps 1–5 landed 2026-10-17: the live sink (atchung), `LoopCounters`, the recorder and its verbs, many observers and one hand, and both forms of the stream (5a text, 5b the Inspector link over elektro-Q). Step 6 (meter.md's verbs) landed 2026-11-20 but for retiring the witness; step 7 in part (`ledger`, `threads`; `bus`, `kron`, `gpu`, `heap` wait for their hooks); steps 8–9 remain.** This plan extends the automation socket
 ([automation.md](../reference/automation.md)) so a running application can report what its frame loop, bus, clock,
 GPU and threads are doing, both to a person and to an agent. It is the first step on the
 [Inspector](../../../vexelray-inspector/docs/roadmap.md) roadmap. It folds in [meter.md](meter.md): that plan's
@@ -355,6 +355,17 @@ actions appear in the recorder, in the stream and in the Inspector, in order wit
    (vexelray-inspector docs/bus-circuit.md). It needs no registry or tap, so `hello` lists it on its own as
    `bus.graph=yes|no`. `bus` itself stays `missing` until the registry and tap land. See automation.md §5, *The
    declared bus graph*.
+
+   **`ledger` and `threads` landed 2026-11-20** (`DomainVerbs`, protocol 1.4; automation.md §5, *Domain snapshots*).
+   `ledger` reads atchung `fd17c72`'s `Probe.ledger`, a public `LedgerSnapshot` of the ledger. The ledger records
+   no sizes, so the plan's "with sizes" is not met: the reply says `bytes=-`, and sizing would mean every
+   `Probe.opened` call site passing one. Counts are since the probe started, not "opened-minus-closed over the
+   span": the ledger is kept beside the ring, not in it. `threads` samples `ProcessCpu` over `[ms]` and joins each
+   Java thread's state by its (unique) name. Its lane column needs vexelray-framework's lane gauges, which this
+   repo cannot see, so it prints an `unknown lane` line. **Not landed, each waiting for its hook:** `bus` (the
+   atchung topic registry and tap, todo.md §6.12), `kron` (a kronometer snapshot), `gpu` (presenter statistics,
+   which need the DXGI and Vulkan presenters to keep them) and `heap` (the Q5 spike). None of those hooks exists in
+   its repository yet, and each is a change of its own there.
 8. **`diagnose`.**
 9. **`help --schema`.** An `ottermate mcp` adapter only if §7's condition is met.
 

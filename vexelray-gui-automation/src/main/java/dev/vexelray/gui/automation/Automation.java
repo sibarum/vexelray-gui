@@ -1654,7 +1654,7 @@ public final class Automation implements Commands {
         return box.overflowX() ? " scrolls x" : box.overflowY() ? " scrolls y" : "";
     }
 
-    private static final String HELP = String.join("\n", List.of(
+    static final String HELP = String.join("\n", List.of(
             "ok",
             "tree                     the addressable tree: ref, role, name, box",
             "find <text>              refs whose role, name or landmark matches",

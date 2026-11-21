@@ -466,6 +466,16 @@ not just believed. Findings are `ok`: a script that wants a finding to fail it g
 that cannot run yet are listed as `unavailable:` with what they wait for. A real run is in
 [automation.md](../reference/automation.md) §5, *`diagnose`*.
 
+### What a verb takes and answers: `help <verb>`, `help --schema`
+
+```bash
+ottermate help wake            # its forms, reply keys, whether it reads or acts, and what it needs
+ottermate help --schema        # every verb as one line of JSON, to generate tool definitions from
+```
+
+The keys `help <verb>` lists are the ones to assert on. A real run is in
+[automation.md](../reference/automation.md) §5, *Describing itself*.
+
 ### What is open, and whose threads are busy: `ledger`, `threads`
 
 ```bash

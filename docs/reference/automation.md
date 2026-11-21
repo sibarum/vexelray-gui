@@ -810,6 +810,31 @@ rule    mailbox-growth unavailable: needs the atchung topic registry and tap (th
 rule    resource-leak threshold=3
 ```
 
+#### Describing itself: `help <verb>`, `help --schema`
+
+`help <verb>` gives one verb's forms, what it means, whether it reads or acts, the capability it needs and, for a verb
+whose first reply line is `key=value` pairs, those keys. `help --schema` gives every verb as one line of JSON (JSON
+Lines after an `ok verbs=<n> format=jsonl` line), from which an adapter can generate tool definitions
+([flight-recorder.md](../plans/flight-recorder.md) §7). Both are answered by the server (`Schema`), so they need no
+window. **The help text is the source**: forms and meanings are read from the same `HELP` lines `help` prints, so the
+two cannot disagree; `needs` is the answer the server enforces (`Windows.lineNeeds`); `reply` lists keys only for the
+instrument verbs and says `"text"` for the rest. A real run against the gui demo:
+
+```
+$ ottermate help meter
+ok verb=meter does=reads needs=diagnostics reply=ms,meter,focus,probe,log,iterations,drawn,presented,gaps,gap_median_us,gap_p99_us,gap_max_us,wakes,coalesced,parks,cycles,cpu_core_pct_est,nominal_mhz,threads,more,cpu,cpu_missing
+form    meter start|read|stop
+form    meter <ms>
+means   a window over the frame loop: passes, draws, gaps, parks by kind, wakes, CPU; start, wait ms (at most 600000) on the driver's thread, stop
+$ ottermate help --schema
+ok verbs=51 format=jsonl
+{"verb":"tree","forms":["tree"],"does":"reads","needs":"control","reply":"text","means":"the addressable tree: ref, role, name, box"}
+...
+{"verb":"wake","forms":["wake [n]"],"does":"reads","needs":"diagnostics","reply":["n","watch_ms","earned","drawn","latency_median_us","latency_p95_us","latency_max_us"],"means":"n (10, at most 100) bare wakes, each while the loop is parked: what each earned in the 100 ms after it, and its latency to the pass it began"}
+{"verb":"focus","forms":["focus loop [on|off|os]"],"does":"acts","needs":"control","reply":["focus","override"],"means":"read, or simulate, what the loop believes about focus (the idle floor only)"}
+...
+```
+
 ### The protocol
 
 One command per line in; one reply out, terminated by a line containing only `.`. Replies begin `ok` or `err`,
@@ -871,6 +896,7 @@ whether the run succeeded.
 | `why <frame>` | One frame explained: what woke it, time per stage, layout passes, bus traffic, the park after; ends with a `see` line. |
 | `stream [lanes\|all] [from <seq>] [for <ms>]` | The rows as the recorder takes them, written as they happen: correlation-log lines with the frame stamp, `# lost` and `# idle` lines between, `# end` last. Without `for`, until any line arrives. See *Streaming the ring* above. |
 | `help`, `quit` | The list; and end the session. |
+| `help <verb>`, `help --schema` | One verb's forms, reply fields, whether it reads or acts and the capability it needs; or every verb as one line of JSON. See *Describing itself* above. |
 
 **Two ways to name a node, and the difference is durability.** A **ref** is a node id: minted per run, resolved
 to a box at the moment of acting — never a coordinate read a frame earlier, which is the classic automation

@@ -73,15 +73,16 @@ public final class AutomationServer implements AutoCloseable {
      * before, which refuses a major it does not know rather than guessing. {@code hello} and the discovery file
      * both report it. {@code ottermate} restates the major it speaks, as it restates {@link #DEFAULT_PORT}.
      */
-    public static final String PROTOCOL = "1.5";
+    public static final String PROTOCOL = "1.6";
 
     /** How long a refused connection is answered before it is closed, if it does not close first. */
     private static final int REFUSED_LINGER_MS = 5_000;
 
-    private static final String HAND_HELP = String.join("\n",
+    static final String HAND_HELP = String.join("\n",
             "hand                     who holds the hand (drives input), and which connection this is",
             "hand take | release      take the hand if it is free, or let it go (closing the connection also lets go)",
-            "hello                    the protocol version, this process, and what it offers now");
+            "hello                    the protocol version, this process, and what it offers now",
+            "help [verb | --schema]   this list; one verb's forms, reply fields and what it needs; every verb as JSON");
 
     private final Commands automation;
     private final int cap;
@@ -387,6 +388,9 @@ public final class AutomationServer implements AutoCloseable {
         String verb = parts[0].toLowerCase(Locale.ROOT);
         if (verb.equals("hello")) {
             return hello(c);
+        }
+        if (verb.equals("help") && parts.length > 1 && !parts[1].isBlank()) {
+            return Schema.answer(parts[1]);
         }
         if (verb.equals("help")) {
             return c.session.command(line) + "\n" + HAND_HELP + "\nthis socket serves " + Capability.words(serves)

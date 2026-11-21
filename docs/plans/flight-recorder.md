@@ -1,6 +1,6 @@
 # Flight recorder: the automation socket as an instrument panel
 
-Status: **In progress. §9 steps 1–5 landed 2026-10-17: the live sink (atchung), `LoopCounters`, the recorder and its verbs, many observers and one hand, and both forms of the stream (5a text, 5b the Inspector link over elektro-Q). Step 6 (meter.md's verbs) landed 2026-11-20 but for retiring the witness; step 7 in part (`ledger`, `threads`; `bus`, `kron`, `gpu`, `heap` wait for their hooks); step 8 (`diagnose`) 2026-11-20; step 9 remains.** This plan extends the automation socket
+Status: **In progress. §9 steps 1–5 landed 2026-10-17: the live sink (atchung), `LoopCounters`, the recorder and its verbs, many observers and one hand, and both forms of the stream (5a text, 5b the Inspector link over elektro-Q). Step 6 (meter.md's verbs) landed 2026-11-20 but for retiring the witness; step 7 in part (`ledger`, `threads`; `bus`, `kron`, `gpu`, `heap` wait for their hooks); step 8 (`diagnose`) 2026-11-20; step 9 (`help --schema`, no MCP adapter) 2026-11-20.** This plan extends the automation socket
 ([automation.md](../reference/automation.md)) so a running application can report what its frame loop, bus, clock,
 GPU and threads are doing, both to a person and to an agent. It is the first step on the
 [Inspector](../../../vexelray-inspector/docs/roadmap.md) roadmap. It folds in [meter.md](meter.md): that plan's
@@ -376,7 +376,13 @@ actions appear in the recorder, in the stream and in the Inspector, in order wit
    meet frame-over-budget, and the wakes that only update meet wake-drew-nothing: since frame-loop.md step A an
    update without a draw is by design, so that rule counts wakes that bought no picture, which is a cost to look at,
    not a fault.
-9. **`help --schema`.** An `ottermate mcp` adapter only if §7's condition is met.
+9. **Landed 2026-11-20, without the adapter.** **`help --schema`.** An `ottermate mcp` adapter only if §7's condition is met.
+   As landed (`Schema`, protocol 1.6; automation.md §5, *Describing itself*): `help <verb>` and `help --schema`
+   (JSON Lines), answered by the server. Forms and meanings are parsed from the verbs' own `HELP` lines, so the schema
+   and `help` cannot drift apart; `needs` is the server's own check. Narrower than §5 asks: reply fields are listed
+   for the instrument verbs only (the rest say `"text"`), and units are carried in the key names rather than as a
+   field of their own. The `ottermate mcp` adapter is not built: §7's condition (an agent's experience with plain verbs
+   showing typed tools would help) has not been met, and that is the author's call.
 
 Each step updates [automation.md](../reference/automation.md) §5 and the ottermate guide's worked examples in the
 same change. Those examples are real runs, which the transcripts in this plan are not.

@@ -67,7 +67,7 @@ public final class Windows implements Commands {
     /** How often that wait looks. A first window takes seconds, so this is far inside what anybody notices. */
     private static final long FIRST_WINDOW_POLL_MS = 50;
 
-    private static final String HELP = String.join("\n",
+    static final String HELP = String.join("\n",
             "windows                  the open windows: number, name, size and view; * is the chosen one",
             "window <name|number>     choose the window the other commands act on (default: the main one)",
             "<verb> <window>/<landmark> ...",
@@ -171,6 +171,11 @@ public final class Windows implements Commands {
      */
     @Override
     public Capability needs(String line) {
+        return lineNeeds(line);
+    }
+
+    /** {@link #needs}, which depends on the line alone: also what {@code help --schema} says of each verb. */
+    static Capability lineNeeds(String line) {
         String verb = (line == null ? "" : line.trim()).split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
         if (LoopVerbs.owns(verb, rest(line))) {
             return LoopVerbs.needs(verb);

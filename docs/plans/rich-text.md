@@ -151,6 +151,23 @@ can hold (bold, italic, underline, colour, background) and drops everything else
 Done when: copying a styled range and pasting it into a second field reproduces its spans; pasting into a plain-text
 target (Notepad, a terminal) gives the plain text; and a paste from a browser keeps bold, italic and colour.
 
+**Status: landed 2026-11-21; the two checks against other applications are unrun.** Tactroller (`96ca2b2`):
+`ClipboardBackend.setFormats(text, html)` and `getHtml()` (defaults: text alone), passed on by `Clipboard`; Windows
+writes `CF_UNICODETEXT` and the registered `"HTML Format"` in one open, with `CfHtml` building the header's UTF-8 byte
+offsets and reading the marked fragment back (`CfHtmlTest`); X11 offers and asks for `text/html` (compiled, never run:
+there is no X server here). GUI: `TextClipboard.Clip(plain, html)` with `clip()` and `set(Clip)` as defaults over
+`get`/`set`, so every existing implementation is untouched; the demo's tactroller adapter carries both.
+`SpanHtml.write` is the framework's writer (one element per run; colours as the theme draws them now; an effect as
+`data-effect`), `SpanHtml.read` the default `ClipReader.SPANS` (bold, italic, underline, colour, background, and the
+`data-effect` key back, which is a span attribute too; everything else dropped), `ClipReader.PLAIN` the text alone,
+installed per field with `TextField.clipReader`. Ctrl+C writes both formats when the selection has formatting,
+Ctrl+Shift+C (`TextField.COPY_PLAIN`, a `FOCUSED` claim an application rebinds by releasing it) the text alone; a paste
+is one undo entry with its spans laid over it. `RichClipboardTest` (copy into a second field reproduces the spans; undo
+takes them with the text) and `SpanHtmlTest` (a browser-shaped fragment keeps bold, italic and colour) are the gate here.
+`SpanHtml` mints the colours a pasted document names, and is on `PaletteGuardTest`'s list for it, as `ColorPicker` is.
+Unrun, at the desk: Notepad and a terminal getting the text from the demo's Ctrl+C, and a paste from a browser into
+the demo (writing the real clipboard from a test would overwrite the person's).
+
 ## 4. The WYSIWYG field
 
 Editing is the existing `readOnly(false)` field. What it lacks is formatting as edits.

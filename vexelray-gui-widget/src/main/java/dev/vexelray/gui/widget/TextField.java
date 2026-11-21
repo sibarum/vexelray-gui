@@ -6,6 +6,7 @@ import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.ScrollAxes;
+import dev.vexelray.gui.core.TextClipboard;
 import dev.vexelray.gui.core.edit.Change;
 import dev.vexelray.gui.core.edit.History;
 import dev.vexelray.gui.core.edit.Target;
@@ -25,6 +26,7 @@ import dev.vexelray.gui.core.nav.Address;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Shape;
+import dev.vexelray.gui.core.text.ClipReader;
 import dev.vexelray.gui.core.text.Document;
 import dev.vexelray.gui.core.text.Edit;
 import dev.vexelray.gui.core.text.Link;
@@ -365,6 +367,7 @@ public final class TextField implements AutoCloseable {
         Seams.of(gui).claim(node, Shortcut.of(Key.Z, Modifier.CONTROL), ClaimScope.FOCUSED, this::undo);
         Seams.of(gui).claim(node, Shortcut.of(Key.Z, Modifier.CONTROL, Modifier.SHIFT), ClaimScope.FOCUSED, this::redo);
         Seams.of(gui).claim(node, Shortcut.of(Key.Y, Modifier.CONTROL), ClaimScope.FOCUSED, this::redo);
+        Seams.of(gui).claim(node, COPY_PLAIN, ClaimScope.FOCUSED, this::copyPlain);
 
         // Clipboard actions on the right button, and a presenter to show them: a field with no menu is a field
         // that answers the keyboard and not the mouse, which is not a decision an application should have to make.
@@ -1584,39 +1587,101 @@ public final class TextField implements AutoCloseable {
 
     // --- clipboard (I/O kept off the commit) ---
 
+    /**
+     * Ctrl+C: the selection as text and, when any span is over it, as HTML beside it (docs/plans/rich-text.md §3), so a
+     * rich editor keeps its formatting and a terminal gets the text.
+     */
     private void copy() {
-        String sel = document.value().selectedText();
-        if (!sel.isEmpty()) {
-            gui.clipboard().set(sel);
+        TextClipboard.Clip clip = selectionClip(true);
+        if (clip != null) {
+            gui.clipboard().set(clip);
         }
+    }
+
+    /** Ctrl+Shift+C ({@link #COPY_PLAIN}): the selection as text alone. */
+    private void copyPlain() {
+        TextClipboard.Clip clip = selectionClip(false);
+        if (clip != null) {
+            gui.clipboard().set(clip);
+        }
+    }
+
+    /** The selection as a clip, with its HTML when {@code formatted} and it has formatting; null when empty. */
+    private TextClipboard.Clip selectionClip(boolean formatted) {
+        Document d = document.value();
+        String sel = d.selectedText();
+        if (sel.isEmpty()) {
+            return null;
+        }
+        int lo = d.selectionStart();
+        int hi = d.selectionEnd();
+        boolean styled = false;
+        for (Span sp : d.spans()) {
+            styled |= sp.start() < hi && sp.end() > lo;
+        }
+        return new TextClipboard.Clip(sel, formatted && styled
+                ? dev.vexelray.gui.core.text.SpanHtml.write(d.text(), lo, hi, d.spans(), gui.theme()) : null);
     }
 
     private void cut() {
         if (readOnly) {
             return;
         }
-        String sel = document.value().selectedText();
-        if (sel.isEmpty()) {
+        TextClipboard.Clip clip = selectionClip(true);
+        if (clip == null) {
             return;
         }
-        gui.clipboard().set(sel);
+        gui.clipboard().set(clip);
         apply(new Edit.Insert(""), true);   // Insert("") over a selection deletes it
     }
 
+    /**
+     * Ctrl+V: what {@link #clipReader} makes of the clipboard, its text inserted as one undo entry and its spans laid
+     * over what was inserted.
+     */
     private void paste() {
         if (readOnly) {
             return;
         }
-        String clip = gui.clipboard().get();
+        ClipReader.Pasted pasted = clipReader.read(gui.clipboard().clip());
+        String clip = pasted.text();
         if (clip == null || clip.isEmpty()) {
             return;
         }
-        // A single-line field flattens embedded newlines; a multiline one keeps them (normalising CRLF first).
+        // A single-line field flattens embedded newlines; a multiline one keeps them (normalising CRLF first). Spans
+        // come only with text the reader made, which has no CR, so their offsets survive both.
         String insert = multiline
                 ? clip.replace("\r\n", "\n").replace('\r', '\n')
                 : clip.replace('\n', ' ').replace('\r', ' ');
+        int at = document.value().selectionStart();
         apply(new Edit.Insert(insert), true);   // a paste is its own undo entry, never merged with typing
+        if (!pasted.spans().isEmpty() && insert.length() == clip.length()) {
+            List<Span> next = new ArrayList<>(document.value().spans());
+            for (Span sp : pasted.spans()) {
+                next.add(new Span(sp.start() + at, sp.end() + at, sp.fg(), sp.bg(), sp.underline(), sp.weight(),
+                        sp.slope(), sp.effect()));
+            }
+            document.commit(commit, new Edit.SetSpans(next));
+            published();
+        }
     }
+
+    /**
+     * Read pastes through {@code reader}: {@link ClipReader#SPANS} (the default) keeps what spans can hold of a copy's
+     * HTML, {@link ClipReader#PLAIN} takes the text alone, and an application's own parser can keep more.
+     */
+    public TextField clipReader(ClipReader reader) {
+        this.clipReader = reader == null ? ClipReader.SPANS : reader;
+        return this;
+    }
+
+    private volatile ClipReader clipReader = ClipReader.SPANS;
+
+    /**
+     * Copy without formatting: claimed while the field has focus, so an application rebinds it by releasing this claim
+     * on {@link #node()} ({@code gui.releaseClaim}) and claiming its own chord.
+     */
+    public static final Shortcut COPY_PLAIN = Shortcut.of(Key.C, Modifier.CONTROL, Modifier.SHIFT);
 
     // --- commit + history ---
 

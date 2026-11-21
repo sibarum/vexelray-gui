@@ -40,7 +40,11 @@ class PaletteGuardTest {
             // a light theme would repaint the ramp and the ramp would then be lying about what it depicts. The
             // marker is the same argument in physics rather than in semantics: it has to read against every
             // colour the square can show, which is a constraint no palette can satisfy and none should try to.
-            "dev/vexelray/gui/widget/ColorPicker");
+            "dev/vexelray/gui/widget/ColorPicker",
+            // The default paste reader (rich-text.md §3): the colours it mints are the ones a pasted document names in
+            // its CSS, which are that document's content and mean themselves in every theme, as a swatch's do. It
+            // decides no look; the theme still draws everything the field itself wears.
+            "dev/vexelray/gui/core/text/SpanHtml");
 
     @Test
     void noFrameworkClassMintsItsOwnColour() {

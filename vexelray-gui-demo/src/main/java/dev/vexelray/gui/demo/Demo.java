@@ -480,6 +480,26 @@ public final class Demo {
                         // Best effort — a transient clipboard failure just drops the copy.
                     }
                 }
+
+                // The HTML beside the text (rich-text.md §3): a styled copy pastes into a browser or Word with its
+                // formatting, and into Notepad as text.
+                @Override
+                public Clip clip() {
+                    try {
+                        return new Clip(clip.getText().orElse(""), clip.getHtml().orElse(null));
+                    } catch (ClipboardException e) {
+                        return Clip.plain("");
+                    }
+                }
+
+                @Override
+                public void set(Clip c) {
+                    try {
+                        clip.setFormats(c.plain(), c.html());
+                    } catch (ClipboardException e) {
+                        // Best effort, as above.
+                    }
+                }
             });
             return clip;
         } catch (ClipboardException e) {

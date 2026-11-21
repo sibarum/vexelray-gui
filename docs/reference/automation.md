@@ -853,6 +853,34 @@ ok verbs=51 format=jsonl
 ...
 ```
 
+#### Capturing the last stretch of time: `capture`, `captured`
+
+`capture [reach_ms] [note]` does what the `debug.capture` chord does ([export.md](../plans/export.md), *Capture*):
+it writes a `capture` mark on the app lane (the span's end), freezes the ring's rows from the mark less `reach_ms`
+(30000, at most 600000) up to the mark into a recorder of their own (`Recorder.freeze`, column copies, frame stamps
+and causes kept), and takes this window's `tree` at that moment. Nothing written afterwards can lap the frozen span,
+and every ring query answers on it as on the ring. One capture per process, shared by every connection; a second
+replaces the first and says `replaced=yes`. `captured` says what it holds without taking one. Both are diagnostics.
+
+The reply: `capture=<n>`, `rows`, the span read (`over=`, `lost=`), `mark`, `reach_ms`, `cut_ms` (how much of the
+reach the ring had already lost: non-zero only once it has wrapped), `frames`, `window`, `tree_lines`, `note`. A real
+run against the gui demo, the verb and then the chord:
+
+```
+> capture 5000 by the verb
+ok capture=1 rows=35704 over=+2.920s..+4.651s lost=0 mark=+4.651s reach_ms=5000 cut_ms=0 frames=17 window=main tree_lines=1427 note=by_the_verb replaced=no
+> key CTRL+SHIFT+E
+ok LEFT_CONTROL+LEFT_SHIFT+E
+...
+> captured
+ok capture=2 rows=36201 over=+2.920s..+4.736s lost=0 mark=+4.736s reach_ms=30000 cut_ms=0 frames=17 window=main tree_lines=1427 note=chord replaced=no
+```
+
+**The chord is the host's to declare**, in a debug run only: `Windows.capture(reachMs, note)` is what it calls.
+The gui demo declares `debug.capture` (Ctrl+Shift+E) when its launch asked for a socket and the recorder is on, and
+copies on a thread of its own, so the capture lands a moment after the key (as above, `captured` after a `settle`
+can still see the previous one). vexelray-framework's debug run does not declare it yet.
+
 ### The protocol
 
 One command per line in; one reply out, terminated by a line containing only `.`. Replies begin `ok` or `err`,
@@ -913,6 +941,7 @@ whether the run succeeded.
 | `frames [last N \| worst N \| since <mark>]` | One line per frame: start, time taken, slowest stage, what woke it, drawn, presented, park. Default `last 20`. |
 | `why <frame>` | One frame explained: what woke it, time per stage, layout passes, bus traffic, the park after; ends with a `see` line. |
 | `stream [lanes\|all] [from <seq>] [for <ms>]` | The rows as the recorder takes them, written as they happen: correlation-log lines with the frame stamp, `# lost` and `# idle` lines between, `# end` last. Without `for`, until any line arrives. See *Streaming the ring* above. |
+| `capture [reach_ms] [note]`, `captured` | Freeze the last `reach_ms` (30000) of the ring and this window's tree, as the `debug.capture` chord does; say what the capture holds. See *Capturing the last stretch of time* above. |
 | `help`, `quit` | The list; and end the session. |
 | `help <verb>`, `help --schema` | One verb's forms, reply fields, whether it reads or acts and the capability it needs; or every verb as one line of JSON. See *Describing itself* above. |
 

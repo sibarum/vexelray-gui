@@ -238,6 +238,76 @@ public final class Recorder implements LiveSink, AutoCloseable {
         return into;
     }
 
+    // --- freezing: a span copied out, so nothing written afterwards can lap it ---------------------------------
+
+    /**
+     * Copy every row held from the one written at or after {@code fromMonoNs} up to ring position {@code to}
+     * (exclusive) into a recorder of its own, which nothing feeds and nothing laps: a capture's span
+     * (docs/plans/export.md, *Capture*). Rows keep their frame stamps and causes, so every query answers on the copy
+     * as it would have on the ring. Column copies, nothing encoded. Any thread; it never blocks the writer.
+     *
+     * <p>Rows the writer laps while they are being copied are simply not in the copy, and the copy's own span says
+     * where it starts; a caller compares that with {@code fromMonoNs} to say how much of the reach was already gone.
+     */
+    public Recorder freeze(long fromMonoNs, long to) {
+        Rows buf = new Rows();
+        long count = 0;
+        long p = oldest();
+        while (p < to) {
+            read(p, buf);
+            if (buf.size() == 0) {
+                break;
+            }
+            for (int i = 0; i < buf.size() && buf.first() + i < to; i++) {
+                if (buf.monoNanos(i) >= fromMonoNs) {
+                    count++;
+                }
+            }
+            p = buf.next();
+        }
+        Recorder copy = new Recorder((int) Math.max(2, Math.min(count, 1 << 30)),
+                stamped ? () -> 0L : NO_FRAMES);
+        p = oldest();
+        while (p < to) {
+            read(p, buf);
+            if (buf.size() == 0) {
+                break;
+            }
+            for (int i = 0; i < buf.size() && buf.first() + i < to; i++) {
+                if (buf.monoNanos(i) >= fromMonoNs) {
+                    copy.put(buf, i);
+                }
+            }
+            p = buf.next();
+        }
+        return copy;
+    }
+
+    /** One row copied as it was, frame stamp included: only {@link #freeze}'s copy, which nothing else writes. */
+    private void put(Rows src, int k) {
+        long seq = src.seq(k);
+        if (lastSeq != 0 && seq != lastSeq + 1) {
+            LOST.setRelease(this, (long) LOST.get(this) + Math.max(0L, seq - lastSeq - 1));
+        }
+        lastSeq = seq;
+        long p = (long) PUBLISHED.get(this);
+        if (p >= capacity) {
+            return;     // more rows arrived between the count and the copy than were counted; the span says so
+        }
+        CLAIMED.setOpaque(this, p + 1);
+        int i = (int) (p & mask);
+        seqs[i] = seq;
+        monos[i] = src.monoNanos(k);
+        walls[i] = src.wallNanos(k);
+        stamps[i] = src.frame(k);
+        causes[i] = src.cause(k);
+        threads[i] = src.thread(k);
+        lanes[i] = src.laneOf(k);
+        kinds[i] = src.kind(k);
+        details[i] = src.detail(k);
+        PUBLISHED.setRelease(this, p + 1);
+    }
+
     /** The position the next row will be written at; rows {@code [oldest(), published())} are held. */
     public long published() {
         return (long) PUBLISHED.getAcquire(this);

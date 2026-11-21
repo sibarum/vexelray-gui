@@ -5,6 +5,7 @@ import dev.vexelray.gui.core.WindowControls;
 import dev.vexelray.gui.core.app.LoopCounters;
 import dev.vexelray.gui.core.app.WindowView;
 import dev.vexelray.gui.core.nav.Address;
+import dev.vexelray.gui.recorder.Capture;
 import dev.vexelray.gui.recorder.Recorder;
 
 import java.util.ArrayList;
@@ -92,6 +93,8 @@ public final class Windows implements Commands {
     private final AtomicBoolean seenWindow;
     /** The topics the program lets a script hear, shared by every session: the bus is the program's. */
     private final Hearing hearing;
+    /** The capture every session shares, as the ring it is frozen from (export.md, *Capture*). */
+    private final Captures captures;
     private volatile Gui chosen;
 
     public Windows(Supplier<List<WindowView>> source) {
@@ -123,6 +126,7 @@ public final class Windows implements Commands {
     public Windows(Supplier<List<WindowView>> source, Timeline timeline, LoopCounters counters, Hearing hearing) {
         this.source = java.util.Objects.requireNonNull(source, "source");
         this.hearing = java.util.Objects.requireNonNull(hearing, "hearing");
+        this.captures = new Captures();
         this.timeline = timeline == null ? Timeline.NONE : timeline;
         this.drivers = new IdentityHashMap<>();
         this.counters = counters;
@@ -141,6 +145,7 @@ public final class Windows implements Commands {
         this.ring = shared.ring;
         this.seenWindow = shared.seenWindow;
         this.hearing = shared.hearing;
+        this.captures = shared.captures;
     }
 
     /** The loop's counters this registry was handed, or {@code null}. */
@@ -181,6 +186,7 @@ public final class Windows implements Commands {
             return LoopVerbs.needs(verb);
         }
         if (RecorderVerbs.owns(verb) || verb.equals("stream") || verb.equals("replay") || Domains.owns(verb)
+                || verb.equals("capture") || verb.equals("captured")
                 || DomainVerbs.owns(verb)) {
             return Capability.DIAGNOSTICS;
         }
@@ -276,6 +282,12 @@ public final class Windows implements Commands {
             if (Domains.owns(verb)) {
                 return Domains.answer(verb);
             }
+            // The capture is the process's: what it holds, and the export written from it, need no window.
+            if (verb.equals("captured")) {
+                Capture c = captures.last();
+                return c == null ? "err nothing captured yet: capture takes one, as the debug.capture chord does"
+                        : Captures.describe(c, false);
+            }
             List<WindowView> open = firstWindows();
             synchronized (drivers) {
                 drivers.keySet().removeIf(gui -> open.stream().noneMatch(v -> v.gui() == gui));
@@ -296,12 +308,16 @@ public final class Windows implements Commands {
             if (target == null) {
                 return GONE;
             }
+            if (verb.equals("capture")) {
+                return capture(target, open, rest);
+            }
             String reply = driver(target).command(trimmed);
             if (verb.equals("size") && reply.startsWith("ok ")) {
                 reply = reply + loop.focusField();
             }
             return verb.equals("help") ? reply + "\n" + HELP + "\n" + Hearing.HELP + "\n" + RecorderVerbs.HELP
-                    + "\n" + LoopVerbs.HELP + "\n" + DomainVerbs.HELP : reply;
+                    + "\n" + LoopVerbs.HELP + "\n" + DomainVerbs.HELP + "\n" + Captures.HELP
+                    : reply;
         } catch (RuntimeException e) {
             return "err " + e.getClass().getSimpleName() + ": " + e.getMessage();
         }
@@ -391,6 +407,42 @@ public final class Windows implements Commands {
      * commands is the same tree with new controls, and a driver holding the old ones would photograph a window
      * that is gone.
      */
+    /**
+     * Capture the last {@code reachMs} of the ring and the main window's tree, as the {@code debug.capture} chord does
+     * (docs/plans/export.md, *Capture*): what a host calls from that chord. Answers as the {@code capture} verb.
+     */
+    public String capture(long reachMs, String note) {
+        List<WindowView> open = source.get();
+        WindowView main = open.stream().filter(WindowView::main).findFirst()
+                .orElse(open.isEmpty() ? null : open.get(0));
+        return capture(main, open, reachMs + " " + (note == null ? "" : note));
+    }
+
+    /** {@code capture [reach_ms] [note]}: freeze the span and {@code target}'s tree, replacing any capture before. */
+    private String capture(WindowView target, List<WindowView> open, String rest) {
+        Recorder r = ring.recorder();
+        if (r == null) {
+            return RecorderVerbs.OFF;
+        }
+        String[] words = rest.trim().isEmpty() ? new String[0] : rest.trim().split("\\s+", 2);
+        long reach = dev.vexelray.gui.recorder.Capture.DEFAULT_REACH_MS;
+        String note = "";
+        if (words.length > 0 && words[0].chars().allMatch(Character::isDigit) && words[0].length() < 10) {
+            reach = Long.parseLong(words[0]);
+            note = words.length > 1 ? words[1] : "";
+        } else if (words.length > 0) {
+            note = rest.trim();
+        }
+        if (reach < 1 || reach > 600_000) {
+            return "err capture reaches 1 to 600000 ms, not " + reach;
+        }
+        boolean replaced = captures.last() != null;
+        String name = target == null ? "-" : names(open).get(open.indexOf(target));
+        Capture c = captures.take(r, reach, note.isEmpty() ? "agent" : note, () -> java.util.Map.entry(name,
+                target == null ? "" : driver(target).command("tree")));
+        return Captures.describe(c, replaced);
+    }
+
     private Automation driver(WindowView view) {
         Gui gui = view.gui();
         synchronized (drivers) {

@@ -22,7 +22,7 @@ final class Schema {
 
     /** The help texts, in the order {@code help} prints them. */
     private static final List<String> SOURCES = List.of(Automation.HELP, Windows.HELP, Hearing.HELP,
-            RecorderVerbs.HELP, LoopVerbs.HELP, DomainVerbs.HELP, AutomationServer.HAND_HELP);
+            RecorderVerbs.HELP, LoopVerbs.HELP, DomainVerbs.HELP, Captures.HELP, AutomationServer.HAND_HELP);
 
     /** Verbs that change the application other than by input (input verbs are {@link Automation#driving}'s). */
     private static final Set<String> ACTS = Set.of("focus", "hand", "hide", "show", "record", "replay", "log",

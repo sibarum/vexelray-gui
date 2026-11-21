@@ -1,6 +1,6 @@
 # Capture and export: what just happened, in one file
 
-Status: **proposed 2026-10-23; step 1 (the mutation lane) done 2026-10-23; steps 2 (causes) and 3 (the layout cause in `why`) done 2026-11-20. Revised 2026-10-24: M2 is correlation
+Status: **proposed 2026-10-23; step 1 (the mutation lane) done 2026-10-23; steps 2 (causes), 3 (the layout cause in `why`) and 4 (the capture, but for the framework's chord) done 2026-11-20. Revised 2026-10-24: M2 is correlation
 IDs (atchung's [correlation.md](../../../atchung/docs/correlation.md)), and video is out.** Ctrl+Shift+E in a debug
 run captures the last stretch of time: its probe rows, the log lines of the same span and the tree as it was at
 that moment. The Inspector, or the application's own debug menu, exports what was captured as one zip that a person
@@ -216,6 +216,16 @@ Each step lands, and is useful, on its own.
    90475.t02.2 (timer)`.
 4. **The capture.** `debug.capture` in the keymap of a debug run, the mark, the frozen span and the tree. Verified
    by a test that captures, keeps writing past the ring's size, and still reads the whole span.
+   **Done 2026-11-20, but for the framework's chord and the Inspector's reach.** As built: `Recorder.freeze` copies
+   the span into a recorder of its own (stamps and causes kept, so every query runs on it unchanged), `Capture.take`
+   writes the mark, freezes, then takes the tree and says how much of the reach the ring had lost (`cut_ms`), and
+   `Windows.capture` keeps one per process for the `capture` and `captured` verbs (automation.md §5). The gui demo
+   declares `debug.capture` (Ctrl+Shift+E) in its debug run (a launch that asked for a socket) and copies on a thread of
+   its own; checked live, by the verb and by the chord. `RecorderTest.aFrozenSpanIsStillWholeAfterTheRingHasWrappedPastIt`
+   is the step's test. **Not done:** vexelray-framework's debug run does not declare the chord yet (that repository was
+   left alone: it calls `Windows.capture` from a keymap line, as the demo does); the reach is always the 30 s
+   setting, since the Inspector's tape reach is not known to the application; and the debug menu's span-beside-reach
+   readout is the framework's.
 5. **The export verb and the zip.** Verified by a test that exports a capture and reads `summary.md` back, and by
    the Inspector replaying `rows.csv`.
 6. **The Inspector:** pausing at the mark, narrowing with Shift+drag, *Export…*. This is the start of its M8.

@@ -118,4 +118,35 @@ class RecorderTest {
         // The test JVM runs without -Dprobe, so there is nothing to record and the verbs say how to start it.
         assertNull(Recorder.start(16, Recorder.NO_FRAMES));
     }
+
+    @Test
+    void aFrozenSpanIsStillWholeAfterTheRingHasWrappedPastIt() {
+        AtomicLong frame = new AtomicLong(1);
+        Recorder ring = new Recorder(64, frame::get);
+        for (long s = 1; s <= 100; s++) {
+            frame.set(s / 10);
+            r(ring, s);
+        }
+        // The last 40 rows: monos 610..1000 (seq*10).
+        Recorder frozen = ring.freeze(610, ring.published());
+        assertEquals(40, frozen.held());
+        assertTrue(frozen.stamped(), "the copy keeps the ring's frame stamps");
+        // Keep writing until the ring has gone round several times over the captured rows.
+        for (long s = 101; s <= 1_000; s++) {
+            r(ring, s);
+        }
+        assertTrue(ring.oldest() > 100, "the ring no longer holds any of them");
+        Rows rows = frozen.read(0, new Rows(64));
+        assertEquals(40, rows.size());
+        for (int i = 0; i < 40; i++) {
+            assertEquals(61 + i, rows.seq(i));
+            assertEquals((61 + i) / 10, rows.frame(i));
+            assertEquals(Long.toString(61 + i), rows.detail(i));
+        }
+        assertEquals(0, Queries.status(frozen).span().lost(), "nothing missing inside the span");
+    }
+
+    private static void r(Recorder r, long seq) {
+        write(r, seq);
+    }
 }

@@ -172,7 +172,9 @@ public final class Demo {
             shell.titleBar().controls(app.controls());   // the window exists now; point the chrome at it
             // The automation sockets, made now and switched on only if a setting asks; the button below shows them.
             // The gallery is wired by hand, so it has no restart into a debug run: that is the framework's.
-            Sockets driving = sockets(app, krono);
+            Windows windows = windows(app, krono);
+            Sockets driving = sockets(windows);
+            captureKey(gui, keys, windows);
             // The framework's tools in the caption: a screenshot that asks where to put it, the key bindings beside
             // it, and the sockets' lamps beside those. All opt-in — a bar has none until it is handed some.
             shell.titleBar().instruments(java.util.List.of(
@@ -254,6 +256,36 @@ public final class Demo {
         System.out.println("clean shutdown");
     }
 
+    /** Every window, with the clock and the loop's counters: what the sockets and the capture chord both read. */
+    private static Windows windows(GuiApp app, KronoGui krono) {
+        return new Windows(app::windows,
+                dev.vexelray.gui.automation.Timeline.of(krono::quiescentAtLastTick, krono::whyBusyAtLastTick), app);
+    }
+
+    /**
+     * {@code debug.capture}, Ctrl+Shift+E, declared only in a debug run: here, a launch that asked for an automation
+     * socket, which is what turns the probe on. It freezes the last stretch of time and the tree (docs/plans/export.md,
+     * *Capture*), on a thread of its own so the copy is not the frame's. Outside a debug run it is not declared, so it
+     * takes no chord from the application.
+     */
+    private static void captureKey(Gui gui, Keymap keys, Windows windows) {
+        if (!Sockets.anyRequested(System::getProperty) || windows.recorder() == null) {
+            return;
+        }
+        Topic<Long> capture = Topic.edge("demo.capture", Long.class);
+        java.util.concurrent.ExecutorService copier = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "vexelray-capture");
+            t.setDaemon(true);
+            return t;
+        });
+        gui.bus().subscribeAsync(capture, reach -> System.out.println("capture: "
+                + windows.capture(reach, "chord")), copier);
+        Sender<Long> to = gui.bus().tick(() -> { }).inbox("capture-key").sender(capture);
+        keys.action("debug.capture", "Capture the last stretch of time",
+                Shortcut.of(Key.E, Modifier.CONTROL, Modifier.SHIFT))
+                .sends(to, dev.vexelray.gui.recorder.Capture.DEFAULT_REACH_MS);
+    }
+
     /**
      * The automation sockets, nothing listening yet: remote control and diagnostics over every window, with the
      * Inspector's link started beside whichever socket serves diagnostics.
@@ -261,9 +293,7 @@ public final class Demo {
      * <p>The clock goes with the windows, so {@code settle} waits out a card still landing rather than
      * photographing it in flight and saying ok.
      */
-    private static Sockets sockets(GuiApp app, KronoGui krono) {
-        Windows windows = new Windows(app::windows,
-                dev.vexelray.gui.automation.Timeline.of(krono::quiescentAtLastTick, krono::whyBusyAtLastTick), app);
+    private static Sockets sockets(Windows windows) {
         return new Sockets(windows, "demo", "VexelRay GUI Demo")
                 .attach(Capability.DIAGNOSTICS, server -> dev.vexelray.gui.inspector.link.InspectorLink.start(server, windows));
     }

@@ -418,6 +418,20 @@ public final class Replies {
         return sb.toString();
     }
 
+    /** {@code capture} and {@code captured}: which capture, its span and loss, how much of the reach was gone. */
+    public static String text(Capture c) {
+        Span s = Queries.status(c.rows()).span();
+        long frames = Queries.allFrames(c.rows()).size();
+        return "ok capture=" + c.number() + " rows=" + c.rows().held() + " " + over(s)
+                + " mark=" + at(c.markNs())
+                + " reach_ms=" + c.reachNs() / 1_000_000L
+                + " cut_ms=" + c.cutNs() / 1_000_000L
+                + " frames=" + frames
+                + " window=" + word(c.window())
+                + " tree_lines=" + (c.tree().isEmpty() ? 0 : c.tree().split("\n").length)
+                + " note=" + word(c.note());
+    }
+
     /** The {@code q} quantile of sorted {@code values}, nearest rank. */
     public static long quantile(List<Long> sorted, double q) {
         int rank = (int) Math.ceil(q * sorted.size());

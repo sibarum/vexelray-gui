@@ -287,6 +287,19 @@ is the remedy, and is not built here.
 published headless fixture, per-surface material, icon vocabulary — the last gated on B4, since there is no
 point specifying icons before the atlas can report what it covers.
 
+**Rechecked against the code (2026-11-20); four closed since, four registered.** Closed:
+
+- ~~`Gui.onWheel`~~ — `NodeEvent.WHEEL`, heard with `gui.hear` (see D3).
+- ~~`Button`~~ — `Button` and `IconButton` are in `vexelray-gui-widget`. `Toolbar` was already registered, with
+  overflow, as todo.md §4.5.
+- ~~Driver modifiers~~ — the automation driver's `keydown` and `keyup` verbs keep a modifier down across a click, a
+  shift-click that extends a selection included.
+- ~~Icon vocabulary~~ — B4 landed, and `dev.vexelray.gui.icons.Icon` is the generated vocabulary the widgets draw
+  with.
+
+Open, and written into [todo.md](todo.md) §3 with what each needs: per-edge border, a pointer-anchored readout, a
+published headless fixture, per-surface material (engine-side).
+
 ---
 
 ## Stage E — timing

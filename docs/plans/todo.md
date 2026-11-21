@@ -521,6 +521,24 @@ Wanted eventually, deliberately not now.
   atlases' range (`pxRange = 4`) is too narrow for effects anyway, and widening it pays padding round 3,000-odd
   glyphs a face, where an icon set pays it round a few dozen.
 
+- **The gaps loudness.md D6 ranked, still open after a recheck (2026-11-20).** The calculator's retrospective listed
+  eight things that did not exist; four have since been built or answered (D6 in the plan says which and by what).
+  These four are left, in the plan's order of evidence:
+  1. **Per-edge border.** `Node.border(width, colour)` is one width all round. A rule under a heading, a divider on
+     one side of a pane and a tab's open bottom edge are each a sibling box standing in for an edge today. Wants a
+     per-edge width (and the canvas's rounded-rect border taking four widths), not four boxes.
+  2. **A pointer-anchored readout.** `Tooltip` is anchored to its control's box on purpose (it never moves under the
+     pointer), which is right for help and wrong for a probe that reports the value under the pointer as it moves,
+     the calculator's plot readout. The parts exist (`NodeEvent.POINTER`, `Node.floatAt`), so the question is
+     whether a widget earns its place by §4's test: an invariant an application would get wrong, which edge-flipping
+     at the window's sides and staying `hitInert` may be.
+  3. **A published headless fixture.** Every widget test here drives a `Gui` through `HeadlessGui`, which lives in
+     `vexelray-gui-widget`'s test tree and is not published; core's test jar carries `StabilityMarks` only. An
+     application testing its own views writes its own. Publishing it means deciding what its
+     contract is, since today it is free to change with the tests that use it.
+  4. **Per-surface material in a march** (engine-side, `vexelray`): a `Surface` can carry colour, and shading is
+     scene-wide. Listed for completeness; it belongs with §5.
+
 ---
 
 ## 4. Widget vocabulary — the components still missing

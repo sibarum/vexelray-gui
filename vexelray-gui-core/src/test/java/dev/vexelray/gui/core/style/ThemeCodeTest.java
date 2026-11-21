@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -93,6 +95,7 @@ class ThemeCodeTest {
         Seams.of(gui).frame(200, 100, faces);
         assertSame(Theme.DARK, Seams.of(gui).drawnTheme(), "nothing changes while the code is built");
         assertSame(coded, Seams.of(gui).heldTheme());
+        assertTrue(gui.themePending(), "and the gui says it is applying");
 
         Theme later = Theme.DARK.code(ThemeCode.of(painter("y")));
         gui.theme(later);
@@ -104,5 +107,9 @@ class ThemeCodeTest {
         Seams.of(gui).frame(200, 100, faces);
         assertSame(later, Seams.of(gui).drawnTheme());
         assertNull(Seams.of(gui).heldTheme());
+        assertFalse(gui.themePending());
+
+        gui.theme(later.map(Role.LINE, Role.EDGE));
+        assertFalse(gui.themePending(), "a swap of values alone is never pending");
     }
 }

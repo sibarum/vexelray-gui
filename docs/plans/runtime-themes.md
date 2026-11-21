@@ -1,7 +1,7 @@
 # Runtime themes: a theme is part of the ubershader
 
-**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2–R4 landed 2026-11-20 (the paint
-table; every stale site gone; a theme's code recomposed live); R5–R6 below, each with its own status.** See §0 for what changed under
+**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2–R5 landed 2026-11-20 (the paint
+table; every stale site gone; a theme's code recomposed live, pending and cross-faded); R6 below, each with its own status.** See §0 for what changed under
 this plan between its writing and R2. The measurement that makes this checkable is a capture diff:
 build a tree in `Theme.DARK`, swap to `Theme.LIGHT`, settle and capture;
 build it fresh in `Theme.LIGHT` and capture; diff the two. The plan is done when that diff is empty, and stays empty
@@ -270,6 +270,26 @@ Composite values (marks, icon tints, effect styles, spans) cannot hold a `Paint`
 - A swap requested while another is pending replaces it. Only the last one asked for is lowered to completion.
 - Vulkan, the window and present stay on the main thread throughout. The wait is covered cosmetically, never by
   moving them.
+
+**Landed 2026-11-20**, but for the control that says it.
+
+- *Pending*: `Gui.themePending()` (EXPERIMENTAL; `GuiSizeGuardTest`'s cap raised from 84 to 85 for it, since the
+  application that asked is who shows it and has no `Seams`): true while a swap whose code differs is held, or asked
+  and not yet applied; never for a values-only swap. Nothing on screen changes while it is true (R4's gate).
+- *The cross-fade*: before the recompose, each window keeps what is on its screen (`GuiWindow.holdLastFrame`: the
+  presenter's own frame read back, or the tree drawn offscreen where it cannot), and draws it over its next frames at
+  a falling alpha for `GuiWindow.FADE_NANOS` (300 ms), then lets its texture go (`DeviceImages.forget`, freed once no
+  frame in flight samples it). The held swap is admitted in the same pass, so the first frame under the fading one is
+  in the new shader *and* the new colours. Drawn by the window over its canvas rather than as a cue on the root
+  (the plan's words): core cannot reach `Cue`, which is the widget module's, and the frame has to be drawn on top of
+  every overlay a tree may have, which a node in the tree is not. Looked at: `target/retheme/code-swapped-mid.png`,
+  captured 150 ms after the swap lands, shows the dark frame thinning over the light half-alpha one, its colours as
+  they were (the read-back's encoding round-trips).
+- *The last ask wins*: R4's (`ThemeCompositions` cancels or drops the lowering it overtook; the gate's held theme is
+  replaced).
+- **Not done: the acknowledgement where the swap was asked.** No control in this repo asks for a theme with code: the
+  showcase has no theme toggle, and the framework's appearance control is `vexelray-framework`'s shell, outside this
+  work. `themePending()` is what it reads; making it say "applying…" is that control's change.
 
 ### R6 — the guard and the gate
 

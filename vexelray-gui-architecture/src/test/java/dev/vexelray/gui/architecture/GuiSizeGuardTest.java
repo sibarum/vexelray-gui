@@ -37,7 +37,7 @@ class GuiSizeGuardTest {
     private static final String GUI = "dev/vexelray/gui/core/Gui.class";
 
     /** Public constructors and methods declared on {@code Gui}, synthetic and bridge methods aside. */
-    static final int MAX_PUBLIC_METHODS = 84;
+    static final int MAX_PUBLIC_METHODS = 85;
 
     /** Instance fields declared on {@code Gui}. Constants are not state and are not counted. */
     static final int MAX_INSTANCE_FIELDS = 73;

@@ -203,6 +203,7 @@ this repo's own modules.
 | `graphics(Settings)` | EXPERIMENTAL | no application · vexelray-gui: core (tests) |
 | `theme()` | FROZEN | Pix, calculator-vexel-demo, mainframe, phasearray, pontif-framework, text-editor-vexel-demo, vex-4mat, vex-suite-common, vexelray-inspector, vexelray-maistro, vexelray-mini, vexelray-sim-physics · framework: shell; vexelray-codec |
 | `theme(Theme)` | FROZEN | no application; judged: the setter of `theme()` · framework: shell (`Appearance`) |
+| `themePending()` | EXPERIMENTAL | new (runtime-themes.md R5, 2026-11-20): whether a swap to a theme whose code differs is still waiting for its shader |
 | `requestFrame()` | FROZEN | vexelray-sim-physics (tests) · vexelray-gui: core, widget |
 | `clipboard(TextClipboard)` | FROZEN | no application; judged: the setter of `clipboard()` · framework: shell |
 | `clipboard()` | FROZEN | template, phasearray, text-editor-vexel-demo, vex-4mat, vex-suite-common, vexelray-inspector, vexelray-maistro · framework: shell; vexelray-gui: widget |

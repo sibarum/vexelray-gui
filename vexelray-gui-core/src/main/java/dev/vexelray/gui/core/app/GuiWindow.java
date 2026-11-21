@@ -617,6 +617,55 @@ final class GuiWindow implements AutoCloseable {
      * The capture's and the group passes' pipelines are let go and built again when next asked for. The caller has
      * waited the device idle, so no frame in flight records with what is closed here. Main thread.
      */
+    /** How long the frame before a recompose takes to fade out over the first frames after it. */
+    static final long FADE_NANOS = 300_000_000L;
+
+    /** The last frame before a recompose, as pixels, while it fades out over the new ones; null for none. */
+    private LastFrame fadeFrom;
+    private long fadeStarted;
+
+    /** A frame read back, as pixels the renderer can show. */
+    private record LastFrame(int width, int height, byte[] rgba) implements dev.vexelray.gui.core.Pixels {
+    }
+
+    /**
+     * Keep what is on the screen now, to draw over the next frames fading out (runtime-themes.md R5): taken before a
+     * recompose, so the frame kept is the last one in the old shader and the old colours, and the first ones after it
+     * fade in from it — values and code together, never new colours over old lighting. The presenter's own frame if
+     * it can read it back, else the tree drawn offscreen as it stands. Main thread, between frames.
+     */
+    void holdLastFrame() {
+        byte[] rgba = presenter.readFrame();
+        int w = presenter.width();
+        int h = presenter.height();
+        if (rgba == null && w > 0 && h > 0) {
+            rgba = offscreen(w, h);
+        }
+        if (fadeFrom != null) {
+            images.forget(fadeFrom);
+        }
+        fadeFrom = rgba == null || w <= 0 || h <= 0 ? null : new LastFrame(w, h, rgba);
+        fadeStarted = System.nanoTime();
+    }
+
+    /** The held frame over the tree, at what is left of its fade; let go once it is gone. */
+    private void fadeOver() {
+        if (fadeFrom == null) {
+            return;
+        }
+        float left = 1f - (System.nanoTime() - fadeStarted) / (float) FADE_NANOS;
+        if (left <= 0f || fadeFrom.width() != canvas.width() || fadeFrom.height() != canvas.height()) {
+            images.forget(fadeFrom);
+            fadeFrom = null;
+            return;
+        }
+        canvas.image(0f, 0f, canvas.width(), canvas.height(), 0f, 0f, fadeFrom, left);
+        drawOwed = true;
+        if (gui != null) {
+            gui.requestFrame();
+        }
+    }
+
     void recompose() {
         ComposedShader vs = CanvasShader.vertex();
         ComposedShader fs = images.fragment();
@@ -680,6 +729,7 @@ final class GuiWindow implements AutoCloseable {
             if (root != null) {
                 TreeRenderer.emit(root, canvas, fonts.faces(), gui);
             }
+            fadeOver();
             // The number the truncation warning below is about, recorded every frame rather than only when it
             // overflows: a buffer that is nearly full is the frame before the one that draws wrong.
             // The canvas's own array and its own run list, neither copied (todo §6.6): both are good until it draws

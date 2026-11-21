@@ -1362,6 +1362,20 @@ public final class Gui implements AutoCloseable {
     }
 
     /**
+     * Whether the theme last asked for is still being applied: a theme whose code differs from the shader's
+     * ({@code Theme.code}) waits for its shader to be lowered and built, which takes a fraction of a second to a few,
+     * and nothing on screen changes meanwhile. A control that asked for it says so while this is true ("applying…"),
+     * and its next frame after the swap lands reads false. A swap of values alone is never pending: it lands in the
+     * next frame, and this is false from the frame it is asked in. (runtime-themes.md R5.)
+     */
+    @Stability(EXPERIMENTAL)
+    public boolean themePending() {
+        // Held by the host's gate, or asked for and not yet applied with code other than the code drawn now.
+        return reconciler.heldTheme() != null
+                || (theme != reconciler.theme() && !theme.code().equals(reconciler.theme().code()));
+    }
+
+    /**
      * Ask for the next frame to be <em>drawn</em>, for a change the tree cannot see. Safe from any thread; any
      * number of calls before the frame arrives ask for one draw.
      *

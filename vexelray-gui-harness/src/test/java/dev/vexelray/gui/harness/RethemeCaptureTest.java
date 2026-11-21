@@ -169,6 +169,12 @@ class RethemeCaptureTest {
                 harness.window().postWake();
                 // A swap whose code differs is held while its shader is lowered and built (R4): seconds at most.
                 assertTrue(harness.await(() -> Seams.of(gui).drawnTheme() == to, 30_000), "the swap was never drawn");
+                if (!to.code().isEmpty()) {
+                    // Mid-fade, for the eye: the frame before the recompose fading out over the first ones after it (R5).
+                    Thread.sleep(150L);   // halfway through the fade (GuiWindow.FADE_NANOS, 300 ms)
+                    File mid = new File(out.getParentFile(), out.getName().replace(".png", "-mid.png"));
+                    harness.app().controls().capture(mid.getAbsolutePath());
+                }
                 // Long enough for the cross-fade a swap starts to finish, and quiet after it.
                 harness.settle(600L, 10_000L);
             }

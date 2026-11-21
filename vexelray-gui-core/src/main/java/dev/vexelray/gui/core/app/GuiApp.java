@@ -1916,6 +1916,11 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
             return;
         }
         if (landed.fragment() != null) {
+            // The frame on screen now, kept by each window to fade out over its first frames in the new shader (R5).
+            main.holdLastFrame();
+            for (OpenWindow w : open) {
+                w.window.holdLastFrame();
+            }
             install(landed);
         }
         if (mainGui != null) {

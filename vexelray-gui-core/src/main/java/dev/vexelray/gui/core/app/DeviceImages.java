@@ -431,6 +431,17 @@ final class DeviceImages implements AutoCloseable {
     }
 
     /**
+     * Let go of {@code pixels}' texture here, freed with the closed feeds once no frame in flight samples it: for
+     * pixels shown for a while and never again, as the frame a theme swap cross-fades from (runtime-themes.md R5).
+     */
+    void forget(Pixels pixels) {
+        AtlasTexture t = uploaded.remove(pixels);
+        if (t != null && t != placeholder) {
+            retired.add(t);
+        }
+    }
+
+    /**
      * Take out every feed closed since the last call, and add its texture to {@code out}, for the owner to release once
      * no frame in flight samples it. A feed closed before anything was handed over has none.
      */

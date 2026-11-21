@@ -1,7 +1,6 @@
 package dev.vexelray.gui.demo.chapter;
 
 import dev.vexelray.gui.core.spi.Seams;
-import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.ScrollRange;
@@ -202,8 +201,8 @@ public final class ScrollChapter implements Chapter {
         /** Hills of circles along the whole drawing, drawn from where the view starts. */
         private dev.vexelray.gui.draw.Picture draw(ScrollRange r, float w, float h) {
             Sketch s = new Sketch();
-            Color ink = gui.theme().color(Role.ACCENT);
-            Color faint = gui.theme().color(Role.FAINT);
+            dev.vexelray.gui.draw.Ink ink = Role.ACCENT;
+            dev.vexelray.gui.draw.Ink faint = Role.FAINT;
             float step = h * 0.5f;
             for (float x = 0f; x < r.content(); x += step) {
                 float sx = x - r.offset();

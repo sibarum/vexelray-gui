@@ -1,12 +1,10 @@
 package dev.vexelray.gui.demo.chapter;
 
 import dev.vexelray.gui.core.spi.Seams;
-import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
-import dev.vexelray.gui.core.style.Theme;
 import dev.vexelray.gui.demo.Chapter;
 import dev.vexelray.gui.demo.Console;
 import dev.vexelray.gui.demo.Stage;
@@ -70,7 +68,6 @@ public final class PlotChapter implements Chapter {
     private Node figure;
     private Node caption;
     private Console console;
-    private Theme theme;
 
     @Override
     public String title() {
@@ -86,7 +83,6 @@ public final class PlotChapter implements Chapter {
     @Override
     public Node build(Stage stage) {
         Gui gui = stage.gui();
-        this.theme = stage.theme();
         this.console = stage.console();
 
         figure = gui.box().width(Length.FILL).height(Length.grow(1));
@@ -146,11 +142,11 @@ public final class PlotChapter implements Chapter {
         Frame frame = new Frame(-halfWidth, halfWidth, -halfWidth, halfWidth);
 
         Sketch sketch = new Sketch();
-        sketch.fill(0, 0, w, h, 6, theme.color(Role.WELL));
+        sketch.fill(0, 0, w, h, 6, Role.WELL);
 
         // Axes, in plot space rather than in the middle of the box: the frame owns the conversion, so a window
         // that is not centred on the origin still puts the axes where the origin is.
-        Color line = theme.color(Role.LINE);
+        dev.vexelray.gui.draw.Ink line = Role.LINE;
         double zeroY = frame.fractionOf(0) * h;
         double zeroX = (0 - frame.xLo()) / frame.width() * w;
         sketch.line(0, zeroY, w, zeroY, 1, line);
@@ -158,10 +154,10 @@ public final class PlotChapter implements Chapter {
 
         int columns = Math.max(1, (int) w);
         double columnPx = w / columns;
-        Color ink = theme.color(Role.ACCENT);
+        dev.vexelray.gui.draw.Ink ink = Role.ACCENT;
         // A column that spills to infinity is painted whole, and it is painted in the danger colour on purpose:
         // it is not the curve, it is the plot declining to claim one.
-        Color spill = Color.withAlpha(theme.color(Role.DANGER), 0.55f);
+        dev.vexelray.gui.draw.Ink spill = Role.DANGER.alpha(0.55f);
 
         int[] tally = new int[3];   // curve, fill, blank — reported under the figure
         dev.vexelray.gui.plot.Span.Sink sink = new dev.vexelray.gui.plot.Span.Sink() {

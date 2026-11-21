@@ -1,13 +1,14 @@
 # Runtime themes: a theme is part of the ubershader
 
-**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2 landed 2026-11-20 (the paint
-table); R3–R6 below, each with its own status.** See §0 for what changed under this plan between its writing and R2.
-The measurement
-that makes this checkable is a capture diff: build a tree in `Theme.DARK`, swap to `Theme.LIGHT`, settle and capture;
+**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2 and R3 landed 2026-11-20 (the paint
+table; every stale site gone, the gate at zero); R4–R6 below, each with its own status.** See §0 for what changed under
+this plan between its writing and R2. The measurement that makes this checkable is a capture diff:
+build a tree in `Theme.DARK`, swap to `Theme.LIGHT`, settle and capture;
 build it fresh in `Theme.LIGHT` and capture; diff the two. The plan is done when that diff is empty, and stays empty
 under a guard. Today it is not: **1539 stale pixels** in `RethemeCaptureTest` (harness), all from §5 sites — tabs
 indicator 238, slider ticks 170, text spans 1131; the R1 control panel and the button swap clean. The test asserts
-1539 as a ceiling that may only go down.
+1539 as a ceiling that may only go down. *(2026-11-20: 0 in every region, values-only; the ceiling is 0. R6 adds the
+swap between two themes whose code differs.)*
 
 A theme whose composition differs costs, on this machine, **~0.1 s to lower** (first lowering in the process; ~10 ms
 once warm) and **~0.5 s to build its pipeline** on the main thread (core set alone: ~0.17 s). §3 R0 has the detail.
@@ -186,6 +187,23 @@ Composite values (marks, icon tints, effect styles, spans) cannot hold a `Paint`
 - `Cue` colours. A cue is short enough that a swap mid-cue may finish in the old colour. With slots it does not have
   to.
 
+**Landed 2026-11-20**, most of it before R2 (§0). What was left, and what was done:
+
+- *Marks, spans, tints, cues* took an `Ink` on 2026-11-12, resolved per frame on the CPU; since R2 a picture's marks
+  and a span's colours reach the canvas as slots. Nothing of the type change above was needed: a slot *is* a `Color`
+  (R2's encoding), so `Picture` marks, `ImageField.tint` and every effect style's colour field carry one as they are.
+  `SvgSink` resolves an ink through the resolver it is given (`Paint.resolver(theme)`), as this phase asked.
+- *Effect styles*: every colour field an effect reads is read through `paint` (R2), so a style may hold a slot. The
+  one framework style built from the theme is `IconView`'s outline band; it rebuilds its look on `Seams.onTheme`, so
+  it swaps clean, and a look per distinct band colour is what it mints — two for `DARK` and `LIGHT`, a cache hit on
+  every return, not a leak per swap. A look holding a slot instead needs a slot the widget can name outside the
+  renderer's frame (a paint the device keeps resolved in the tree's theme); that seam is not built.
+- *The last stale sites*: the gate's own spans (1131 pixels), now written as roles as the text chapter's are; and the
+  showcase's sketches that still resolved early — `Chart` (`Chart.of(w, h)`, no theme), `PlotChapter`,
+  `ScrollChapter`'s hills — now write roles (`Role.DANGER.alpha(0.55f)` for the spill).
+- *The gate*: `RethemeCaptureTest` reads **0** in every region, and its `CEILING` is 0. Checked by eye on
+  `target/retheme/swapped.png`: the light tree, its wash and accent in the light theme's colours.
+
 ### R4 — a theme's code: contributions and a live recompose
 
 - `Theme` gains its composition contribution: the shadelets it adds or replaces (a lit painter, a shading curve, a
@@ -249,3 +267,8 @@ Each of these is a region of R0's diff, and each moves with the phase named:
 | `Popout.java` `away.theme(host.theme())` | a popped-out window copies the host's theme once | R1 follow-up: forward the host's swaps |
 | demo `Chart.java`, `PlotChapter.java` | sketch colours | R3 |
 | demo `TextChapter.java` spans | accent and line spans | R3 |
+
+*2026-11-20:* every site above is gone. Most went with `7fb04de0` (roles for marks, spans, cues, drop
+indicators, lamps and caption glyphs, 2026-11-12) and `fa343356` (`Popout` follows the host's swaps, 2026-11-13);
+`IconView` and `FileIconView` work out their look and their icon family again on `Seams.onTheme`; and `Chart`,
+`PlotChapter` (with `ScrollChapter`'s hills, which this table missed) moved to roles in R3.

@@ -58,10 +58,11 @@ class RethemeCaptureTest {
     private static final int TOLERANCE = 2;
 
     /**
-     * The stale pixels measured when this test was written (2026-10-19): tabs indicator 238, slider ticks 170, text
-     * spans 1131, the same on every run. May only go down; see the class comment.
+     * The stale pixels allowed. Measured 1539 when this test was written (2026-10-19): tabs indicator 238, slider ticks
+     * 170, text spans 1131. The first two went with the inks of 2026-11-12, the spans with R3 (2026-11-20), whose last
+     * site was this tree's own: zero, which is the gate R6 names.
      */
-    private static final long CEILING = 1539L;
+    private static final long CEILING = 0L;
 
     @Test
     void aSwappedTreeDrawsWhatATreeBornInThatThemeDraws() throws Exception {
@@ -117,7 +118,6 @@ class RethemeCaptureTest {
 
     /** One of each widget §5 names that can be built without input, in a column. Keyed by what the region shows. */
     private static Map<String, Node> build(Gui gui) {
-        Theme theme = gui.theme();
         Map<String, Node> parts = new LinkedHashMap<>();
 
         Node panel = gui.box().width(Length.dp(200)).height(Length.dp(32))
@@ -135,11 +135,12 @@ class RethemeCaptureTest {
         slider.node().width(Length.dp(300));
         parts.put("slider (tick sketch)", slider.node());
 
-        // As the demo's text chapter does it: a span's colour is a Color, so it is the theme's at build time.
+        // As the demo's text chapter does it since spans took paints: a role, drawn from the paint table in whichever
+        // theme the tree is in (R2, R3). It wrote theme.color(...) here until R3, which was the last 1131 pixels.
         TextField text = new TextField(gui, "a wash under this word and an accent on that one").readOnly(true);
         text.setSpans(List.of(
-                Span.background(2, 6, theme.color(Role.LINE)),
-                Span.foreground(40, 44, theme.color(Role.ACCENT))));
+                Span.background(2, 6, Role.LINE),
+                Span.foreground(40, 44, Role.ACCENT)));
         text.node().width(Length.dp(400));
         parts.put("text field (spans)", text.node());
 

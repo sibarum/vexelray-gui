@@ -65,7 +65,7 @@ public final class DrawChapter implements Chapter {
         Seams.of(gui).onResize(figure, layout -> {
             float w = layout.rect().w();
             float h = layout.rect().h();
-            Picture p = Chart.of(w, h, gui.theme());
+            Picture p = Chart.of(w, h);
             drawn.set(p);
             size.set(new float[]{w, h});
             figure.picture(p);

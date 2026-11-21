@@ -1,8 +1,7 @@
 package dev.vexelray.gui.demo;
 
-import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.style.Role;
-import dev.vexelray.gui.core.style.Theme;
+import dev.vexelray.gui.draw.Ink;
 import dev.vexelray.gui.draw.Picture;
 import dev.vexelray.gui.draw.Sketch;
 
@@ -14,9 +13,9 @@ import dev.vexelray.gui.draw.Sketch;
  * participates in no layout and is replaced wholesale whenever the panel resizes. And it contains a <b>diagonal</b>
  * — a node tree is axis-aligned, so before pictures the curve could not be drawn at all.
  *
- * <p>Colours come from the theme by {@link Role}, exactly as they do for a node's background. A picture carries
- * resolved colours rather than roles because a mark is drawn, not declared: the application resolves once, at the
- * point it decides what the mark <em>is</em>.
+ * <p>Colours are {@link Role}s, exactly as they are for a node's background: a mark holds the role, and the renderer
+ * draws it from the paint table in whichever theme the tree is in, so a theme swapped after the picture was built
+ * reaches it with nothing rebuilt (runtime-themes.md R2, R3).
  *
  * <p>And it is built from a measured size, which is what a picture always is: pixels, authored against the box
  * the layout produced, rebuilt when that box changes. Nothing scales it behind the caller's back.
@@ -35,8 +34,8 @@ public final class Chart {
     private Chart() {
     }
 
-    /** The figure at {@code w} x {@code h} px, in {@code theme}'s colours. */
-    public static Picture of(float w, float h, Theme theme) {
+    /** The figure at {@code w} x {@code h} px, in the colours of whichever theme draws it. */
+    public static Picture of(float w, float h) {
         float left = PAD_L;
         float right = Math.max(left + 1f, w - PAD_R);
         float top = PAD_T;
@@ -44,10 +43,10 @@ public final class Chart {
         float plotW = right - left;
         float plotH = bottom - top;
 
-        Color grid = theme.color(Role.LINE);
-        Color axis = theme.color(Role.EDGE);
-        Color ink = theme.color(Role.DIM);
-        Color curve = theme.color(Role.ACCENT);
+        Ink grid = Role.LINE;
+        Ink axis = Role.EDGE;
+        Ink ink = Role.DIM;
+        Ink curve = Role.ACCENT;
 
         Sketch s = new Sketch();
 

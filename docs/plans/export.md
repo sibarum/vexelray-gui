@@ -238,7 +238,15 @@ Each step lands, and is useful, on its own.
    on this socket), and its dilation and what-could-not-slow sections say M4 has not landed. A capture's text is kept
    in memory as taken; only the export redacts it.
 6. **The Inspector:** pausing at the mark, narrowing with Shift+drag, *Export…*. This is the start of its M8.
+   **Not started (2026-11-20):** it is vexelray-inspector's, which was not touched. Its parts on this side are in:
+   the `capture` mark row on the stream (lane `app`, kind `capture`) to pause at, and `export <path> from <seq> to
+   <seq>` for the narrowed span.
 7. **M4, dilation and what could not slow.**
+   **Not started (2026-11-20).** The principle it records, a clock that slows rather than frames that skip, is not
+   built: nothing in the loop or kronometer dilates time while recording, so a `time` row would report a ratio of 1
+   that is not the design's. It needs that mechanism first (a decision about where the clock is slowed, kronometer or
+   `GuiApp`, which this plan does not make), then `Playback`'s dropped-frame counter in vex-suite-common and a missed
+   vblank from the presenters. `summary.md` says M4 has not landed in both of its sections.
 
 Video was step 8 until 2026-10-24, and is out: the rows, the log and the tree say what happened, and recording
 the screen was the most expensive thing the recorder would have done.

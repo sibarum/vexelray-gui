@@ -466,6 +466,18 @@ not just believed. Findings are `ok`: a script that wants a finding to fail it g
 that cannot run yet are listed as `unavailable:` with what they wait for. A real run is in
 [automation.md](../reference/automation.md) §5, *`diagnose`*.
 
+### Handing over what just happened: `capture`, `export`
+
+```bash
+ottermate capture 10000 the save that hung    # the last 10 s of the ring and this window's tree, frozen
+ottermate export build/diag/                   # one zip, summary.md first; the tree's text is replaced by its length
+```
+
+A person presses Ctrl+Shift+E in a debug run instead of `capture`, and `captured` says what the chord took (the copy
+lands a moment after the key). `export ... --text` keeps the tree's text; `from <seq> to <seq>` narrows it. Real runs
+of both are in [automation.md](../reference/automation.md) §5, *Capturing the last stretch of time* and *Exporting a
+capture*.
+
 ### What a verb takes and answers: `help <verb>`, `help --schema`
 
 ```bash

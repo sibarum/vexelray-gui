@@ -1,10 +1,12 @@
 # Hold: a command that lasts as long as something is held down
 
-Status: **Proposed 2026-11-21; steps 0 to 2 done the same day** (tactroller `a997c02`: a key release says why it
+Status: **Proposed 2026-11-21; steps 0 to 3 done the same day** (tactroller `a997c02`: a key release says why it
 happened, §2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does. Step 1: `Hold`
 and `Holds` in `core.input`, held by `HoldsTest`. Step 2: `Seams.claimHold`, the key latch and `HELD` published, held
-by `HoldClaimTest`; an `UNWOUND` release already cancels, as it is the release route. Nothing uses it yet). The rest is in the
-dispatcher (`-core`), `Button` (`-widget`) and the keymap (`-keymap`).
+by `HoldClaimTest`; an `UNWOUND` release already cancels, as it is the release route. Step 3: Escape, the focus edge,
+the holding node disabled, hidden or removed, the window closing, and `Seams.cancelHold` for a paused keymap, held by
+`HoldCancelTest`. Nothing uses it yet). The rest is in the dispatcher (`-core`), `Button` (`-widget`) and the keymap
+(`-keymap`).
 
 ## 1. The problem
 
@@ -147,7 +149,13 @@ confirm on alt-tab):
     reaches nothing else;
   - the holding node became disabled, hidden or left the tree;
   - the keymap was `paused(true)`, so the key's release would otherwise go to whatever has the keyboard (a terminal's
-    shell).
+    shell). Pausing releases the keymap's claims, which on its own leaves a latched key to finish (a rebind, §4), so
+    the keymap also calls `Seams.cancelHold(address)` for each of its holds: that is the difference between "this
+    chord means something else now" and "stop".
+
+The holding node is the node whose claim the key pressed; disabled and hidden are judged on it and its ancestors
+before each frame's input, as a disabled node's focus is dropped, so a release in the same frame ends nothing more.
+Escape is asked of a drag and of the holds alike: one press cancels both, and reaches no claim or focused node.
 
 **The pointer follows the pressed look.** A hold button is held exactly while it looks pressed, which
 `InteractionState.PRESSED` already defines: press on it, slide off, and the pointer's holder ends (`CANCELLED` if
@@ -260,7 +268,9 @@ is driven with no new verb. The semantic read model adds `held` to a holding nod
    first, rebind mid-hold.
 3. **Cancellation.** Escape, disabled/hidden/removed, paused keymap, and a window that loses focus with no unwound
    releases before it (a backend or a test that sends only the focus edge); `End` set correctly in each, and every row
-   of §5.1's table as a test. (An `UNWOUND` release cancelling landed with step 2.)
+   of §5.1's table as a test. (An `UNWOUND` release cancelling landed with step 2.) **Done:** `HoldCancelTest`, the
+   key rows; the pointer rows are step 4's. `Seams.cancelHold` is the paused keymap's door; the keymap calls it with
+   step 6, as it has no holds before then. The window closing cancels too, published before the bus is let go of.
 4. **Pointer holders.** `Seams.holdOnPress(node, address)` tied to `PRESSED`: slide off, slide back.
 5. **`Button.holds`.** Space/Enter as hold claims, the held look from any holder, no `PRESSED`.
 6. **`Keymap.hold`.** Declaration, storage (no format change), gesture refusal, palette exclusion, the editor's held

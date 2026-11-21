@@ -1,6 +1,8 @@
 package dev.vexelray.gui.core.input;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
@@ -61,6 +63,17 @@ final class Holds {
         }
         held.clear();
         return end(address, Hold.End.CANCELLED, nanos);
+    }
+
+    /** The addresses held now, by any holder: what Escape or a closing window cancels. A copy, safe to cancel over. */
+    List<String> open() {
+        List<String> open = new ArrayList<>();
+        holders.forEach((address, held) -> {
+            if (!held.isEmpty()) {
+                open.add(address);
+            }
+        });
+        return open;
     }
 
     private Optional<Hold> end(String address, Hold.End how, long nanos) {

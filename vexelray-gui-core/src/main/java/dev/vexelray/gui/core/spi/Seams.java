@@ -362,9 +362,18 @@ public abstract class Seams {
      *
      * <p>{@code address} names the hold as {@link Gui#address(String)} writes it, tree and all, so that a button and a
      * chord holding one hold give one address. Release it with {@link Gui#releaseClaim}, which drops the claim and
-     * leaves a key already latched to finish its hold.
+     * leaves a key already latched to finish its hold. The hold is cancelled for the person by Escape, by the window
+     * losing focus or closing, and by {@code node} becoming disabled, hidden or removed (hold.md §5).
      */
     public abstract Seams claimHold(Node node, Shortcut chord, ClaimScope scope, String address);
+
+    /**
+     * End the hold at {@code address} now, cancelled, every holder at once: for a widget that knows the hold must stop
+     * although nobody let go, such as a key map paused so that its chords reach whatever has the keyboard. Unlike
+     * {@link Gui#releaseClaim}, which lets a latched key finish its hold, the keys holding it are let go of here, and
+     * their releases end nothing. Nothing if it is not held (hold.md §5).
+     */
+    public abstract Seams cancelHold(String address);
 
     /**
      * Give the keyboard to the node {@code nodeId} names, or to nothing for {@code -1} — for a transient widget that

@@ -250,11 +250,22 @@ public final class InputDispatcher {
     }
 
     private final List<Claim> claims = new java.util.concurrent.CopyOnWriteArrayList<>();
-    // Holds (docs/plans/hold.md): who holds each, and which hold each key was latched to at its press. GUI thread.
+    // Holds (docs/plans/hold.md): who holds each, and which hold each key was latched to at its press, by which
+    // node's claim. GUI thread.
     private final Holds holds = new Holds();
-    private final Map<Key, String> keyHolds = new java.util.EnumMap<>(Key.class);
+    private final Map<Key, KeyLatch> keyHolds = new java.util.EnumMap<>(Key.class);
     /** The capture time of the key press being dispatched: when a hold claim's press began its hold. */
     private long keyNanos;
+    /**
+     * When a hold is cancelled by something that is not an input edge (the holding node disabled, hidden or gone, a
+     * paused keymap, the window closing): the edges' own timeline, which tactroller stamps from
+     * {@code System.nanoTime}. A test sets its own.
+     */
+    private java.util.function.LongSupplier holdNanos = System::nanoTime;
+
+    /** A key latched at its press to the hold at {@code address}, by the claim of {@code nodeId}. */
+    private record KeyLatch(String address, long nodeId) {
+    }
     private final Set<Long> focusable = ConcurrentHashMap.newKeySet();
     private final Map<Long, InteractionState> reportedState = new ConcurrentHashMap<>();
     /**
@@ -1089,15 +1100,95 @@ public final class InputDispatcher {
         Objects.requireNonNull(address, "address");
         Key key = chord.key();
         claims.removeIf(c -> c.nodeId() == nodeId && c.scope() == scope && chord.equals(c.chord()));
-        claims.add(new Claim(chord, scope, nodeId, pressed -> pressHold(address, key)));
+        claims.add(new Claim(chord, scope, nodeId, pressed -> pressHold(address, nodeId, key)));
     }
 
     /** A hold claim's press: latch {@code key} to the hold and make it a holder, at the press's own time. */
-    private void pressHold(String address, Key key) {
-        if (keyHolds.putIfAbsent(key, address) != null) {
+    private void pressHold(String address, long nodeId, Key key) {
+        if (keyHolds.putIfAbsent(key, new KeyLatch(address, nodeId)) != null) {
             return;   // already latched: a second press of a key that is down is not a second holder
         }
         holds.press(address, Hold.Holder.key(key), keyNanos).ifPresent(this::publishHold);
+    }
+
+    /**
+     * End the hold at {@code address} now, {@link Hold.End#CANCELLED}, every holder at once (hold.md §5): for what knows
+     * the hold must stop although nobody let go, such as a key map paused so its chords reach whatever has the keyboard.
+     * The keys that held it are unlatched, so their releases, when they come, are nobody's. Nothing if it is not held.
+     */
+    public void cancelHold(String address) {
+        cancelHold(address, holdNanos.getAsLong());
+    }
+
+    private void cancelHold(String address, long nanos) {
+        keyHolds.values().removeIf(l -> l.address().equals(address));
+        holds.cancel(address, nanos).ifPresent(this::publishHold);
+    }
+
+    /** Escape while any hold is down: every one is cancelled, and the key goes no further (hold.md §5). */
+    private boolean escapeCancelledHolds(Key key, long nanos) {
+        if (key != Key.ESCAPE) {
+            return false;
+        }
+        List<String> open = holds.open();
+        for (String address : open) {
+            cancelHold(address, nanos);
+        }
+        return !open.isEmpty();
+    }
+
+    /**
+     * Cancel each hold a key holds by the claim of a node now closed to the person: disabled or hidden (hold.md §5).
+     * Before the frame's input, as {@link #dropDisabledFocus} is, so a release in the same frame as the disable ends
+     * nothing more. Allocation-free while no key holds: it runs every frame.
+     */
+    private void cancelClosedHolds() {
+        while (!keyHolds.isEmpty()) {
+            String closed = null;
+            for (KeyLatch l : keyHolds.values()) {
+                RetainedNode n = nodes.apply(l.nodeId());
+                if (n != null && (n.disabledInTree() || !n.shownInTree())) {
+                    closed = l.address();
+                    break;
+                }
+            }
+            if (closed == null) {
+                return;
+            }
+            cancelHold(closed, holdNanos.getAsLong());
+        }
+    }
+
+    /** Cancel each hold a key holds by {@code nodeId}'s claim: the node has left the tree. */
+    private void cancelHoldsOf(long nodeId) {
+        while (!keyHolds.isEmpty()) {
+            String gone = null;
+            for (KeyLatch l : keyHolds.values()) {
+                if (l.nodeId() == nodeId) {
+                    gone = l.address();
+                    break;
+                }
+            }
+            if (gone == null) {
+                return;
+            }
+            cancelHold(gone, holdNanos.getAsLong());
+        }
+    }
+
+    /** Every key holder let go of for the person: the window lost focus, so no key held over it is this window's. */
+    private void cancelKeyHolders(long nanos) {
+        while (!keyHolds.isEmpty()) {
+            Key key = keyHolds.keySet().iterator().next();
+            KeyLatch latch = keyHolds.remove(key);   // an EnumMap's entry is a view: read it before it goes
+            holds.release(latch.address(), Hold.Holder.key(key), Hold.End.CANCELLED, nanos)
+                    .ifPresent(this::publishHold);
+        }
+    }
+
+    /** Install the clock a hold cancelled between edges is stamped from ({@link #holdNanos}). Tests only. */
+    void holdNanos(java.util.function.LongSupplier nanos) {
+        this.holdNanos = Objects.requireNonNull(nanos, "nanos");
     }
 
     /** A hold's new state, on the bus: a state topic, folded by address, scoped by the address's tree. */
@@ -1340,6 +1431,7 @@ public final class InputDispatcher {
         charHandlers.remove(nodeId);
         nodeCursors.remove(nodeId);
         claims.removeIf(c -> c.nodeId() == nodeId);
+        cancelHoldsOf(nodeId);   // after its claims, so nothing of its can begin the hold again
         focusable.remove(nodeId);
         reportedState.remove(nodeId);
         stateGeneration.incrementAndGet();
@@ -1377,6 +1469,7 @@ public final class InputDispatcher {
         this.currentRoot = root;
         dropDisabledFocus();
         handOnHiddenFocus();
+        cancelClosedHolds();
         // What the last frame held back behind a chord's message goes first, in the order it arrived, and ahead of
         // anything newer: by now whoever heard the message has acted on it (see holdRest).
         keysThisFrame = 0;
@@ -1569,6 +1662,11 @@ public final class InputDispatcher {
 
     /** Release the bus subscription, and the presenter installed on this tree (it holds nodes of its own). */
     public void close() {
+        // The window is closing: what was held is cancelled, and said so, while the bus can still carry it.
+        long nanos = holdNanos.getAsLong();
+        for (String address : holds.open()) {
+            cancelHold(address, nanos);
+        }
         sub.close();
         MenuPresenter presenter = menuPresenter;
         if (presenter != null) {
@@ -1814,10 +1912,10 @@ public final class InputDispatcher {
             // while it was down: focus moved, the claim was outranked or rebound, Shift came up first. The claim was
             // resolved once, at the press. An unwound release (focus left, the key perhaps still down elsewhere) is
             // a cancel, never the person letting go: hold.md §2.1.
-            String held = keyHolds.remove(key);
+            KeyLatch held = keyHolds.remove(key);
             if (held != null) {
                 Hold.End how = why == Release.UNWOUND ? Hold.End.CANCELLED : Hold.End.RELEASED;
-                holds.release(held, Hold.Holder.key(key), how, timestampNanos)
+                holds.release(held.address(), Hold.Holder.key(key), how, timestampNanos)
                         .ifPresent(InputDispatcher.this::publishHold);
             }
             Modifier mod = modifierOf(key);
@@ -1841,6 +1939,12 @@ public final class InputDispatcher {
                 windowActive = focused;
                 focusStateSink.run();
             }
+            if (!focused) {
+                // A backend that sends the focus edge with no unwound releases before it (or a test): each key
+                // holder ends here as an unwound release would have ended it. Only keys: a pointer held over the
+                // window goes by capture, not focus, and carries on (hold.md §5.1).
+                cancelKeyHolders(timestampNanos);
+            }
             if (!focused && !heldMods.isEmpty()) {
                 heldMods.clear();
                 repeatKey = null;
@@ -1851,7 +1955,10 @@ public final class InputDispatcher {
 
     private void handleKeyDown(Key key, long timestampNanos) {
         keyNanos = timestampNanos;
-        if (escapeCancelledDrag(key)) {
+        // Escape means "not this one" to a drag and to a hold alike: one press cancels both, and goes no further.
+        // Each is asked, so neither shadows the other.
+        boolean cancelledDrag = escapeCancelledDrag(key);
+        if (escapeCancelledHolds(key, timestampNanos) | cancelledDrag) {
             return;
         }
         Modifier mod = modifierOf(key);

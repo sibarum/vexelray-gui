@@ -2492,6 +2492,12 @@ public final class Gui implements AutoCloseable {
         }
 
         @Override
+        public dev.vexelray.gui.core.spi.Seams cancelHold(String address) {
+            input.cancelHold(java.util.Objects.requireNonNull(address, "address"));
+            return this;
+        }
+
+        @Override
         public dev.vexelray.gui.core.spi.Seams focus(long nodeId) {
             input.focus(nodeId);
             return this;

@@ -117,6 +117,14 @@ public final class Feeds implements AutoCloseable {
     }
 
     /**
+     * Whether a feed made here will be {@linkplain Feed#shared shared} once it is staged: its device imports host
+     * memory and this system makes sections, so a producer in another process can write it.
+     */
+    public boolean shares() {
+        return device.extensionEnabled(FeedSlots.EXTERNAL_MEMORY_HOST) && dev.vexelray.os.Section.supported();
+    }
+
+    /**
      * The host's, at the top of a loop iteration, before any asked half runs: read each device-written feed's timeline
      * and land the slots whose values it has reached ({@link Feed#poll}), waking the windows that draw them. Never
      * waits; nothing to do, and nothing allocated, when no feed is written on the device.

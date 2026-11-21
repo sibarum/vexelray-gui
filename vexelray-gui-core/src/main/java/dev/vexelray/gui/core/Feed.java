@@ -475,6 +475,14 @@ public final class Feed implements ImageHandle {
         return d != null && d.shared();
     }
 
+    /**
+     * Whether the feed will be {@link #shared} once staged, asked before it is: a picture feed made on a device that
+     * imports host memory. What a producer in another process asks before choosing to be lent memory.
+     */
+    public boolean shareable() {
+        return maker != null && buffers == null && maker.shares();
+    }
+
     /** Chunk {@code index} of a {@link #shared} lent feed, as the section a producer in another process maps. */
     public dev.vexelray.os.Section section(int index) {
         return lentSlots().section(index);

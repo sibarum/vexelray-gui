@@ -78,6 +78,7 @@ class SharedFeedTest {
         try (Rig rig = rigOrSkip()) {
             Feed feed = rig.feeds.picture(W, H, 3);
             assertFalse(feed.shared(), "not staged yet");
+            assertTrue(feed.shareable(), "but it will be");
             feed.stageLent(NV12);
             assertTrue(feed.shared());
             assertEquals(0, feed.lend(100_000));

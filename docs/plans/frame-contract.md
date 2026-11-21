@@ -1,7 +1,7 @@
 # The frame contract: one way for code to run on the GUI thread
 
 Status: **Proposed 2026-10-29; steps 1 to 5 done** (5 on 2026-11-10) (4 on 2026-10-31, built device-free rather than in the engine:
-see step 4). Supersedes *pacers.md* (committed as `06f27c2` the same day), which
+see step 4); **step 0 measured 2026-11-21** (*Step 0, measured*, below; the offset from sound is not). Supersedes *pacers.md* (committed as `06f27c2` the same day), which
 proposed a third exception to T7.1 for video; the author pointed out that pacing is drawing, and that drawing,
 presentation and pacing should be one API. The ask first, then what the code does today, then the design, how each
 guarantee is held, what moves onto it, the questions it leaves open, and the order of work. It answers the second
@@ -190,7 +190,8 @@ application** (ruled 2026-10-30, below): it needs no feed, so it does not wait f
 
 0. **Measure today.** The codec's demo player on a 60 s clip at 24, 30 and 60 fps on a 144 Hz display: intervals
    between shown frames, duplicated and dropped frames, the offset from sound, and the cost of an emit. The number to
-   beat, repeated at step 5.
+   beat, repeated at step 5. *Measured 2026-11-21 on the player as step 5 left it (no "before" exists): Step 0,
+   measured, below. The offset from sound is still not measured.*
 1. ~~**Argue it in vexelray-framework's `threading.md`.**~~ **Done 2026-10-29:** T7.1 restated with one exception;
    T7.6 states the told and asked halves, with T7.4 and the drawing exception folded into it; T7.3 names the feed;
    the reasons are in vexelray-framework's `architecture.md`, *the message model*.
@@ -321,6 +322,69 @@ application** (ruled 2026-10-30, below): it needs no feed, so it does not wait f
    so the contract is shown to be general rather than shaped round video. **Taken up 2026-11-12 by
    [device-feed.md](device-feed.md)**, widened: the simulations' pictures are made on the GPU and video's should be, so
    both need a feed whose slots are on the device, and the simulations a technique to draw from one.
+
+## Step 0, measured (2026-11-21)
+
+Numbers, not a verdict. Taken on the player as step 5 left it, since 0.1's is deleted.
+
+**Where.** The development machine (Windows 11, a 144 Hz display), `vexelray-codec`'s video-player demo copied into the
+session's scratchpad and built there against `~/.m2` (vexelray-gui installed from `04e1b372`; the codec's jars in `~/.m2`
+were installed 2026-11-20, after the uncommitted change to `Player.java` in the codec's checkout, so they may carry it:
+the codec's checkout was only read). A background run, driven by ottermate, 1280 x 760, sound to nowhere
+(`-Dvexelray.sound=nowhere`), the probe at `-Dprobe=all -Dprobe.format=csv`. The framework shell's ceiling is 60 Hz
+(`VexelApplication`, `maxFrameRateToDisplay`), so the 144 Hz display does not enter into it. Three 60 s clips made with
+the ffmpeg in `ffmpeg-wrapper-windows/native` (`testsrc2`, 1920 x 1080, SVT-AV1 preset 10, CRF 35, a keyframe every
+2 s, a beeping 440 Hz tone in Opus) at 24, 30 and 60 fps, each played twice, seconds 5 to 55 read.
+
+**Method.** Scripts in the scratchpad (`fc/`), not kept in the repo: `measure.sh <fps> <run>` launches the demo on a
+clip, waits for `playing`, marks the probe at 0:05 and 0:55 and reads `@player.stats` every 5 s; `video.awk` takes the
+main thread's rows between the marks: each `present frame` (a drawn frame) and the intervals between them, each `emit
+canvas`, each pass (`frame`), its park, and `draw held for the ceiling`. The probe's `wake` rows say who woke the loop.
+
+**What the window did** (seconds 5 to 55; µs unless named):
+
+| Clip | Run | Presents a second | Interval p50 | p95 | Max | Over 1.5 periods | Under half a period | Emit p50 | p95 | Draw p50 | Passes a second |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 24 fps | 1 | 46.0 | 17,777 | 34,417 | 46,739 | 0 | 1,472 | 186 | 278 | 1,110 | 338 |
+| 24 fps | 2 | 46.0 | 17,760 | 34,694 | 45,777 | 0 | 1,465 | 186 | 306 | 1,130 | 366 |
+| 30 fps | 1 | 49.6 | 17,767 | 32,856 | 43,842 | 0 | 380 | 178 | 271 | 1,090 | 464 |
+| 30 fps | 2 | 49.1 | 17,910 | 33,200 | 38,930 | 0 | 376 | 188 | 282 | 1,130 | 465 |
+| 60 fps | 1 | 57.8 | 17,170 | 18,609 | 30,021 | 3 | 0 | 183 | 259 | 1,160 | 909 |
+| 60 fps | 2 | 57.8 | 17,219 | 18,704 | 27,451 | 2 | 0 | 205 | 285 | 1,270 | 931 |
+
+*Draw* is the presenter's `present frame`, emit included. The meter (`VideoView.framesShown` over each 1 s beat) read
+24.0 to 28.9 (24 fps), 29.0 to 33.9 (30 fps) and 63.9 to 79.9 (60 fps).
+
+**What that says, against the plan's list.**
+
+- **Intervals between shown frames.** At 24 and 30 fps no interval reached 1.5 periods: nothing was held over a
+  frame. At 60 fps the window presented 57.8 frames a second against 60 due, intervals a median of 17.2 ms, three
+  and two over 25 ms in the two runs: on a 60 Hz ceiling held from frame start to frame start, a 60 fps clip loses
+  about 2 frames a second (3,004 and 3,003 due over the 50 s, 2,894 and 2,892 presented).
+- **Duplicated frames.** At 24 and 30 fps the window presents about 46 and 49 times a second, 22 and 19 more than the
+  clip has frames, at intervals of about one ceiling (median 17.8 ms). The player's thread posts a wake about twice per
+  frame (2,248 in 50 s at 24 fps, 2,636 at 30), against `frame requested` wakes at the clip's rate (1,224 and 1,461),
+  so a present for a slot landing as well as for a slot due is the likely reading; no row says which slot a present
+  showed, so the repeats are counted, not confirmed.
+- **Dropped frames.** None at 24 and 30 fps (no long intervals); about 2 a second at 60 fps, as above.
+- **The meter is not frames reaching the screen.** `VideoView.draw` counts a stamp change each time it is asked, and
+  it is asked on every pass the tree runs (step 2), held ones included, so at 60 fps it read 63.9 to 79.9 while 57.8
+  frames a second were presented. Step 5's 58.9 to 60.9 at 60 fps came from the same meter.
+- **The cost of an emit.** 180 to 205 µs at the median and under 310 µs at p95, for a window of one video plate, a
+  title bar and a line of text; the whole draw 1.1 to 1.3 ms. That is what a re-emit per video frame costs here (E,
+  open question 6); whether it is worth resolving a slot at record instead is the author's to decide.
+- **The asked half's budget** (open question 4) was not timed on its own: no row spans it. It runs inside `tree update`,
+  which was 15 to 75 µs a pass in the rows read, so a half's cost is under that.
+- **The offset from sound: not measured.** The runs played to nowhere, so that nobody at the desk heard them, and
+  nothing reads what the speaker played against what was shown: `Player.heard` is there for a meter, but neither the
+  demo nor any probe row reads it. Measuring it needs a readout or a row of `heard` beside the shown stamp, and a run
+  with a real audio device.
+
+**Seen on the way.** While a draw is held for the ceiling and the player's part is due, the loop does not park: it
+spins on `loop.park 0ms`. In seconds 5 to 55, 13,922 (24 fps), 19,887 (30 fps) and 40,599 (60 fps) passes parked
+zero in the first runs (41,609 at 60 fps in the second), against 9,148 to 17,268 `draw held for the ceiling`, so the
+main thread ran 338 to 931 passes a second and was busy 7.6 to 13.8 s of the 50 (probe on). A park until the
+ceiling's slot would remove most of them. Recorded, not changed.
 
 ## Decided
 

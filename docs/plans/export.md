@@ -243,7 +243,8 @@ Each step lands, and is useful, on its own.
    <seq>` for the narrowed span.
 7. **M4, dilation and what could not slow.**
    **Not started (2026-11-20).** The principle it records, a clock that slows rather than frames that skip, is not
-   built: nothing in the loop or kronometer dilates time while recording, so a `time` row would report a ratio of 1
+   built: nothing slows the application's clock because the recorder is on (kronometer's `Rate.dilated` lets one fixed
+   domain fall behind the wall, which is the nearest piece, not this), so a `time` row would report a ratio of 1
    that is not the design's. It needs that mechanism first (a decision about where the clock is slowed, kronometer or
    `GuiApp`, which this plan does not make), then `Playback`'s dropped-frame counter in vex-suite-common and a missed
    vblank from the presenters. `summary.md` says M4 has not landed in both of its sections.

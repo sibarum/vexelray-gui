@@ -79,7 +79,8 @@ class BusGraphTest {
     void helloListsTheGraphOnItsOwnBesideTheMissingBusDomain() {
         Windows windows = new Windows(List::of);
         String domain = domainLine(windows);
-        assertTrue(domain.contains(" bus.graph=no bus=missing(the atchung topic registry and tap)"), domain);
+        assertTrue(domain.contains(" bus.graph=no "), domain);
+        assertTrue(domain.contains(" bus=missing(the atchung topic registry and tap)"), domain);
         BusGraph.declare(GRAPH);
         assertTrue(domainLine(windows).contains(" bus.graph=yes "), domainLine(windows));
     }

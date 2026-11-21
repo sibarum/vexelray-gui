@@ -1,6 +1,7 @@
 # Tree thread: the tree leaves the main thread
 
-Status: **Proposed 2026-10-28, not started.** Owner's rules first, then what the code does today, then the design,
+Status: **Proposed 2026-10-28, not started; step 0 measured on the development machine 2026-11-21** (*Step 0,
+measured*, below; whether the plan goes ahead is the author's decision). Owner's rules first, then what the code does today, then the design,
 the questions it leaves open, and the order of work. It builds on [frame-loop.md](frame-loop.md) (A and B done) and
 on the 0.2 message model (vexelray-framework's `ROADMAP.md`, and vexelray-framework's `threading.md`). It adds
 a lane, so T1.1 has to be argued in vexelray-framework's `architecture.md` before any code (step 1).
@@ -149,6 +150,8 @@ Each step lands on its own, is measured with the probe, and leaves the suite gre
 
 0. **Measure.** Input-to-photon (`PacingMeasurementTest`) on the development machine and on `vexelray-mini`, and each
    frame split into update, emit and draw. If drawing is a small share of a slow frame, stop: the split would not pay.
+   *Measured 2026-11-21 on the development machine, not on `vexelray-mini`: Step 0, measured, below. The go/no-go
+   is the author's.*
 1. **Argue the lane** in vexelray-framework's `architecture.md`, and rule T1.1's list to include it, with the
    numbers from step 0.
 2. **The snapshot seam, still on one thread.** Emit into rotating canvases and draw only from the handed-over one,
@@ -157,6 +160,98 @@ Each step lands on its own, is measured with the probe, and leaves the suite gre
 4. **GPU resources by message** (D, and open questions 2 and 3).
 5. **Resize, several windows, automation** (open questions 1, 4, 5, 6).
 6. **Measure again**, in both modes, against step 0.
+
+## Step 0, measured (2026-11-21)
+
+Numbers and what the plan's own threshold reads on them, not a verdict: whether the plan goes on or stops is the
+author's.
+
+**Where.** The development machine (Windows 11; its display runs at 144 Hz, vexelray-framework's `architecture.md`),
+the gui demo at `04e1b372`, a background run (cloaked, DXGI presenter) driven by ottermate, 1400 x 900 at dpi 1, and
+once at 1942 x 1222 at dpi 2 (the largest the desktop allowed). The demo's ceiling is 60 Hz (`maxFrameRate(16_666_666)`).
+The probe was on at `-Dprobe=all -Dprobe.format=csv`, so every number carries the probe's TRACE cost; an automation
+run cannot turn it off. **Present** below is the present call returning: a background run's window is cloaked, so no
+photon was measured. `PacingMeasurementTest` (vexelray-framework) was not run; that repo was not to be touched in
+this pass.
+
+**What "draw" means here.** The main thread's half under this design (B): `present frame` minus `emit canvas`, which is
+acquire and fence waits, record, submit and present. Emit moves to the tree thread (A), so it is not what the split
+saves. *Update* is `before frame` (input pump, clock) plus `tree update` (dispatch, drain, reconcile, layout).
+
+**Method.** Scripts in the session's scratchpad (`s0/`), not kept in the repo:
+- `workload.txt`, an ottermate script: 30 keystrokes into the multiline editor, 30 into the rich-text field, 18
+  chapter switches (Ctrl+1..9 twice), 30 wheel notches in *Scrolling*, 15 in *Tables*, each followed by `settle`, a
+  `mark` before each workload. And 31 keystrokes each sent by an ottermate process of its own, about three a second
+  (*natural typing*).
+- `split.awk` folds the probe CSV per frame (the main thread's rows by their frame cause, the spans `why` reads), and
+  for each injected input (`key`, `type`, `pointer.scroll`, `pointer.press` rows) takes the first drawn frame that
+  started after it: input to present, and that frame's split. `phase.awk` gives, per workload, passes, draws, holds for
+  the ceiling, `layout count`'s nodes laid out and shifted per input, and the slowest drawn frames.
+- `frames`, `why` and `diagnose` on the ring, to check the folding (`why 5333`: before 307, update 423, draw 2260,
+  of it emit 647, present 1120, all µs).
+
+**Each drawn frame, split** (means, µs; share is draw minus emit over the frame):
+
+| Workload | Drawn | Frame | Before | Update | Emit | Draw − emit | Share |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Editor typing | 35 | 3305 | 271 | 975 | 775 | 1143 | 35% |
+| Rich-text typing | 45 | 3467 | 271 | 1294 | 618 | 1137 | 33% |
+| Natural typing | 73 | 2539 | 333 | 472 | 591 | 1032 | 41% |
+| Chapter switches | 471 | 3769 | 311 | 1567 | 846 | 946 | 25% |
+| Wheel, *Scrolling* | 497 | 4408 | 283 | 2256 | 849 | 915 | 21% |
+| Wheel, *Tables* | 353 | 4323 | 323 | 2188 | 809 | 915 | 21% |
+| Chapter switches, 1942 x 1222 dpi 2 | 387 | 3229 | 310 | 1126 | 657 | 1017 | 31% |
+
+Draw minus emit is about 1 ms whatever the workload, and did not grow with twice the pixels: the GPU's own wait is
+11 to 36 µs a frame, so the main thread's draw is CPU work (record, submit, present).
+
+**Input to present** (ms; the last column is the response frame's draw minus emit over the mean input to present):
+
+| Workload | Inputs | Median | p90 | Max | Response's draw − emit, median | Share |
+| --- | --- | --- | --- | --- | --- | --- |
+| Natural typing | 31 | 18.5 | 20.9 | 24.4 | 0.88 | 5.0% |
+| Editor typing | 30 | 18.5 | 21.1 | 23.9 | 1.08 | 6.6% |
+| Rich-text typing | 31 | 18.5 | 20.2 | 23.0 | 1.02 | 8.9% |
+| Chapter switches | 18 | 18.8 | 35.7 | 77.0 | 1.02 | 4.0% |
+| Wheel, *Scrolling* | 31 | 19.6 | 24.6 | 27.9 | 1.03 | 5.9% |
+| Wheel, *Tables* | 16 | 5.4 | 26.7 | 62.5 | 0.95 | 6.7% |
+
+**Why about 18.5 ms: the ceiling, partly the driver's.** The driver draws just before each input: in the natural-typing
+run, opening the ottermate connection posts mutations and the pass they wake draws (`agent.connection open`, `wake
+mutation`, `draw.ran` in the rows), and in the scripted runs each input follows a `settle`, which returns after a
+draw. So each keystroke arrives just after a draw. The pass that dispatches it lays out (7 or 8 nodes) and finds its draw held for
+the ceiling (`draw held for the ceiling`, 2.3 ms), parks about 11 ms, runs one more held update pass (1.5 ms, 7 nodes
+laid out again), and draws at the next slot (2.4 ms, of it emit 0.57 and draw minus emit 1.2). So these medians are
+the ceiling's wait, and pessimistic for a person's keystroke after idle, which nothing drew just before: that one
+draws in the pass that takes it, about one frame of the table above, 2.5 to 4.5 ms here. The second held pass is
+work that a pass parked until the slot would not do; it is recorded here, not changed.
+
+**Slow frames.** No frame over 16.6 ms while typing (`diagnose since s1-natural-type frame-over-budget=16.6ms`: none).
+The slowest drawn frames were slow in update, and once in emit, never in drawing: chapter switches 35.6 ms (update
+33.3, draw − emit 1.1), 31.9 ms (emit 29.9, draw − emit 1.2), 27.3 ms (update 23.1); *Tables* 21.0 ms (update 17.6,
+draw − emit 1.3); *Scrolling* 17.2 ms (update 14.7, draw − emit 1.3); the first frame 183 ms (update 145, draw − emit
+21). Draw minus emit passed 2 ms in a handful of frames, at most 7.6 ms (once, while scrolling).
+
+**What landed since the plan was written, as it shows here.** Frame-loop steps 3 and 4 (wake classes, the secretary):
+pointer travel wakes passes that draw nothing (66 such frames after the natural-typing mark, `wake-drew-nothing`), at
+0.4 to 0.9 ms each, so only the passes that draw pay for drawing. Incremental layout: 7 or 8 nodes laid out per pass
+for a keystroke (15 per keystroke over its two passes), a chapter switch 64 per input, and a wheel notch a shift
+(`laid_out=0 shifted=183` a frame, 3,664 nodes shifted per notch over the scroll's frames). BoundRuns and canvas views:
+emit hands on the canvas's own arrays, 0.6 to 0.85 ms for 7,300 to 7,600 vertices in one run. The paint table's upload
+is inside emit (`tables.upload`), so it moves with emit and is not part of draw minus emit.
+
+**What the threshold reads.** The plan stops "if drawing is a small share of a slow frame". On this machine:
+
+- The frames that are slow are slow in update (a chapter's layout, rows scrolled in) or once in emit; draw minus emit
+  is 1.0 to 1.3 ms of them, 3 to 6%.
+- In an ordinary drawn frame (2.5 to 4.4 ms) draw minus emit is 0.9 to 1.1 ms, 21 to 41% of the frame.
+- Against input to present (a median of about 18.5 ms, set by the 60 Hz ceiling) it is 4 to 9%.
+- **The case the plan names was not measured**: a frame slow because it draws (`vexelray-mini` at 15 frames a second,
+  about 67 ms a frame) does not happen on this machine, the slow machine was not available to this pass, and
+  `vexelray-mini` at its head (`e2f1f8b`) opens a font specimen (`Recipes.sample`), with no editor to type into.
+
+Read against the threshold as written, the share is small on this machine for every slow frame that occurred. Whether
+that stops the plan, or whether it waits for the slow machine's numbers, is the author's decision.
 
 ## The logic side, for the whole picture
 

@@ -1,6 +1,6 @@
 # Capture and export: what just happened, in one file
 
-Status: **proposed 2026-10-23; step 1 (the mutation lane) done 2026-10-23. Revised 2026-10-24: M2 is correlation
+Status: **proposed 2026-10-23; step 1 (the mutation lane) done 2026-10-23; step 2 (causes) done 2026-11-20. Revised 2026-10-24: M2 is correlation
 IDs (atchung's [correlation.md](../../../atchung/docs/correlation.md)), and video is out.** Ctrl+Shift+E in a debug
 run captures the last stretch of time: its probe rows, the log lines of the same span and the tree as it was at
 that moment. The Inspector, or the application's own debug menu, exports what was captured as one zip that a person
@@ -198,6 +198,14 @@ Each step lands, and is useful, on its own.
    step 4 here and in the siblings: causes begun at the input
    backends, the frame clock and timers, the automation server and the offload pool. Verified by a test that posts
    a write from a handler two mailboxes downstream of a timer and finds the timer's cause on its mutation row.
+   **Done 2026-11-20.** The parts were already in: correlation.md steps 1–4 and trace.md (both 2026-10-24), the
+   GUI's boundaries (`af5bfd17`: each loop pass a `gui.frame` cause, `post` and the handler and offload lanes
+   carrying the submitter's, `KronoGui.after`/`every` and the tooltip delay beginning timer causes, each automation
+   command its own), and the ring keeping each row's cause (`37a2f501`). What was missing was the check, since
+   `CauseChainTest` was removed as racy (`27ba6d1a`). `CausedWriteTest` (core's mutation-lane execution) is it, made
+   deterministic: a tick begun on a timer source publishes into one pump, whose handler publishes into a second,
+   whose handler writes; the test drains both outside the tick's cause, and the write's `mutation layout` row
+   carries the tick's cause.
 3. **M3, the layout cause in `why`.** Verified by a test whose frame lays out because of one known text change.
 4. **The capture.** `debug.capture` in the keymap of a debug run, the mark, the frozen span and the tree. Verified
    by a test that captures, keeps writing past the ring's size, and still reads the whole span.

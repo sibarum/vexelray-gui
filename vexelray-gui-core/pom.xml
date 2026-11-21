@@ -92,6 +92,7 @@
                 <configuration>
                     <excludes>
                         <exclude>**/MutationLaneTest.java</exclude>
+                        <exclude>**/CausedWriteTest.java</exclude>
                     </excludes>
                 </configuration>
                 <executions>
@@ -112,6 +113,7 @@
                             <excludes combine.self="override"/>
                             <includes>
                                 <include>**/MutationLaneTest.java</include>
+                                <include>**/CausedWriteTest.java</include>
                             </includes>
                         </configuration>
                     </execution>

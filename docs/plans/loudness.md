@@ -176,16 +176,28 @@ The retrospective defends `LensTest` as a good test that is still two transcript
 **`supirvast` has `CoreToTruffle`, a second backend that runs the same `Function` the SPIR-V is lowered from, on
 the CPU.**
 
-- **C1.** `SdfComposer.project(world…) → uv` beside `pushConstantBytes`. The framework hands out the inverse it
-  already implies.
-- **C2.** `LensTest`'s hand-written Java `primaryRay` goes away; the round-trip runs against the *shipping*
-  expression through the CPU backend. The forward transcription stops existing rather than being tested around.
-- **C3.** The calculator's `Lens` becomes a call into C1.
-- **C4.** The rule, into [architecture.md](../reference/architecture.md): **any value the framework serialises into generated
+**Status: C1, C2 and C4 done (2026-11-20); C3 has no call site to change.**
+
+- ~~**C1.** `SdfComposer.project(world…) → uv` beside `pushConstantBytes`. The framework hands out the inverse it
+  already implies.~~ **Done (2026-11-20)**, in vexelray: `SdfComposer.project(scene, x, y, z, yaw, pitch, aspect,
+  worldX, worldY, worldZ)` takes `pushConstantBytes`'s arguments in its order and returns a `Projected` — `(u, v)` in
+  the convention the fragment reads its pixel in, and the planar depth, with `inFront()` and `onScreen()`.
+- ~~**C2.** `LensTest`'s hand-written Java `primaryRay` goes away; the round-trip runs against the *shipping*
+  expression through the CPU backend. The forward transcription stops existing rather than being tested around.~~
+  **Done (2026-11-20)**, where the inverse now lives: vexelray-technique-sdf's `ProjectTest` lowers
+  `SdfComposer.primaryRayFunction()` — the fragment's `primaryRay`, built by the same method with parameters where
+  the fragment has its varying and push constants — through `CoreToTruffle`, and requires every projected pixel to
+  march a ray through its point within 1e-4, on four cameras. Its control projects through an inverse with yaw's sign
+  flipped and requires the same comparison to reject it, so the round trip is shown able to fail.
+- **C3.** The calculator's `Lens` becomes a call into C1. **No call site (2026-11-20):** `calculator-vexel-demo`
+  was started over (`baa74c2`, "starting over again") and the present tree has no `Lens`, no `LensTest` and no
+  marched plot. When a plot drawn over a march comes back, its labels are placed with `SdfComposer.project`, and
+  C4's rule is what says so.
+- ~~**C4.** The rule, into [architecture.md](../reference/architecture.md): **any value the framework serialises into generated
   code ships with a framework-side inverse**, because the consumer will need it and will otherwise write it
   themselves, once per application, slightly differently. The inventory says `cameraBytes` is the only
   production case with a non-trivial inverse; `MsdfShader`'s push constant is a screen scale the canvas already
-  holds.
+  holds.~~ **Done (2026-11-20):** architecture.md §6.9, the last paragraph.
 
 ---
 

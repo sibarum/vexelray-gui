@@ -470,6 +470,20 @@ submission order. Alternating between two images costs a run each time; drawing 
 costs one. A window with no images is one run and one draw, exactly as before. Twenty icons packed into one
 sheet are also one run and one draw — which is the second reason to pack a sheet, after the single upload.
 
+**Anything the framework serialises into generated code ships with a framework-side inverse.** A viewport is
+rarely the whole picture: labels, a probe and a pick are drawn *over* it, and each needs the projection the shader
+used, run backwards. If the framework hands out only the forward half, every application writes the inverse itself,
+once each, slightly differently, in Java, from a reading of a shader expression in another repo, and nothing holds
+the two together. A mismatch does not fail: labels drift off their axes as the camera turns, which reads as a
+rendering glitch and is a units bug (the calculator's retrospective, FN-12 and FN-22; [loudness.md](../plans/loudness.md)
+Stage C). So the rule: **a value packed for a shader comes with the function that undoes it, beside the one that
+packs it, tested against the shipping expression rather than a copy of it.** The camera is the case today:
+vexelray's `SdfComposer.project` sits beside `pushConstantBytes` and returns a world point's `(u, v)` and planar
+depth, and its test lowers the fragment's own `primaryRay` to the CPU through SupirVast's `CoreToTruffle` and
+requires every projected pixel to march a ray through its point. Of the values serialised into generated code, the
+camera is the only one with a non-trivial inverse; `MsdfShader`'s push constant is a screen scale the canvas already
+holds. A new one is checked against this paragraph when it is added.
+
 ---
 
 ## 7. Animation — a visual-transform layer, GUI-side

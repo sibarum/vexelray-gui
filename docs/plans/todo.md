@@ -1014,6 +1014,8 @@ Both are `semantic-read-model.md` §5's table, which is where the current state 
   the charset to take and in what priority, the atlas budget, and how to verify. It is a quality upgrade on a
   working feature, not a prerequisite — `-typeset` degrades to upright variables where the U+1D400 block is
   absent, and everything else already renders on today's atlas.
+  (2026-11-20: the primary atlas is retired, so this now means a `math` family in `<families>`; see the status line
+  of `math-face.md`.)
 
 ---
 

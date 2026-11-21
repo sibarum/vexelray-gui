@@ -304,9 +304,6 @@
       "glob": "META-INF/services/javax.imageio.spi.ImageWriterSpi"
     },
     {
-      "glob": "dev/vexelray/text/atlas/primary.png"
-    },
-    {
       "module": "java.desktop",
       "glob": "sun/awt/resources/awt_en.properties"
     },

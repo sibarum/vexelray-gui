@@ -1,6 +1,6 @@
 # Font families: every face baked at build time, every atlas loaded at startup
 
-Status: **approved 2026-10-07; steps 1–3 and 5 done; step 4 half done and step 6 waiting on font files.** This plan replaces the runtime-generated atlas proposed
+Status: **approved 2026-10-07; steps 1–5 done (step 4 on 2026-11-20, all but Noto Sans Mono Bold); step 6 unblocked, not started.** ~~steps 1–3 and 5 done; step 4 half done and step 6 waiting on font files.~~ This plan replaces the runtime-generated atlas proposed
 on the same day. The owner's reasoning for the change is §1, and it is the rule the rest follows.
 
 **Measured after step 1** (local run, system fonts, not committed):
@@ -158,19 +158,28 @@ local:
 | 1 | vexelray | plugin: sfnt reader, face discovery, style keys, full-cmap charset, tight sizing, strip growth, stamps, manifest | **done**: `SfntFontTest` (the cmap read equals the committed atlas's code points exactly), `FamilyPlanTest`, `FaceStyleTest`; the local run above |
 | 2 | vexelray | `FontSet` + fallback chain in `vexelray-text` | **done**: `FontSetTest`. Every code point in the primary atlas advances identically in the set's sans face, and mono's own glyphs in its mono face; Noto Sans's missing arrows come from mono when mono is the fallback |
 | 3 | vexelray | `Canvas.Run` face id, per-run set-0 bind in both techniques | **done**: `CanvasFaceRunTest`, where one-face text is one run and its glyph vertices carry bit-identical `screenPxRange`, so one-face pictures are unchanged. `PanelFaceAtlasTest` (GPU, headless): an arrow sans borrows from mono is byte-identical to mono's arrow, and binding the wrong atlas for face 1 changes the picture |
-| 4 | vexelray | `vexelray-text`'s own pom moves to `<families>` (Noto Sans + Noto Sans Mono, every style supplied); `primary.json` retired | **half done**: `sans` and `mono` (Regular only, every glyph: 3,092 + 3,488) are baked beside `primary` into `atlas/fonts.json`, 15.1 MB against `primary`'s 16 MB for 2,044. Left: the other styles' TTFs, and retiring `primary` once step 5 no longer reads it |
+| 4 | vexelray | `vexelray-text`'s own pom moves to `<families>` (Noto Sans + Noto Sans Mono, every style supplied); `primary.json` retired | **done (2026-11-20) but for Noto Sans Mono Bold**: `sans` is regular, italic, bold and bold-italic (2,960–3,092 glyphs each) and `mono` regular (3,488), 39.0 MB in all; `primary` is no longer built or shipped. `FontSetTest.theShippedStylesAreTheirOwnFaces`, `AtlasPixelsTest` over every face, `SfntFontTest` against each face's own atlas. ~~**half done**: `sans` and `mono` (Regular only, every glyph: 3,092 + 3,488) are baked beside `primary` into `atlas/fonts.json`, 15.1 MB against `primary`'s 16 MB for 2,044. Left: the other styles' TTFs, and retiring `primary` once step 5 no longer reads it~~ |
 | 5 | gui | `GuiApp(config, FontSet)`, family-key `FONT`, styled `Span` and node style, per-character measurement, typeset on the same faces | **done**: `StyledTextTest`, the done criterion, over a hand-built family where bold `x` is 0.7 em against 0.5 em. Bold spans move the caret xs by bold's advance, a centred line's indent by half the extra width, and wrap where regular fits; a recoloured span stays a draw; runs split regular, bold, regular. The demo capture renders through the per-face atlases unchanged, and all four applications compile untouched |
-| 6 | gui | demo chapter: every face in the set, mixed in one aligned paragraph | by eye. Waits on step 4's font files: with Regular only, bold resolves to regular and there is nothing to see |
+| 6 | gui | demo chapter: every face in the set, mixed in one aligned paragraph | by eye. **Unblocked 2026-11-20**: sans has all four styles. ~~Waits on step 4's font files: with Regular only, bold resolves to regular and there is nothing to see~~ |
 
-What is left of step 4:
-- **Font files.** Add Noto Sans Bold, Italic and Bold Italic, and Noto Sans Mono Bold, to `vexelray-text/fonts/`.
-  Only Regular is there today. The `<families>` block picks them up with no pom change.
-- **Retiring `primary`.** No GUI code reads it any more. These still do:
-  - mainframe's `TerminalView`, which measures its cell grid with `primary.json` face 1. The advances are the same
-    as `mono`'s, but it should take `GuiApp.faces()`.
-  - the engine's own demos (`CanvasDemo`, `PanelDemo` and friends)
-  - `AtlasPixelsTest` and `FontSetTest`. The last uses it as the oracle for "nothing measures differently", so
-    retire `primary` after that comparison has served.
+What is left of step 4 (2026-11-20):
+- **Noto Sans Mono Bold.** Not on disk anywhere in the checkouts, so not added; a bold mono span resolves to mono
+  regular until `NotoSansMono-Bold.ttf` (the official notofonts release) is dropped into `vexelray-text/fonts/`. No
+  pom change is needed.
+
+What was left of step 4, now done:
+- ~~**Font files.** Add Noto Sans Bold, Italic and Bold Italic, and Noto Sans Mono Bold, to `vexelray-text/fonts/`.
+  Only Regular is there today. The `<families>` block picks them up with no pom change.~~ The three Noto Sans
+  styles came from the same official release already committed in `text-editor-vexel-demo` (its Regular is
+  byte-identical to vexelray-text's).
+- ~~**Retiring `primary`.** No GUI code reads it any more. These still do:~~ Retired; each reader moved:
+  - ~~mainframe's `TerminalView`, which measures its cell grid with `primary.json` face 1. The advances are the same
+    as `mono`'s, but it should take `GuiApp.faces()`.~~ mainframe's `View` takes `TextFaces.standard().set()`'s
+    `mono` (mainframe runs on the framework and holds no `GuiApp`; the standard set is what its GUI draws with).
+  - ~~the engine's own demos (`CanvasDemo`, `PanelDemo` and friends)~~ load `sans/regular.*`.
+  - ~~`AtlasPixelsTest` and `FontSetTest`. The last uses it as the oracle for "nothing measures differently", so
+    retire `primary` after that comparison has served.~~ `AtlasPixelsTest` checks every face; `FontSetTest`'s two
+    comparisons had served and were dropped.
 
 ## 5. Decisions
 

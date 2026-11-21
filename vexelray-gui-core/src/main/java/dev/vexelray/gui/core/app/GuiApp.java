@@ -547,6 +547,13 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
      * a viewport whose box has changed shape is being upscaled by the sampler until the application makes a new
      * target at the new size. Read the box from {@code Node.layout()} and decide; the framework will not guess,
      * because re-marching a scene is far too expensive to trigger from a resize it merely noticed.
+     *
+     * <p><b>It stalls the thread that draws into it.</b> {@code renderInto} promises the image is ready when it returns,
+     * so it waits on a fence for the GPU: measured at 13.4 ms of a stalled GUI thread per marched frame at 640x400 (the
+     * calculator's FN-11). For a picture redrawn every frame, a {@link dev.vexelray.gui.core.TechniqueView} shown with
+     * {@code Node.image(view)} is the path that waits for nothing: its techniques are recorded into the frame's own
+     * command buffer, into a ring of targets the host keeps at the node's size. This method stays for a
+     * picture drawn once, or seldom, where a wait at the moment it changes costs nothing anyone sees.
      */
     public SampledColorTarget viewport(int width, int height) {
         return viewport(width, height, false);

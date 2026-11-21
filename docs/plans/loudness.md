@@ -207,6 +207,9 @@ Ten of the twenty-six findings are "this doesn't exist". Each is individually re
 gap but **finding out**. FN-1 was established by reading all 91 public methods on `Gui`, because there is no
 smaller place to look.
 
+**Status (2026-11-20): D2, D4, D5 done; D3 superseded; D6 rechecked and registered; exposing the components (D1) held
+for the author.**
+
 ### D1–D2 · finish the decomposition, and cap it
 
 Steps 1–4 of [gui-decomposition.md](gui-decomposition.md) — roughly 650 lines out and the two concerns that make
@@ -304,6 +307,9 @@ published headless fixture, per-surface material (engine-side).
 
 ## Stage E — timing
 
+**Status (2026-11-20): neither is built, because both were answered by other work first.** E1 is held by a test
+(`LazyPageSettleTest`); E2 by `TechniqueView`, with `renderIntoAsync` left as an open question for the author.
+
 ### E1 · FN-24, structurally rather than by documentation
 
 `settle` is blind to a handler in flight because `frameOwed()` only knows about published mutations, and the
@@ -335,6 +341,17 @@ ready when it returns.
 So the contract changes visibly — `renderIntoAsync` plus `ready()` — rather than the same method quietly meaning
 something else. Persist the pool and fence per target, double-buffer the image, sample the last completed one.
 Worth roughly a doubling of the plot's resolution.
+
+**Answered by another route, and `renderIntoAsync` is not built; whether it is still wanted is the author's call
+(2026-11-20).** device-feed.md step 4b built `TechniqueView` (2026-11-14): a node whose techniques the host records
+into the frame's own command buffer, in its pre-pass, into a ring of three targets kept at the node's size, so
+*nothing waits for the GPU* and a resize never draws stretched. That is the persisted-target, sample-the-last-one
+design this item describes, reached through the frame instead of beside it, and it is the path a picture redrawn
+every frame should take. The fenced `renderInto` remains, for `GuiApp.viewport` targets an application draws itself;
+`viewport`'s Javadoc now says it stalls the drawing thread, gives the measurement, and points at `TechniqueView`.
+**Open question:** is a non-blocking `renderIntoAsync` + `ready()` still wanted for an application that keeps its own
+`viewport` target, or is `viewport` + `renderInto` to stay the draw-once path, with `TechniqueView` the only per-frame
+one? Building it would give the stack two answers to one problem, which is why it is left for a decision.
 
 ---
 

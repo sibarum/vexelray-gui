@@ -1,8 +1,9 @@
 # Hold: a command that lasts as long as something is held down
 
-Status: **Proposed 2026-11-21; steps 0 and 1 done the same day** (tactroller `a997c02`: a key release says why it
+Status: **Proposed 2026-11-21; steps 0 to 2 done the same day** (tactroller `a997c02`: a key release says why it
 happened, §2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does. Step 1: `Hold`
-and `Holds` in `core.input`, held by `HoldsTest`; nothing feeds them yet). The rest is in the
+and `Holds` in `core.input`, held by `HoldsTest`. Step 2: `Seams.claimHold`, the key latch and `HELD` published, held
+by `HoldClaimTest`; an `UNWOUND` release already cancels, as it is the release route. Nothing uses it yet). The rest is in the
 dispatcher (`-core`), `Button` (`-widget`) and the keymap (`-keymap`).
 
 ## 1. The problem
@@ -257,8 +258,9 @@ is driven with no new verb. The semantic read model adds `held` to a holding nod
 2. **Hold claims in the dispatcher.** `Seams.claimHold(node, chord, scope, address)`, the key latch, release
    routing, the modifier rule, consumption of the latched release. Tests: release after focus moved, Ctrl let go
    first, rebind mid-hold.
-3. **Cancellation.** An `UNWOUND` release, Escape, disabled/hidden/removed, paused keymap; `End` set correctly in
-   each, and every row of §5.1's table as a test.
+3. **Cancellation.** Escape, disabled/hidden/removed, paused keymap, and a window that loses focus with no unwound
+   releases before it (a backend or a test that sends only the focus edge); `End` set correctly in each, and every row
+   of §5.1's table as a test. (An `UNWOUND` release cancelling landed with step 2.)
 4. **Pointer holders.** `Seams.holdOnPress(node, address)` tied to `PRESSED`: slide off, slide back.
 5. **`Button.holds`.** Space/Enter as hold claims, the held look from any holder, no `PRESSED`.
 6. **`Keymap.hold`.** Declaration, storage (no format change), gesture refusal, palette exclusion, the editor's held

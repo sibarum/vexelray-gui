@@ -24,11 +24,13 @@ import sibarum.tactroller.api.InputSink;
 import sibarum.tactroller.api.Key;
 import sibarum.tactroller.api.Modifier;
 import sibarum.tactroller.api.MouseButton;
+import sibarum.tactroller.api.Release;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -248,6 +250,11 @@ public final class InputDispatcher {
     }
 
     private final List<Claim> claims = new java.util.concurrent.CopyOnWriteArrayList<>();
+    // Holds (docs/plans/hold.md): who holds each, and which hold each key was latched to at its press. GUI thread.
+    private final Holds holds = new Holds();
+    private final Map<Key, String> keyHolds = new java.util.EnumMap<>(Key.class);
+    /** The capture time of the key press being dispatched: when a hold claim's press began its hold. */
+    private long keyNanos;
     private final Set<Long> focusable = ConcurrentHashMap.newKeySet();
     private final Map<Long, InteractionState> reportedState = new ConcurrentHashMap<>();
     /**
@@ -1068,6 +1075,41 @@ public final class InputDispatcher {
         claims.removeIf(c -> c.nodeId() == nodeId && chord.equals(c.chord()));
     }
 
+    /**
+     * Claim {@code chord} for {@code nodeId} at {@code scope} as a holder of the hold at {@code address}
+     * (docs/plans/hold.md §4): its press begins or joins the hold, and that key's own release lets go of it.
+     *
+     * <p>Resolved and ranked exactly as any claim, but only at the press. From then the key is latched to the hold, and
+     * its release ends that holder whatever has changed since: focus moved, the claim outranked, released or rebound,
+     * a modifier let go first. Modifiers count only at the press. Replaces any identical claim by the same node, held
+     * or not. A key is a holder; a touchpad gesture, over the moment it is recognised, cannot be one, which is why the
+     * chord is a {@link Shortcut}. {@code address} is the hold's as {@link Hold#HELD} carries it, tree and all.
+     */
+    public void claimHold(long nodeId, Shortcut chord, ClaimScope scope, String address) {
+        Objects.requireNonNull(address, "address");
+        Key key = chord.key();
+        claims.removeIf(c -> c.nodeId() == nodeId && c.scope() == scope && chord.equals(c.chord()));
+        claims.add(new Claim(chord, scope, nodeId, pressed -> pressHold(address, key)));
+    }
+
+    /** A hold claim's press: latch {@code key} to the hold and make it a holder, at the press's own time. */
+    private void pressHold(String address, Key key) {
+        if (keyHolds.putIfAbsent(key, address) != null) {
+            return;   // already latched: a second press of a key that is down is not a second holder
+        }
+        holds.press(address, Hold.Holder.key(key), keyNanos).ifPresent(this::publishHold);
+    }
+
+    /** A hold's new state, on the bus: a state topic, folded by address, scoped by the address's tree. */
+    private void publishHold(Hold hold) {
+        bus.publish(Hold.HELD, hold);
+    }
+
+    /** The hold at {@code address} as the dispatcher has it. GUI thread. */
+    public Hold hold(String address) {
+        return holds.current(address);
+    }
+
     /** A framework default, run on the GUI thread because it mutates dispatch state. */
     private void claimInternal(Shortcut chord, Runnable command) {
         claims.add(Claim.of(chord, ClaimScope.GLOBAL, -1L, command));
@@ -1763,11 +1805,21 @@ public final class InputDispatcher {
 
         @Override
         public void keyPressed(Key key, long timestampNanos) {
-            handleKeyDown(key);
+            handleKeyDown(key, timestampNanos);
         }
 
         @Override
-        public void keyReleased(Key key, long timestampNanos) {
+        public void keyReleased(Key key, Release why, long timestampNanos) {
+            // A key latched to a hold is let go of by its own release and nothing else, however the world changed
+            // while it was down: focus moved, the claim was outranked or rebound, Shift came up first. The claim was
+            // resolved once, at the press. An unwound release (focus left, the key perhaps still down elsewhere) is
+            // a cancel, never the person letting go: hold.md §2.1.
+            String held = keyHolds.remove(key);
+            if (held != null) {
+                Hold.End how = why == Release.UNWOUND ? Hold.End.CANCELLED : Hold.End.RELEASED;
+                holds.release(held, Hold.Holder.key(key), how, timestampNanos)
+                        .ifPresent(InputDispatcher.this::publishHold);
+            }
             Modifier mod = modifierOf(key);
             if (mod != null) {
                 if (heldMods.remove(mod)) {
@@ -1797,7 +1849,8 @@ public final class InputDispatcher {
         }
     };
 
-    private void handleKeyDown(Key key) {
+    private void handleKeyDown(Key key, long timestampNanos) {
+        keyNanos = timestampNanos;
         if (escapeCancelledDrag(key)) {
             return;
         }

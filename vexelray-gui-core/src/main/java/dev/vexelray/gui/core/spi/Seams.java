@@ -354,6 +354,19 @@ public abstract class Seams {
     public abstract Seams claimAny(Node node, ClaimScope scope, java.util.function.Consumer<Trigger> command);
 
     /**
+     * Claim {@code chord} for {@code node} at {@code scope} as a holder of the hold at {@code address}: while the key is
+     * down the hold is held, and its state is published on {@link dev.vexelray.gui.core.input.Hold#HELD}
+     * (docs/plans/hold.md). Resolved and ranked as {@link #claim} is, but only at the press: from then the key is
+     * latched to the hold, and only its own release lets go, whatever focus, claims or modifiers did meanwhile. A
+     * release unwound by focus leaving cancels instead.
+     *
+     * <p>{@code address} names the hold as {@link Gui#address(String)} writes it, tree and all, so that a button and a
+     * chord holding one hold give one address. Release it with {@link Gui#releaseClaim}, which drops the claim and
+     * leaves a key already latched to finish its hold.
+     */
+    public abstract Seams claimHold(Node node, Shortcut chord, ClaimScope scope, String address);
+
+    /**
      * Give the keyboard to the node {@code nodeId} names, or to nothing for {@code -1} — for a transient widget that
      * took it, handing it back to whatever had it when it came ({@code focusState().nodeId()}, read then). The
      * answer to a question {@link Gui#focus(Node)} cannot be asked: the focus state names a node by id, and a widget

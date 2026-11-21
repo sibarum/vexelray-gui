@@ -15,3 +15,5 @@ gui-zoom-*.png
 win-main-*.png
 win-popup.png
 .claude/
+# ottermate start's session file and its application's output (docs/plans/otter.md 3.6), wherever it is run.
+.ottermate/

@@ -41,12 +41,14 @@ public final class Ottermate {
             "  ottermate [options] --script <file>  one command per line; - is stdin",
             "  ottermate [options]                  commands from stdin (a prompt, at a terminal)",
             "  ottermate list                       the running applications, from their discovery files",
+            "  ottermate start --launch <command...> launch it and leave it running: later calls attach to it",
+            "  ottermate stop                       take down what start launched",
             "",
             "options:",
             "  --app <name>          attach to the running application of this name (see list)",
             "  --pid <n>             attach to the running application with this process id",
-            "  --port <n>            attach to this port. Without --port, --app, --pid or --launch: the one",
-            "                        application running, or " + AutomationClient.DEFAULT_PORT + " if none is; several is an error",
+            "  --port <n>            attach to this port. Without --port, --app, --pid or --launch: the session",
+            "                        start left (.ottermate/session), else the one application running, or " + AutomationClient.DEFAULT_PORT + " if none is; several is an error",
             "  --diagnostics         attach to the application's diagnostics socket (recorder, rows, frames, log,",
             "                        stream) rather than its control one, when the two are on different ports",
             "  --script <file|->     read commands from a file, or - for stdin",
@@ -91,6 +93,14 @@ public final class Ottermate {
 
     /** The whole tool, with its streams handed in, so a test can read what a run printed. */
     static int run(String[] args, PrintStream out, PrintStream err) {
+        return run(args, out, err, SESSIONS);
+    }
+
+    /** Where {@code start} writes its session: {@code .ottermate} under the working directory. */
+    static final java.nio.file.Path SESSIONS = java.nio.file.Path.of(".ottermate");
+
+    /** {@link #run(String[], PrintStream, PrintStream)} with the session folder handed in, for a test. */
+    static int run(String[] args, PrintStream out, PrintStream err, java.nio.file.Path sessions) {
         Options options;
         try {
             options = Options.parse(args);
@@ -109,7 +119,14 @@ public final class Ottermate {
             out.println(Discovery.table(Discovery.live(), Discovery.folder()));
             return Session.OK;
         }
-        Target target = options.launching() ? new Target(-1, Session.OK) : target(options, Discovery.live(), err);
+        String verb = options.command() == null ? "" : options.command().trim();
+        if (verb.equals("start")) {
+            return start(options, sessions, out, err);
+        }
+        if (verb.equals("stop")) {
+            return stop(sessions, out, err);
+        }
+        Target target = options.launching() ? new Target(-1, Session.OK) : attached(options, sessions, err);
         if (target.status() != Session.OK) {
             return target.status();
         }
@@ -167,6 +184,103 @@ public final class Ottermate {
 
     /** The port to attach to, or the status to stop with instead. */
     record Target(int port, int status) {
+    }
+
+    /**
+     * {@code ottermate start --launch <command...>}: launch the application as {@code --launch} does, wait for its port,
+     * write the session file, and return with the application still running (otter.md §3.6). Its output goes to
+     * {@code session.log} beside the file, since nothing reads its pipe once this returns.
+     */
+    static int start(Options options, java.nio.file.Path sessions, PrintStream out, PrintStream err) {
+        if (!options.launching()) {
+            err.println("ottermate: start needs the application to launch: ottermate start --launch <command...>");
+            return Session.USAGE;
+        }
+        java.util.Optional<SessionFile> existing = SessionFile.read(sessions);
+        if (existing.isPresent()) {
+            if (existing.get().alive()) {
+                err.println("ottermate: a session is already running (" + existing.get().describe() + "); "
+                        + "'ottermate stop' ends it first");
+                return Session.USAGE;
+            }
+            existing.get().delete();
+        }
+        java.nio.file.Path log = sessions.resolve("session.log").toAbsolutePath();
+        Launch.Detached launched;
+        try {
+            launched = Launch.detached(options.launch(), options.launchTimeoutSeconds(), log);
+        } catch (IOException e) {
+            err.println("ottermate: " + e.getMessage());
+            return Session.UNREACHABLE;
+        }
+        long appPid = -1;
+        try (AutomationClient client = AutomationClient.attach(launched.port(), options.replyTimeoutSeconds())) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\bpid=(\\d+)")
+                    .matcher(client.send("hello").first());
+            if (m.find()) {
+                appPid = Long.parseLong(m.group(1));
+            }
+        } catch (IOException e) {
+            // It announced a port and will not answer on it: the session would be a lie, so there is none.
+            err.println("ottermate: the application announced localhost:" + launched.port() + " and did not answer"
+                    + " there: " + e.getMessage());
+            new SessionFile(sessions.resolve("session"), launched.port(), launched.process().pid(), -1, "", log).stop();
+            return Session.UNREACHABLE;
+        }
+        SessionFile session = new SessionFile(sessions.resolve("session").toAbsolutePath(), launched.port(),
+                launched.process().pid(), appPid, String.join(" ", options.launch()), log);
+        try {
+            session.write();
+        } catch (IOException e) {
+            err.println("ottermate: could not write " + session.file() + ": " + e.getMessage() + "; stopping it");
+            session.stop();
+            return Session.UNREACHABLE;
+        }
+        out.println("ok session on localhost:" + launched.port() + " (pid " + (appPid >= 0 ? appPid
+                : launched.process().pid()) + ")");
+        return Session.OK;
+    }
+
+    /** {@code ottermate stop}: take the session's application down as {@code --launch} does, and remove the file. */
+    static int stop(java.nio.file.Path sessions, PrintStream out, PrintStream err) {
+        java.util.Optional<SessionFile> found = SessionFile.read(sessions);
+        if (found.isEmpty()) {
+            err.println("ottermate: no session to stop (no " + sessions.resolve("session").toAbsolutePath() + ")");
+            return Session.UNREACHABLE;
+        }
+        SessionFile session = found.get();
+        boolean was = session.alive();
+        session.stop();
+        session.delete();
+        out.println(was ? "ok stopped the session (" + session.describe() + ")"
+                : "ok the session had already ended (" + session.describe() + "); removed its file");
+        return Session.OK;
+    }
+
+    /**
+     * The session's port when there is one and nothing else says which application to drive; otherwise the choice by
+     * discovery ({@link #target}). A session whose application has gone is said to have ended and is removed, and the
+     * run stops there: falling through to the default port would drive some other application and report success.
+     */
+    static Target attached(Options options, java.nio.file.Path sessions, PrintStream err) {
+        if (!options.portGiven() && !options.choosing()) {
+            java.util.Optional<SessionFile> found = SessionFile.read(sessions);
+            if (found.isPresent()) {
+                SessionFile session = found.get();
+                if (session.alive() && session.port() > 0) {
+                    if (!options.quiet()) {
+                        err.println("ottermate: driving the session (" + session.describe() + ")");
+                    }
+                    return new Target(session.port(), Session.OK);
+                }
+                session.delete();
+                err.println("ottermate: the session in " + session.file().toAbsolutePath() + " has ended ("
+                        + session.describe() + "; its exit status is not known to this process, and its output is in "
+                        + session.log() + "); the file is removed. 'ottermate start --launch ...' starts another");
+                return new Target(-1, Session.UNREACHABLE);
+            }
+        }
+        return target(options, Discovery.live(), err);
     }
 
     /**

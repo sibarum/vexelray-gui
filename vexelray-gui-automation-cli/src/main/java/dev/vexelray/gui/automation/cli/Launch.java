@@ -75,6 +75,61 @@ final class Launch implements AutoCloseable {
         }
     }
 
+    /**
+     * Run {@code command} with its output going to {@code log} rather than to this process, and return once it has
+     * announced its port there: for {@code ottermate start}, which returns and leaves the application running. A pipe
+     * nobody reads once this tool has exited would fill and stall the application, so the output goes to a file, and
+     * the port line is read back out of it.
+     *
+     * @return the launched process and its port
+     * @throws IOException if it cannot be started, exits first, or never announces one
+     */
+    static Detached detached(List<String> command, int timeoutSeconds, java.nio.file.Path log) throws IOException {
+        java.nio.file.Files.createDirectories(log.toAbsolutePath().getParent());
+        long from = java.nio.file.Files.exists(log) ? java.nio.file.Files.size(log) : 0L;
+        Process process = new ProcessBuilder(command)
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()))
+                .start();
+        long deadline = System.nanoTime() + Math.max(1, timeoutSeconds) * 1_000_000_000L;
+        while (System.nanoTime() < deadline) {
+            Matcher match = PORT_LINE.matcher(since(log, from));
+            if (match.find()) {
+                return new Detached(process, Integer.parseInt(match.group(1)));
+            }
+            if (!process.isAlive()) {
+                Matcher last = PORT_LINE.matcher(since(log, from));
+                if (last.find()) {
+                    return new Detached(process, Integer.parseInt(last.group(1)));
+                }
+                throw failed(process, command, "it exited without announcing one (status " + process.exitValue()
+                        + "; its output is in " + log.toAbsolutePath() + ")");
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw failed(process, command, "interrupted while waiting for it to announce a port");
+            }
+        }
+        throw failed(process, command, "it did not announce a port within " + timeoutSeconds + "s (its output is in "
+                + log.toAbsolutePath() + ")");
+    }
+
+    /** What {@link #detached} started: the process, which nothing here will take down, and its port. */
+    record Detached(Process process, int port) {
+    }
+
+    private static String since(java.nio.file.Path log, long from) {
+        try {
+            byte[] all = java.nio.file.Files.readAllBytes(log);
+            return new String(all, (int) Math.min(from, all.length), (int) Math.max(0, all.length - from),
+                    StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
     private Launch(Process process, int port) {
         this.process = process;
         this.port = port;

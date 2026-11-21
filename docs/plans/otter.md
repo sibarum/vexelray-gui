@@ -47,6 +47,13 @@ discovery (`hello`, the protocol's `major.minor`, at 1.8 when Phase 1 began), th
   first line, so text is written first and a frame fills only the cells text left blank, its label on the top edge
   or else the bottom. `refs` is not built (it answers so). `LookTest` pins a golden readout and a label cut to
   `Docum`.
+- **§4 item 5, `start` / `stop`: done (2026-11-20).** Client side only, no protocol change. `ottermate start --launch
+  <command...>` launches, waits for the port line, asks `hello` for the application's own pid, writes
+  `.ottermate/session` (`SessionFile`) and returns with the application running. Its output goes to
+  `.ottermate/session.log`, because a pipe nobody reads after `start` returns would fill and stall it. Every later
+  call with none of `--port`, `--app`, `--pid`, `--launch` attaches to the session; one whose application has gone
+  is reported ended, the file removed, and the run stops (status 3), never falling through to 7654. `stop` takes the
+  launcher and the application down as `--launch` does. `SessionStartTest`, against a real child process.
 
 The design is tuned for its main user so far, an agent that cannot see the screen, and §2 says what that
 means. It is also meant to be pleasant for a person at a prompt, and wherever the two conflict the plan

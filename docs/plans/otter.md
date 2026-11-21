@@ -32,6 +32,14 @@ discovery (`hello`, the protocol's `major.minor`, at 1.8 when Phase 1 began), th
   parse and has no sigil is the landmark it always named, spaces and all. `DocumentedExamplesTest` replays every
   command in the guide and automation.md §5 against the reading of protocol 1.8 and finds none changed; it found one
   that only works now, the guide's `click @save`, which used to look for a landmark called `@save`. `OtterVerbsTest`.
+- **§4 item 3, `get`, `expect`, `await <target> exists|absent`: done (2026-11-20), protocol 1.10.** `Facts`: the keys
+  `role name landmark text caret selection box visible clipped content scroll focused editable disabled focusable
+  count index level in`, in that order, each only where it applies. `get <target> <key>` prints the value; a key no
+  read-model publishes (`unclip`, `opacity`, `selected`, ...) is refused naming the read-model that would carry it.
+  `expect` takes `exists`, `absent`, any filter state (`visible`, `hidden`, `focused`, `clipped`, `unclipped`, ...)
+  or `<key> = | != | ~ <value>`, reads the current frame, and fails with what was there and the node's box and
+  visible part. `await <selector> exists|absent` waits for exactly one or none; `await status exists`, a bare
+  landmark and text, keeps its old meaning.
 
 The design is tuned for its main user so far, an agent that cannot see the screen, and §2 says what that
 means. It is also meant to be pleasant for a person at a prompt, and wherever the two conflict the plan

@@ -131,6 +131,74 @@ class OtterVerbsTest {
     }
 
     @Test
+    void getPrintsOnePublishedFactPerLineAndRefusesWhatIsNotPublished() {
+        try (Gui gui = gui()) {
+            Node save = gui.row().role("button").size(Length.dp(100), Length.dp(30)).children(gui.text("Save"));
+            Node panel = gui.column().size(Length.dp(100), Length.dp(300)).children(save);
+            gui.root().children(panel);
+            gui.landmark("panel", panel);
+            Seams.of(gui).frame(800, 600, MONO);
+            Automation a = new Automation(gui);
+            Rect r = gui.layoutSnapshot().node(save.id()).rect();
+            String box = Math.round(r.x()) + "," + Math.round(r.y()) + " " + Math.round(r.w()) + "x" + Math.round(r.h());
+
+            String all = a.command("get button \"Save\"");
+            assertTrue(all.startsWith("ok #" + save.id() + "\nrole      button\nname      Save\nlandmark\n"), all);
+            assertTrue(all.contains("\nbox       " + box + "\n"), all);
+            assertTrue(all.contains("\nclipped   no\n"), all);
+            assertTrue(all.endsWith("\nin        @panel"), all);
+            assertEquals("ok " + box, a.command("get button \"Save\" box"));
+            assertEquals("ok no", a.command("get button \"Save\" focused"));
+            assertTrue(a.command("get button \"Save\" unclip").startsWith("err unclip is not published: it needs the paint"),
+                    a.command("get button \"Save\" unclip"));
+            assertTrue(a.command("get button \"Save\" text").startsWith("err node " + save.id() + " has no text"));
+            assertTrue(a.command("get button \"Save\" colour").startsWith("err no key 'colour'"));
+        }
+    }
+
+    @Test
+    void expectTurnsAFactIntoAVerdictWithWhatWasThere() {
+        try (Gui gui = gui()) {
+            Node save = gui.row().role("button").size(Length.dp(100), Length.dp(30)).children(gui.text("Save"));
+            Node tall = gui.box().role("row").name("tall").size(Length.dp(100), Length.dp(200));
+            Node scroller = gui.column().size(Length.dp(100), Length.dp(50)).children(tall);
+            gui.root().children(save, scroller);
+            Seams.of(gui).frame(800, 600, MONO);
+            Automation a = new Automation(gui);
+
+            assertEquals("ok", a.command("expect button \"Save\" exists"));
+            assertEquals("ok", a.command("expect button \"Open\" absent"));
+            assertEquals("ok", a.command("expect button \"Save\" name = Save"));
+            assertEquals("ok", a.command("expect button \"Save\" name ~ sav"));
+            assertEquals("ok", a.command("expect button \"Save\" name ~\"SAV\""));
+            assertEquals("ok", a.command("expect row \"tall\" clipped"));
+            assertEquals("ok", a.command("expect button \"Save\" unclipped"));
+            String no = a.command("expect row \"tall\" clipped = no");
+            assertTrue(no.startsWith("err expected clipped = no, was yes (box "), no);
+            assertTrue(no.contains(", visible "), no);
+            assertTrue(a.command("expect button \"Save\" name != Save").startsWith("err expected name != Save, was Save"));
+            assertTrue(a.command("expect button \"Save\" absent").startsWith("err expected button \"Save\" absent, and 1"));
+            assertTrue(a.command("expect button \"Open\" exists").startsWith("err no node matches button \"Open\""));
+        }
+    }
+
+    @Test
+    void awaitASelectorWaitsForExactlyOneOrNone() {
+        try (Gui gui = gui()) {
+            Node save = gui.row().role("button").size(Length.dp(100), Length.dp(30)).children(gui.text("Save"));
+            gui.root().children(save);
+            Seams.of(gui).frame(800, 600, MONO);
+            Automation a = new Automation(gui);
+            assertEquals("ok #" + save.id() + " button \"Save\"", a.command("await button \"Save\" exists"));
+            assertEquals("ok absent", a.command("await button \"Open\" absent"));
+            // The form from before: a bare landmark and text, even when the text is the word exists.
+            assertEquals(null, Automation.AwaitSelector.parse("status exists"));
+            assertEquals(null, Automation.AwaitSelector.parse("status \"ready\""));
+            assertTrue(Automation.AwaitSelector.parse("@status exists").present());
+        }
+    }
+
+    @Test
     void goGivenASelectorNavigatesToItsNodesLandmarkOrSaysItHasNone() {
         try (Gui gui = gui()) {
             Node plain = gui.box().role("button").name("Plain").size(Length.dp(60), Length.dp(30));

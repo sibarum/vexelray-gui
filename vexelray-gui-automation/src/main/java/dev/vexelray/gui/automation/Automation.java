@@ -256,6 +256,8 @@ public final class Automation implements Commands {
         return switch (verb) {
             case "tree" -> tree();
             case "find" -> find(rest);
+            case "get" -> Facts.get(view(), rest);
+            case "expect" -> Facts.expect(view(), rest);
             case "where" -> "ok " + cursor.x() + "," + cursor.y();
             case "move" -> act(rest, (x, y) -> cursor.moveTo(x, y));
             case "click" -> act(rest, (x, y) -> cursor.click(x, y));
@@ -1416,7 +1418,11 @@ public final class Automation implements Commands {
         if (parts[0].isBlank()) {
             return "err await needs a landmark, and optionally the text to wait for";
         }
-        String landmark = here(parts[0]);
+        AwaitSelector form = AwaitSelector.parse(rest);
+        if (form != null) {
+            return awaitSelector(form.target(), form.present());
+        }
+        String landmark = here(parts[0].startsWith("@") && parts[0].length() > 1 ? parts[0].substring(1) : parts[0]);
         if (parts.length < 2) {
             return awaitExists(landmark);
         }
@@ -1480,6 +1486,71 @@ public final class Automation implements Commands {
                     return "err no landmark '" + landmark + "' within " + AWAIT_TIMEOUT_MS + "ms; try tree";
                 }
                 published.tryAcquire(remaining, java.util.concurrent.TimeUnit.NANOSECONDS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "err interrupted";
+        }
+    }
+
+    /**
+     * {@code await <target> exists} or {@code absent}, read off a line; {@code null} for the forms that were there
+     * before. The new form is a selector (sigilled, or more than one token) and then {@code exists} or {@code absent},
+     * so {@code await status exists} is still the landmark {@code status} named something containing "exists".
+     */
+    record AwaitSelector(Selector target, boolean present) {
+
+        static AwaitSelector parse(String rest) {
+            List<Selector.Token> t;
+            try {
+                t = Selector.tokens(rest);
+            } catch (Selector.Refusal e) {
+                return null;
+            }
+            if (t.size() < 2) {
+                return null;
+            }
+            Selector.Token last = t.getLast();
+            if (!last.isWord("exists") && !last.isWord("absent")) {
+                return null;
+            }
+            Selector.Parsed p;
+            try {
+                p = Selector.prefix(t, 0);
+            } catch (Selector.Refusal e) {
+                return null;
+            }
+            if (p.next() != t.size() - 1 || p.selector().legacy()) {
+                return null;
+            }
+            return new AwaitSelector(p.selector(), last.isWord("exists"));
+        }
+    }
+
+    /**
+     * Wait until exactly one node matches {@code target}, or none does: the least {@code await} that lets a script wait
+     * for a dialog to open or close (otter.md §3.7 rule 4). Woken by layout commits, subscribed before the first look,
+     * bounded like the other forms; a selector that still matches several at the bound says which, as it would anywhere.
+     */
+    private String awaitSelector(Selector target, boolean present) {
+        long deadline = System.nanoTime() + AWAIT_TIMEOUT_MS * 1_000_000L;
+        java.util.concurrent.Semaphore published = new java.util.concurrent.Semaphore(0);
+        try (var sub = Seams.of(gui).layout().onCommit(v -> published.release())) {
+            while (true) {
+                Selector.View v = view();
+                List<Long> found = target.all(v);
+                if (present ? found.size() == 1 : found.isEmpty()) {
+                    return present ? "ok #" + found.getFirst() + " " + Selector.suggest(v, found.getFirst()) : "ok absent";
+                }
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    if (present && found.size() > 1) {
+                        target.resolve(v);      // throws the ambiguity, with its suggestions
+                    }
+                    return "err " + target + (present ? " did not appear" : " was still there (" + found.size()
+                            + (found.size() == 1 ? " node)" : " nodes)")) + " within " + AWAIT_TIMEOUT_MS + "ms";
+                }
+                published.tryAcquire(Math.min(remaining, 50_000_000L), java.util.concurrent.TimeUnit.NANOSECONDS);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -1888,6 +1959,9 @@ public final class Automation implements Commands {
             "<target>                 x,y  #ref  @landmark  or a selector: role \"name\" ~\"part\" [state] :n in <scope>",
             "                         (a bare 41 is a ref, a bare word a landmark; docs/plans/otter.md section 3.2)",
             "where                    where the pointer is",
+            "get <target> [key]       a node's published facts, one key value line each; or one value",
+            "expect <target> <state>  ok if it holds, err with what was there: exists absent visible hidden focused clipped ...",
+            "expect <target> <key> = <value>  also != and ~ (contains, any case); reads now, never waits",
             "move <target>            travel there (hover happens on the way)",
             "click <target>           travel there, then press and release",
             "rightclick <target>      the same, with the right button",
@@ -1909,6 +1983,7 @@ public final class Automation implements Commands {
             "settle                   wait for the loop to catch up, and any animation to finish",
             "await <landmark> <text>  wait until that landmark is named something containing text",
             "await <landmark>         wait until a node with that landmark exists",
+            "await <target> exists|absent  wait until exactly one node matches, or none does (await dialog \"Save?\" exists)",
             "shot [path]              photograph this window, and wait for the file (err if none arrives)",
             "record <path.mkv>        record this window to a video, as the camera's Record does, until record stop",
             "record stop              stop, and wait for the file to be whole; record alone says what is recording",

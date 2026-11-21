@@ -144,6 +144,11 @@ public final class TreeRenderer {
     /** How far this frame is from {@link #before} to {@link #theme}, 1 once the swap has finished ({@code Channel.THEME}). */
     private float swap = 1f;
     /**
+     * The paint region of the canvas's look table, which a span's and a picture mark's named colours are drawn from
+     * ({@link #resolve}); null for a canvas with no table, which resolves them on the CPU.
+     */
+    private PaintSlots slots;
+    /**
      * Flat shading ({@code Gui.flatShading}): every box this frame is drawn flat — a lit fill plain, no
      * shadow — and letterpressed text once. Decided here, before a look is chosen, so a flat box asks for one of the
      * looks that already exist and the static cache below needs no mode in its key.
@@ -371,6 +376,10 @@ public final class TreeRenderer {
         renderer.treeBefore = before;
         renderer.swap = before == null ? 1f
                 : renderer.paint.drawn(PaintMotion.TREE, PaintMotion.Channel.THEME, PaintMotion.ALL_OF_IT).a();
+        renderer.slots = PaintSlots.of(canvas.looks());
+        if (renderer.slots != null) {
+            renderer.slots.frame();
+        }
         renderer.top = node;
         renderer.host = node;
         renderer.walk(node, canvas);
@@ -1071,6 +1080,38 @@ public final class TreeRenderer {
         if (fixed != null || !(ink instanceof Paint p)) {
             return fixed;
         }
+        if (slots != null) {
+            // The paint table's slot for it in this theme, and while a swap fades, the one it had before: the
+            // element's own t between them, mixed by the shader (runtime-themes.md R2).
+            int now = slots.slot(p, theme);
+            if (now < 0) {
+                return null;
+            }
+            if (swap >= 1f || before == null) {
+                return Color.slot(now);
+            }
+            int was = slots.slot(p, before);
+            return was < 0 ? Color.slot(now) : Color.slot(now, was, swap, 1f);
+        }
+        return resolveHere(p);
+    }
+
+    /**
+     * {@link #resolve} on the CPU: the colour itself rather than its slot, for a value the CPU goes on to work with — a
+     * tint a node's paint motion fades, which mixes the colours it is handed.
+     */
+    Color resolveColour(dev.vexelray.gui.draw.Ink ink) {
+        if (ink == null) {
+            return null;
+        }
+        Color fixed = ink.fixed();
+        if (fixed != null || !(ink instanceof Paint p)) {
+            return fixed;
+        }
+        return resolveHere(p);
+    }
+
+    private Color resolveHere(Paint p) {
         Color now = p.in(theme);
         return swap >= 1f || before == null ? now : Paint.blend(p.in(before), now, swap);
     }
@@ -1146,11 +1187,11 @@ public final class TreeRenderer {
             if (field.look() == null) {
                 canvas.field(n.x, n.y, n.w, n.h, field.texture(), cell.u0(), cell.v0(), cell.u1(), cell.v1(),
                         field.side(), field.spread(), field.margin(),
-                        fade(drawn(n, PaintMotion.Channel.TEXT, resolve(field.tint()))));
+                        fade(drawn(n, PaintMotion.Channel.TEXT, resolveColour(field.tint()))));
             } else {
                 canvas.field(n.x, n.y, n.w, n.h, field.texture(), cell.u0(), cell.v0(), cell.u1(), cell.v1(),
                         field.side(), field.spread(), field.margin(),
-                        fade(drawn(n, PaintMotion.Channel.TEXT, resolve(field.tint()))), field.look(),
+                        fade(drawn(n, PaintMotion.Channel.TEXT, resolveColour(field.tint()))), field.look(),
                         field.instance());
             }
         }
@@ -1161,7 +1202,7 @@ public final class TreeRenderer {
             // An icon's tint fades as a field's did (Channel.TEXT); the subtree's opacity is the drawing's. A drawing with no
             // tint of its own takes the node's text colour as one, a paint resolved in this frame's theme, so a mark lit in
             // "tint" follows a theme swap and the pointer as a text wordmark does.
-            Color tint = sdg.tint() != null ? resolve(sdg.tint()) : n.textColor(theme);
+            Color tint = sdg.tint() != null ? resolveColour(sdg.tint()) : n.textColor(theme);
             sdgRoles.tint = tint == null ? null : drawn(n, PaintMotion.Channel.TEXT, tint);
             canvas.sdg(sdg.drawing(), sdg.pages().toArray(new ImageHandle[0]), n.x, n.y, n.w, n.h, sdgRoles, alpha,
                     sdg.look(), sdg.instanceUnsafe());

@@ -1,6 +1,8 @@
 # Runtime themes: a theme is part of the ubershader
 
-**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2–R6 not started.** The measurement
+**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2 landed 2026-11-20 (the paint
+table); R3–R6 below, each with its own status.** See §0 for what changed under this plan between its writing and R2.
+The measurement
 that makes this checkable is a capture diff: build a tree in `Theme.DARK`, swap to `Theme.LIGHT`, settle and capture;
 build it fresh in `Theme.LIGHT` and capture; diff the two. The plan is done when that diff is empty, and stays empty
 under a guard. Today it is not: **1539 stale pixels** in `RethemeCaptureTest` (harness), all from §5 sites — tabs
@@ -16,6 +18,28 @@ take seconds, as long as the UX says so. Everything below follows from taking th
 engine already lives by (`SdfRaymarchTechnique`): **a value is a write, a shape is a new pipeline.**
 
 ---
+
+## 0. Drift: what changed under this plan before R2 (recorded 2026-11-20)
+
+Three things landed between R1 and R2 that this plan did not foresee. Each moves a phase; the phases are kept as
+written, with what moved said where it applies.
+
+- **Composite values already carry names (2026-11-12, `7fb04de0`).** `vexelray-gui-draw` gained `Ink`, which `Paint`
+  now is, so a picture's marks, a span's colours, an icon's tint, a cue and a drop indicator take a `Role` beside a
+  `Color`, resolved by `TreeRenderer.resolve` every frame in the tree's theme and faded on `PaintMotion.Channel.THEME`.
+  That is R3's API, done on the CPU route R1 took, before R2's table existed. What it moved: R0's tabs indicator and
+  slider ticks swap clean (0 and 0, down from 238 and 170). The remaining 1131 are the gate's own spans, which it
+  still writes as `theme.color(...)` "as the demo's text chapter does" — and the chapter has since moved to roles.
+  R2 then changes the *route*, not the API: a named ink reaches the canvas as a slot (R2 below).
+- **Shape, density and type are theme tokens (2026-11-16, `c6715488`, [theming.md](../reference/theming.md)).** A
+  theme now decides corner radii, outline widths, padding, row heights and text sizes, as `Token` lengths resolved by
+  the layout in the theme in force. These are values, but not colours: they are resolved where a node is laid out, and
+  a swap re-lays the tree (`Reconciler.retheme` marks it). They belong with §4 (a CPU decision), not in the paint
+  table: a length moves geometry, which the CPU decides before a vertex exists. Nothing here changes for them.
+- **A theme can be put on part of a tree (same commit, `Node.theme(UnaryOperator<Theme>)`).** Two consequences:
+  the paint table cannot hold one colour per paint, since one paint is two colours in a window with a light panel in a
+  dark tree, so R2 keys a slot by paint *and theme*; and a theme's code (R4) cannot be per subtree, since a window has
+  one pipeline and a device one canvas shader. R4 records that as a question for the author.
 
 ## 1. What a theme decides, in two layers
 
@@ -119,6 +143,35 @@ Composite values (marks, icon tints, effect styles, spans) cannot hold a `Paint`
   and no shader changes, because the role is resolved on the CPU, in Java, as today.
 - A fade between two themes is a per-instance `t` between two slots, which `shadelets.md` already anticipated ("a
   colour animating between two themes").
+
+**Landed 2026-11-20.** In vexelray (`d46e22d`) and here.
+
+- *The encoding* is in the colour: `Color.slot(now, before, t, alpha)` is four floats — red `-8 - now`, green
+  `before`, blue `t`, alpha a multiplier on the slot's own. So every type that carries a `Color` carries a slot with
+  no new type: a vertex, a style field, a mark. Alpha stays a multiplier so the CPU's one operation on a colour it was
+  handed, `withAlpha(c, c.a() * k)`, still thins it; `Color.lerp` of a slot returns the nearer end rather than mixing
+  indices.
+- *The region* is not a fixed range: a slot is four floats among the looks (`LookTable.paint`, `paint(slot, c)`,
+  `release`), handed out and reused there, so every host that uploads the look table uploads the slots with it, and
+  none changed.
+- *The accessor* is `Composition.PAINT`, `vec4 paint(vec4)`, generated once into every composed shader. The vertex
+  colour is read through it once at the top of the fragment, and `StyleView.paint(name)` reads a style's colour field
+  through it; the core painters, the effects (`outline`, `glow`, `ring`, `ripple`, the gradients) and `Condense` read
+  theirs that way. A settled slot is read with no arithmetic, so it draws to the bit what its literal drew:
+  `LookGateTest` passes at tolerance zero with every picture mark and span in a role drawn from slots.
+  `Composition.CODE_REVISION` joins the manifest hash, so SPIR-V a jar lowered before this is not loaded for it.
+- *The interning* is `PaintSlots` (core, `app`), one per look table: a slot per **(paint, theme)**, not per paint
+  rewritten on a swap — the drift in §0 (a scoped subtree, or two windows, draw one paint in two themes at once). A
+  values-only swap therefore draws in the new theme's slots, written as each is first drawn: one write of four floats
+  per paint in use, as the plan asked, but into new slots rather than over the old. A slot is resolved once a frame
+  (a hundred spans in one role cost one `paint.in(theme)`, where the CPU route paid a hundred), written only when its
+  colour changed, and given back after `PaintSlots.IDLE_FRAMES` frames undrawn.
+- *What reaches it*: `TreeRenderer.resolve`, which a picture's sink and a span ask. An image field's and an SDG's
+  tint stay on the CPU (`resolveColour`), because a node's `PaintMotion` mixes them as colours on their way; they
+  were already per frame. Mid-fade, a slot pair mixes linearly premultiplied where `Paint.blend` mixed in Oklab, so a
+  mark and a node fill take slightly different paths through the middle of a swap's fade and land in the same place.
+- *Unchanged*: the gate. R2 is a route, not a fix; `RethemeCaptureTest` reads 1131, all of it the gate's own spans
+  (§0). `PaintSlotsTest` (core) and vexelray's `PaintSlotTest` pin the slot, the encoding and the reuse.
 
 ### R3 — composite values carry slots
 

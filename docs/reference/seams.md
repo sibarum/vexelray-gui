@@ -43,7 +43,7 @@ thread.
 
 | Group | Seams | |
 | --- | --- | --- |
-| **Input** | `onClick`, `onDoubleClick`, `onContextClick`, `onKey`, `onChar`, `shortcut`, `claim`, `claimAny`; `claimHold`, a chord whose key holds a hold from its press to its own release (hold.md), and `cancelHold`, which ends one for the person (a paused keymap); `focus(nodeId)`, the keyboard handed back by id to what had it before a transient widget took it (`CommandPalette`); `holdRest`, the input after a command held to the next frame, so keys typed straight after a chord reach what it put up (`CommandPalette`, `FindBar`) | W |
+| **Input** | `onClick`, `onDoubleClick`, `onContextClick`, `onKey`, `onChar`, `shortcut`, `claim`, `claimAny`; `claimHold`, a chord whose key holds a hold from its press to its own release (hold.md), `holdOnPress`, a node that holds one exactly while it looks pressed, and `cancelHold`, which ends one for the person (a paused keymap); `focus(nodeId)`, the keyboard handed back by id to what had it before a transient widget took it (`CommandPalette`); `holdRest`, the input after a command held to the next frame, so keys typed straight after a chord reach what it put up (`CommandPalette`, `FindBar`) | W |
 | **Pointer and drag** | `onState`, `onPointer`, `onDrag`, `onWheel`, `onDragSource`, `onDrop`, `dropTargetsAt`, `watchDrag` | W |
 | **Geometry and navigation** | `onResize` ("my geometry is real now", first time included), `reveals`, `scrollSource`, `scrollAxes` | W |
 | **The look** | `onTheme`: each theme swap, after every node is reported. Only for what a widget worked out *from* the theme and keeps (a layered icon's variant, a colour baked into a shader style); anything that names a `Role` is drawn in the new theme with nothing run | W |

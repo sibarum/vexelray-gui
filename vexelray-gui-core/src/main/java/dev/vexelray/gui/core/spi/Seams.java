@@ -376,6 +376,16 @@ public abstract class Seams {
     public abstract Seams cancelHold(String address);
 
     /**
+     * Make {@code node} a holder of the hold at {@code address} by the pointer: it holds exactly while it looks
+     * {@link dev.vexelray.gui.core.input.InteractionState#PRESSED} (hold.md §5). Pressed on it, it holds from the press;
+     * slid off with the button down, its holder ends, cancelled if it was the last; slid back, it holds again, a new
+     * start; let up over it, released. Losing window focus does not end it: the pointer goes by capture. Escape, and
+     * {@code node} becoming disabled, hidden or removed, cancel it, and the rest of that press holds nothing. Replaces
+     * what {@code node} held by the pointer before; {@link Gui#releaseNode} and removal let go of it.
+     */
+    public abstract Seams holdOnPress(Node node, String address);
+
+    /**
      * Give the keyboard to the node {@code nodeId} names, or to nothing for {@code -1} — for a transient widget that
      * took it, handing it back to whatever had it when it came ({@code focusState().nodeId()}, read then). The
      * answer to a question {@link Gui#focus(Node)} cannot be asked: the focus state names a node by id, and a widget

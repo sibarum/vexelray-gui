@@ -266,6 +266,26 @@ public final class InputDispatcher {
     /** A key latched at its press to the hold at {@code address}, by the claim of {@code nodeId}. */
     private record KeyLatch(String address, long nodeId) {
     }
+
+    /**
+     * A node that holds the hold at {@code address} while it looks pressed. {@code holding} is whether it holds now;
+     * {@code spent}, that this press was cancelled for the person and holds nothing more until the button comes up.
+     * Registered from any thread; its two flags are the GUI thread's.
+     */
+    private static final class PointerHold {
+        final String address;
+        boolean holding;
+        boolean spent;
+
+        PointerHold(String address) {
+            this.address = address;
+        }
+    }
+
+    private final Map<Long, PointerHold> pointerHolds = new ConcurrentHashMap<>();
+    /** The time of the input edge being handled, while {@link #inEdge}: what a pointer holder begins and ends at. */
+    private long edgeNanos;
+    private boolean inEdge;
     private final Set<Long> focusable = ConcurrentHashMap.newKeySet();
     private final Map<Long, InteractionState> reportedState = new ConcurrentHashMap<>();
     /**
@@ -1122,7 +1142,62 @@ public final class InputDispatcher {
 
     private void cancelHold(String address, long nanos) {
         keyHolds.values().removeIf(l -> l.address().equals(address));
+        for (PointerHold p : pointerHolds.values()) {
+            if (p.holding && p.address.equals(address)) {
+                p.holding = false;
+                p.spent = true;   // "not this one": the rest of this press holds nothing, slide off and back or not
+            }
+        }
         holds.cancel(address, nanos).ifPresent(this::publishHold);
+    }
+
+    /**
+     * Make {@code nodeId} a holder of the hold at {@code address} by the pointer (hold.md §5): it holds exactly while it
+     * looks {@link InteractionState#PRESSED}, the left button down on it and the pointer over it. Pressed on it, it
+     * holds from the press; slid off with the button still down, its holder ends, {@link Hold.End#CANCELLED} if it was
+     * the last; slid back on, it holds again, a new start; let up over it, {@link Hold.End#RELEASED}. Capture keeps the
+     * motion coming outside the window, so leaving the window is sliding off. Replaces what the node held before, and
+     * goes when the node does ({@link #clearHandlers}).
+     */
+    public void holdOnPress(long nodeId, String address) {
+        Objects.requireNonNull(address, "address");
+        PointerHold was = pointerHolds.put(nodeId, new PointerHold(address));
+        if (was != null && was.holding) {
+            holds.release(was.address, Hold.Holder.pointer(nodeId), Hold.End.CANCELLED, holdTime())
+                    .ifPresent(this::publishHold);
+        }
+        stateGeneration.incrementAndGet();   // the next refresh looks at it, pressed already or not
+    }
+
+    /**
+     * Each pointer holder against the pressed look, as {@link #reportStates} works it out: a holder begins where a node
+     * comes to look pressed and ends where it stops, released if the button came up, cancelled if the pointer left.
+     */
+    private void stepPointerHolds() {
+        if (pointerHolds.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Long, PointerHold> e : pointerHolds.entrySet()) {
+            long id = e.getKey();
+            PointerHold p = e.getValue();
+            if (!leftDown) {
+                p.spent = false;
+            }
+            boolean pressed = !p.spent && leftDown && hoverAncestry.contains(id) && pressAncestry.contains(id);
+            if (pressed != p.holding) {
+                p.holding = pressed;
+                Hold.Holder holder = Hold.Holder.pointer(id);
+                (pressed ? holds.press(p.address, holder, holdTime())
+                        : holds.release(p.address, holder, leftDown ? Hold.End.CANCELLED : Hold.End.RELEASED,
+                                holdTime()))
+                        .ifPresent(this::publishHold);
+            }
+        }
+    }
+
+    /** When a hold changes: the edge being handled's own time, or between edges the clock {@link #holdNanos} reads. */
+    private long holdTime() {
+        return inEdge ? edgeNanos : holdNanos.getAsLong();
     }
 
     /** Escape while any hold is down: every one is cancelled, and the key goes no further (hold.md §5). */
@@ -1143,13 +1218,20 @@ public final class InputDispatcher {
      * nothing more. Allocation-free while no key holds: it runs every frame.
      */
     private void cancelClosedHolds() {
-        while (!keyHolds.isEmpty()) {
+        while (!keyHolds.isEmpty() || leftDown && !pointerHolds.isEmpty()) {   // a pointer holds only while down
             String closed = null;
             for (KeyLatch l : keyHolds.values()) {
-                RetainedNode n = nodes.apply(l.nodeId());
-                if (n != null && (n.disabledInTree() || !n.shownInTree())) {
+                if (closed(l.nodeId())) {
                     closed = l.address();
                     break;
+                }
+            }
+            if (closed == null) {
+                for (Map.Entry<Long, PointerHold> e : pointerHolds.entrySet()) {
+                    if (e.getValue().holding && closed(e.getKey())) {
+                        closed = e.getValue().address;
+                        break;
+                    }
                 }
             }
             if (closed == null) {
@@ -1159,8 +1241,18 @@ public final class InputDispatcher {
         }
     }
 
-    /** Cancel each hold a key holds by {@code nodeId}'s claim: the node has left the tree. */
+    /** Whether the tree holds {@code nodeId} and it is closed to the person: disabled or hidden, itself or above. */
+    private boolean closed(long nodeId) {
+        RetainedNode n = nodes.apply(nodeId);
+        return n != null && (n.disabledInTree() || !n.shownInTree());
+    }
+
+    /** Cancel each hold {@code nodeId} holds, by a key its claim latched or by the pointer: it has left the tree. */
     private void cancelHoldsOf(long nodeId) {
+        PointerHold p = pointerHolds.remove(nodeId);
+        if (p != null && p.holding) {
+            cancelHold(p.address, holdNanos.getAsLong());
+        }
         while (!keyHolds.isEmpty()) {
             String gone = null;
             for (KeyLatch l : keyHolds.values()) {
@@ -1678,6 +1770,17 @@ public final class InputDispatcher {
     // --- delivered on the GUI thread during dispatch() ---
 
     private void handle(InputEvent e) {
+        // What an edge changes about a hold, it changes at the edge's own capture time, not when the frame got to it.
+        edgeNanos = e.timestampNanos();
+        inEdge = true;
+        try {
+            handleEdge(e);
+        } finally {
+            inEdge = false;
+        }
+    }
+
+    private void handleEdge(InputEvent e) {
         // Behind a chord that sent a message, the rest waits for the next frame (holdRest), and is sequenced then.
         if (holding) {
             heldInput.addLast(e);
@@ -2405,6 +2508,7 @@ public final class InputDispatcher {
             refreshedLeftDown = leftDown;
             reportStates();
             reportShade();
+            stepPointerHolds();   // a pointer holder is the pressed look, so it moves with the states
         }
         reportPointer(moved);
         updateCursor();

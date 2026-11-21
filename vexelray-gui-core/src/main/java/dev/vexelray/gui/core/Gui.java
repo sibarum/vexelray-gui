@@ -2498,6 +2498,12 @@ public final class Gui implements AutoCloseable {
         }
 
         @Override
+        public dev.vexelray.gui.core.spi.Seams holdOnPress(Node node, String address) {
+            input.holdOnPress(node.id(), address);
+            return this;
+        }
+
+        @Override
         public dev.vexelray.gui.core.spi.Seams focus(long nodeId) {
             input.focus(nodeId);
             return this;

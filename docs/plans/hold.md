@@ -1,11 +1,12 @@
 # Hold: a command that lasts as long as something is held down
 
-Status: **Proposed 2026-11-21; steps 0 to 3 done the same day** (tactroller `a997c02`: a key release says why it
+Status: **Proposed 2026-11-21; steps 0 to 4 done the same day** (tactroller `a997c02`: a key release says why it
 happened, §2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does. Step 1: `Hold`
 and `Holds` in `core.input`, held by `HoldsTest`. Step 2: `Seams.claimHold`, the key latch and `HELD` published, held
 by `HoldClaimTest`; an `UNWOUND` release already cancels, as it is the release route. Step 3: Escape, the focus edge,
 the holding node disabled, hidden or removed, the window closing, and `Seams.cancelHold` for a paused keymap, held by
-`HoldCancelTest`. Nothing uses it yet). The rest is in the dispatcher (`-core`), `Button` (`-widget`) and the keymap
+`HoldCancelTest`. Step 4: `Seams.holdOnPress`, a node that holds exactly while it looks pressed, held by
+`HoldPointerTest`. Nothing uses it yet). The rest is in the dispatcher (`-core`), `Button` (`-widget`) and the keymap
 (`-keymap`).
 
 ## 1. The problem
@@ -271,7 +272,11 @@ is driven with no new verb. The semantic read model adds `held` to a holding nod
    of §5.1's table as a test. (An `UNWOUND` release cancelling landed with step 2.) **Done:** `HoldCancelTest`, the
    key rows; the pointer rows are step 4's. `Seams.cancelHold` is the paused keymap's door; the keymap calls it with
    step 6, as it has no holds before then. The window closing cancels too, published before the bus is let go of.
-4. **Pointer holders.** `Seams.holdOnPress(node, address)` tied to `PRESSED`: slide off, slide back.
+4. **Pointer holders.** `Seams.holdOnPress(node, address)` tied to `PRESSED`: slide off, slide back. **Done:**
+   `HoldPointerTest`, the pointer rows of §5.1. The holder is worked out where the states are, from the same press and
+   hover chains, so it cannot disagree with the look; each change is stamped with its edge's capture time. A press
+   cancelled for the person (Escape, the node disabled or hidden) is spent: sliding off and back holds nothing more
+   until the button comes up, because "not this one" outlasts a wobble of the hand.
 5. **`Button.holds`.** Space/Enter as hold claims, the held look from any holder, no `PRESSED`.
 6. **`Keymap.hold`.** Declaration, storage (no format change), gesture refusal, palette exclusion, the editor's held
    mark.

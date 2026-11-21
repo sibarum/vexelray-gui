@@ -1037,6 +1037,11 @@ Both are `semantic-read-model.md` §5's table, which is where the current state 
   absent, and everything else already renders on today's atlas.
   (2026-11-20: the primary atlas is retired, so this now means a `math` family in `<families>`; see the status line
   of `math-face.md`.)
+- **Looks on glyphs, and the rest of `vexelray/docs/canvas-looks.md`.** Not started, and what the open half of
+  [rich-text.md](rich-text.md) waits on (2026-11-21): a look per glyph with its glyph context (§1), inflated glyph
+  quads (§2), deformers (§3), the span-text source for a bloom across a word (§5), and `GLYPH_MORPH` with a family
+  baked into one atlas (§6). The span quads of a box, the values, the clipboard and the WYSIWYG field landed without
+  it.
 
 ---
 

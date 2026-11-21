@@ -1,6 +1,9 @@
 # Rich text: effect spans, a formatted clipboard, a WYSIWYG field and glyph morphs
 
-**Status: proposed 2026-10-30, not started; revised the same day to put the drawing in the engine.** One build,
+**Status: proposed 2026-10-30; revised the same day to put the drawing in the engine. ~~Not started.~~ Partly landed
+2026-11-21:** §1's span quads of a box, §2's values and ramps, §3 whole (tactroller and the GUI) and §4 whole; §1's
+per-glyph placement and span-text source, §2's beat demo and all of §5 wait on vexelray's `docs/canvas-looks.md`,
+which has not started (each section's status says what is in and what is not). One build,
 several features. `TextField` already is the component: a `Document` (text, caret, anchor, spans, last edit) as one
 value, spans that remap through every edit, real faces per character, and a read-only mode that keeps selection and
 copy. The canvas has the shadelets. The engine work this plan rests on (looks on glyphs and images, inflated glyph
@@ -221,6 +224,12 @@ The engine supplies `GLYPH_MORPH` and a family baked into one atlas (canvas-look
   possible, but a measurement change, and later.
 
 Done when: a field morphing a word regular → bold matches captures at `t = 0` and `t = 1` against the static faces.
+
+**Status: not started (2026-11-21); blocked on the engine.** Everything here is a glyph look: the morph source is
+vexelray's `GLYPH_MORPH` (canvas-looks.md §6), drawn per glyph (§1) in an inflated quad (§2), from a family baked into
+one atlas (the `<families>` option §6 names). None of canvas-looks.md has started, and since font-families step 4 the
+regular and bold faces ship as separate atlases, which is exactly what §6's one-atlas option has to undo. §1's
+`Effect.glyphs(look)` is the GUI half this would ride on, and it waits on the same engine work.
 
 ---
 

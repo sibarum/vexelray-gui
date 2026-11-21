@@ -273,6 +273,14 @@ says so.
 
 Into the widget package javadoc as a checklist, not a convention.
 
+**Done (2026-11-20).** `Rail.tile(key)`; `Inspector.Card.head()` and `Card.headerControl(Node)` (after the badge,
+before the caret, in the order added, and a click on one does not fold the card); a card's caret and switch are
+called the card's title, and a rail tile its title (D4). The two rules are a numbered checklist in
+`dev.vexelray.gui.widget`'s package javadoc. Held by `InspectorTest` (`aHeaderControlSitsBeforeTheCaretAndDoesNotFoldTheCard`,
+`aCardsCaretAndSwitchAreCalledByItsTitle`, `aRailHandsOutEachTile`). One element is left without a name, by the
+rule's own terms: `Rail.action(icon, to, message)` is given no word to name its tile with; an overload that takes one
+is the remedy, and is not built here.
+
 ### D6 · the remaining gaps, ranked by evidence
 
 `Gui.onWheel` (hit twice), `Button`/`Toolbar`, per-edge border, pointer-anchored readout, driver modifiers,

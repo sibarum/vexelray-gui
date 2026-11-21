@@ -368,6 +368,8 @@ public final class Inspector implements AutoCloseable {
 
         private final Node root;
         private final Node rows;
+        private final Node head;
+        private int controls;
         private final Node caret;
         private final dev.vexelray.gui.icons.IconView caretIcon;
         private final Node badgeNode;
@@ -388,8 +390,11 @@ public final class Inspector implements AutoCloseable {
             this.badgeNode = gui.text(badge).textSize(BADGE_SIZE).wordWrap(false)
                     .textColor(Role.FAINT);
             this.caretIcon = dev.vexelray.gui.icons.IconView.of(gui, FOLDED).size(Length.rem(0.75f)).tint(Role.FAINT);
-            this.caret = caretIcon.node();
-            Node head = gui.row().role("inspector-card-head")
+            // The caret and the switch show no words, so each is named with the title the application gave the card:
+            // what a reader asks for them by (the widget package's checklist).
+            this.caret = caretIcon.node().name(title);
+            this.toggle.node().name(title);
+            this.head = gui.row().role("inspector-card-head")
                     .width(Length.grow(1f)).gap(ROW_GAP)
                     .padding(CARD_HEAD_PAD_Y, CARD_HEAD_PAD_X)
                     .alignItems(AlignItems.CENTER)
@@ -422,6 +427,29 @@ public final class Inspector implements AutoCloseable {
         /** The card's node, already appended to the inspector that made it. */
         public Node node() {
             return root;
+        }
+
+        /**
+         * The card's heading — its switch, title, badge and caret — handed out so an application can style it. Not
+         * to restructure: the card paints its background on hover, and folds from its title and caret.
+         */
+        public Node head() {
+            return head;
+        }
+
+        /**
+         * Put an application's control in the heading, after the badge and before the caret: a reset, a lock, a
+         * colour chip — what a card wants beside its title without a row of its own. Controls appear in the order
+         * they are added. A click on one does not fold the card; only the title and the caret do.
+         *
+         * <p>The control is the application's, named by it: an icon-only one wants {@code Node.name}, or an
+         * {@code IconButton}, which names itself.
+         */
+        public Card headerControl(Node control) {
+            java.util.Objects.requireNonNull(control, "control");
+            // After the switch, the title and the badge, and after any control already added: the caret stays last.
+            head.insert(control, 3 + controls++);
+            return this;
         }
 
         /** Add a row inside the card. */

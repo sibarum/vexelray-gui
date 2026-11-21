@@ -409,6 +409,71 @@ class InspectorTest {
         }
     }
 
+    /**
+     * A card hands out its heading, and takes an application's control into it: after the badge, before the caret,
+     * in the order added, and a click on it does not fold the card (loudness.md D5).
+     */
+    @Test
+    void aHeaderControlSitsBeforeTheCaretAndDoesNotFoldTheCard() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Inspector inspector = new Inspector(h.gui);
+            AtomicInteger pressed = new AtomicInteger();
+            Node reset = h.gui.text("reset");
+            Node lock = h.gui.text("lock");
+            dev.vexelray.gui.core.spi.Seams.of(h.gui).onClick(reset, pressed::incrementAndGet);
+            Inspector.Card card = inspector.card("line", "Line", "3").headerControl(reset).headerControl(lock);
+            h.gui.root().children(inspector.node());
+            h.frame();
+
+            RetainedNode head = h.retained(card.head());
+            assertEquals("inspector-card-head", head.role());
+            List<Long> order = head.children.stream().map(c -> c.id).toList();
+            assertEquals(List.of(reset.id(), lock.id()), order.subList(3, 5),
+                    "the controls follow the switch, the title and the badge, in the order added");
+            assertEquals(5, order.size() - 1, "and the caret is still last");
+
+            dev.vexelray.gui.core.layout.Rect r = reset.layout().rect();
+            h.click(r.x() + r.w() / 2, r.y() + r.h() / 2);
+            h.frame();
+            assertEquals(1, pressed.get(), "the control hears its own click");
+            assertFalse(card.open(), "and the card does not fold under it");
+        }
+    }
+
+    /** The card's caret and switch show no words; each is called by the card's title (the widget checklist). */
+    @Test
+    void aCardsCaretAndSwitchAreCalledByItsTitle() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Inspector inspector = new Inspector(h.gui);
+            Inspector.Card card = inspector.card("line", "Line", "3");
+            h.gui.root().children(inspector.node());
+            h.frame();
+
+            RetainedNode head = h.retained(card.head());
+            RetainedNode toggle = head.children.get(0);
+            RetainedNode caret = head.children.get(head.children.size() - 1);
+            assertEquals("Line", h.gui.semanticSnapshot().node(toggle.id).name());
+            assertEquals("Line", h.gui.semanticSnapshot().node(caret.id).name());
+        }
+    }
+
+    /** The rail hands out the third surface it composes, the tile, which an application styles in place. */
+    @Test
+    void aRailHandsOutEachTile() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Rail rail = new Rail(h.gui).item("layers", h.gui.text("L"), "Layers").item("colour", h.gui.text("C"), "Colour");
+            h.gui.root().children(rail.node(), rail.panel());
+            h.gui.landmark("colour-tile", rail.tile("colour"));
+            h.frame();
+
+            RetainedNode tile = h.retained(rail.tile("colour"));
+            assertEquals("rail-item", tile.role());
+            assertEquals("Colour", h.gui.semanticSnapshot().node(tile.id).name());
+            assertEquals(tile.id, h.gui.landmarkNode("colour-tile").orElseThrow().id(), "and an application can mark it");
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> rail.tile("nope"));
+        }
+    }
+
     // ---------------------------------------------------------------- Toggle
 
     @Test

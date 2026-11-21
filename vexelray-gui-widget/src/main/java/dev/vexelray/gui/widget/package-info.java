@@ -29,6 +29,27 @@
  * {@link dev.vexelray.gui.widget.ContextMenu}, {@code FindBar} and {@link dev.vexelray.gui.widget.Tooltip} all
  * answer to; whether a node is in the tree's layout is {@code Node.showing}.
  *
+ * <h2>The checklist for a widget</h2>
+ *
+ * <p>Two rules, checked when a widget is written or changed rather than kept as a convention (loudness.md D5):
+ *
+ * <ol>
+ *   <li><b>Hand out a handle for every distinct surface the widget composes</b> — to style, not to restructure. An
+ *       application that cannot reach a surface rebuilds the widget to tint it. {@link dev.vexelray.gui.widget.Tabs}
+ *       does this; {@link dev.vexelray.gui.widget.Rail} hands out its column ({@code node()}), its panel
+ *       ({@code panel()}) and each tile ({@code tile(key)}); an inspector card its whole ({@code node()}), its heading
+ *       ({@code head()}) and a place in the heading for the application's own control ({@code headerControl}). The
+ *       handle's Javadoc says what the widget keeps painting, so an application knows which of its writes will
+ *       stand.</li>
+ *   <li><b>Give every interactive element the widget creates an accessible name from whatever the application
+ *       called it.</b> A tile, a caret or a switch shows no words, and the derivation would name it after its glyph
+ *       or nothing; {@code Node.name} names it with the title, label or key the application already passed in, so
+ *       {@code find} reaches it with nothing added. A rail tile is called its title; a card's caret and switch are
+ *       called the card's title; an {@link dev.vexelray.gui.widget.IconButton} carries its name as a hidden label.
+ *       Where the application gave no word (a rail's action icon), there is nothing to name it with, and the
+ *       remedy is a parameter for one, not a made-up name.</li>
+ * </ol>
+ *
  * <p>What is still missing, and in what order, is {@code docs/plans/todo.md} §4.
  */
 package dev.vexelray.gui.widget;

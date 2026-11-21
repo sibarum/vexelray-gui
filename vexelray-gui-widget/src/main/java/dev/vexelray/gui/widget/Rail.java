@@ -505,6 +505,22 @@ public final class Rail {
         return found.body();
     }
 
+    /**
+     * Panel {@code key}'s tile in the icon column: the third surface this rail composes, beside {@link #node()} and
+     * {@link #panel()}, handed out so an application can style it — a badge, a tint, a landmark — without rebuilding
+     * the rail. Not to restructure: the rail paints the tile's background and ink on hover and selection, and owns its
+     * size and its click.
+     *
+     * @throws IllegalArgumentException when there is no such panel
+     */
+    public Node tile(String key) {
+        Item found = item(key);
+        if (found == null) {
+            throw new IllegalArgumentException("no panel '" + key + "' on this rail");
+        }
+        return found.tile();
+    }
+
     /** Shut the panel, leaving the rail. */
     public Rail close() {
         return select(null);

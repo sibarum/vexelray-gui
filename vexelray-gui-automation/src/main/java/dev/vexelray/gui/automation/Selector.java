@@ -727,13 +727,40 @@ public final class Selector {
                 }
             }
             if (exact != null || needle != null) {
-                found = labelsFolded(v.sem(), found);
+                found = containersFolded(v.sem(), labelsFolded(v.sem(), found));
             }
             if (pick == 0 || found.isEmpty()) {
                 return found;
             }
             int at = pick < 0 ? found.size() - 1 : pick - 1;
             return at < found.size() ? List.of(found.get(at)) : List.of();
+        }
+
+        /**
+         * A node with no role that has a matched node below it matched only through what its descendants say: a box's
+         * name is the text inside it, so {@code ~"drop"} would otherwise name every container of the word as well as the
+         * word (found driving the gui demo, where the chapter rail's two wrapping boxes matched every chapter's name).
+         */
+        private static List<Long> containersFolded(SemanticSnapshot sem, List<Long> found) {
+            if (found.size() < 2) {
+                return found;
+            }
+            List<Long> kept = new ArrayList<>();
+            for (long id : found) {
+                boolean container = false;
+                if (sem.node(id).role().isEmpty()) {
+                    for (long other : found) {
+                        if (other != id && within(sem, other, id)) {
+                            container = true;
+                            break;
+                        }
+                    }
+                }
+                if (!container) {
+                    kept.add(id);
+                }
+            }
+            return kept;
         }
 
         /**

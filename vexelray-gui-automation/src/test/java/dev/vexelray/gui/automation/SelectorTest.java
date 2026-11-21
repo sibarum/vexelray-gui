@@ -136,6 +136,19 @@ class SelectorTest {
         }
     }
 
+    /** A wrapper with no role is named by what is inside it, and is not a second answer to a name match. */
+    @Test
+    void aRolelessContainerOfAMatchIsNotASecondCandidate() {
+        try (Gui gui = new Gui(sibarum.atchung.Atchung.create())) {
+            Node chapter = gui.text("Drag & drop");
+            Node rail = gui.column().children(gui.column().children(gui.text("Text"), chapter));
+            gui.root().children(rail);
+            Seams.of(gui).frame(800, 600, NO_TEXT);
+            Selector.View v = new Selector.View(gui.semanticSnapshot(), gui.layoutSnapshot());
+            assertEquals(chapter.id(), Selector.parse("~\"drag\"").resolve(v));
+        }
+    }
+
     @Test
     void anAmbiguousSelectorListsEachCandidateWithTheSelectorThatPicksIt() {
         try (Fixture f = new Fixture()) {

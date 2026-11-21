@@ -213,6 +213,23 @@ Steps 1–4 of [gui-decomposition.md](gui-decomposition.md) — roughly 650 line
 `frame()` unreadable — then expose `gui.metrics()`, `gui.layoutModel()`, `gui.nav()`, `gui.trees()`. The
 method-and-field cap guard is nearly free: `vexelray-gui-architecture` already has `Bytecode`.
 
+**Status (2026-11-20): the cap is done; the decomposition was already done; exposing the components is the
+author's call and is held.**
+
+- ~~The cap guard.~~ **Done (2026-11-20):** `GuiSizeGuardTest` caps `Gui` at **84 public methods and 73 instance
+  fields**, the counts on the day it landed, and a second test sets each cap one under the count and requires both
+  complaints, so the guard is shown able to fail. The field count is the finding: gui-decomposition.md left `Gui` at
+  22 fields on 2026-09-14, and it was back to 73 two months later, one reasonable addition at a time. The cap stops
+  the growth; it does not undo it, and bringing the number back down is a decomposition pass of its own.
+- ~~Steps 1–4 of gui-decomposition.md.~~ **Done before this plan was acted on:** all seven steps landed 2026-09-14.
+- **Exposing `gui.metrics()`, `gui.layoutModel()`, `gui.nav()`, `gui.trees()` — held, for the author.** Since this
+  was written two rulings have moved the ground under it (stability.md §1): `Gui` is frozen as the subset
+  applications use, with *"hide or delete what nothing needs; delete is preferred"*, and what only this repo's host
+  and widgets need goes on `Seams`, not `Gui`. Four accessors would each hand an application a whole component —
+  `Metrics` with the setters `frame()` drives, `ReadModels` with its publish half — as experimental API. That is a
+  decision about how much of the inside an application may hold, not a step to take on the plan's word. **Open
+  question:** expose the components (and if so, behind read-only views?), put them on `Seams`, or drop this item?
+
 ### D3 · the input facade, which the decomposition deliberately will not give
 
 FN-1's cost was reading 91 methods to establish that `onWheel` does not exist, and the ~30 input methods are

@@ -87,7 +87,6 @@
         <dependency>
             <groupId>dev.vexelray.gui</groupId>
             <artifactId>vexelray-gui-inspector-link</artifactId>
-            <version>${project.version}</version>
         </dependency>
         <!-- Two optional modules the gallery gives a chapter each. Neither is reachable through -widget, and
              that is deliberate: typeset is a second composition world a flex layout embeds as an atom, and
@@ -208,8 +207,8 @@
           Profile-gated because native-image takes minutes and needs a GraalVM JDK; an ordinary `package` on a
           stock JDK must not pay for (or fail on) it. It runs rc.exe for the icon (src/main/rc), so run it from a
           Visual Studio developer prompt. The libraries carry their own metadata (FFM flags, downcalls,
-          shaders, fonts); the demo's own is under src/main/resources/META-INF/native-image/ (traced with a
-          -agentlib:native-image-agent run, then trimmed of what the libraries list).
+          shaders, fonts); the demo's own, under src/main/resources/META-INF/native-image/, is only its demo/
+          assets and imagelib's DLL, which nothing else registers.
         -->
         <profile>
             <id>native</id>
@@ -303,7 +302,6 @@
                 <dependency>
                     <groupId>sibarum.tactroller</groupId>
                     <artifactId>tactroller-linux</artifactId>
-                    <version>${tactroller.version}</version>
                     <scope>runtime</scope>
                 </dependency>
             </dependencies>
@@ -320,7 +318,6 @@
                 <dependency>
                     <groupId>sibarum.tactroller</groupId>
                     <artifactId>tactroller-macos</artifactId>
-                    <version>${tactroller.version}</version>
                     <scope>runtime</scope>
                 </dependency>
             </dependencies>

@@ -229,6 +229,11 @@
                 <artifactId>vexelray-gui-krono</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>dev.vexelray.gui</groupId>
+                <artifactId>vexelray-gui-inspector-link</artifactId>
+                <version>${project.version}</version>
+            </dependency>
 
             <!-- VexelRay engine artifacts (from the sibling repo's install). The GUI draws through
                  -canvas, lays text with -text, drives the runtime via -vulkan, and windows/inputs via -os. -->
@@ -307,6 +312,16 @@
             <dependency>
                 <groupId>sibarum.tactroller</groupId>
                 <artifactId>tactroller-windows</artifactId>
+                <version>${tactroller.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>sibarum.tactroller</groupId>
+                <artifactId>tactroller-linux</artifactId>
+                <version>${tactroller.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>sibarum.tactroller</groupId>
+                <artifactId>tactroller-macos</artifactId>
                 <version>${tactroller.version}</version>
             </dependency>
             <dependency>

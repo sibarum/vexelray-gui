@@ -688,6 +688,7 @@ fi
 | `2` | the command line | a typo; the usage is printed |
 | `3` | nothing to drive | the application was not started with `--automation` |
 | `4` | it went away mid-run | the application crashed — that is the finding |
+| `5` | the person holds the hand | they checked in from a background run's tray icon, or have not taken a `hand give` yet; run it again to keep waiting |
 
 A script **stops at the first `err`**, because a ladder is a sequence in which each step assumes the last
 one worked: carrying on past a `click` that hit nothing leaves every later step acting on a window that is
@@ -763,6 +764,21 @@ The one thing the person does see is the application's icon in the notification 
 lets them end the run. When they do, the run prints `vexelray: STOPPED BY USER: ...` and exits 0, and every tool call
 from the session that started it is refused until they write to it. That is not a crash to retry around: stop and
 talk to them.
+
+The same menu's first entry is **Check-in** ([check-in.md](../plans/check-in.md)). It does not end anything: the
+person takes the hand, the window appears for them, and the agent's driving commands and `settle` wait, answering
+`pending the person holds the hand (since +41.0s)`. `ottermate` asks a `pending` reply again until its `--timeout`,
+then exits **5**: run it again to keep waiting. When they choose **Check-out**, the window goes back into the
+background, a waiting `settle` answers `ok v52 hand back after 1m12s (v14 -> v52)`, and a connection that had the
+hand is refused its next action once as `err stale: ...` unless it read the screen first. To ask the person to do
+something, in one script so the offer outlives the call:
+
+```
+printf 'hand give Please sign in with the test account, then hand it back.\nsettle\n' | ottermate --script -
+```
+
+The notification and the menu entry (`Check-in: Please sign in ...`) carry the request; the window stays hidden until
+they accept. `hand take` withdraws an offer nobody took. The tray side of this has not yet been tried at a desk.
 
 ### `await` is for the application having finished thinking
 

@@ -1,10 +1,78 @@
 # Check-in and check-out: the person as a holder of the hand
 
-Status: **Proposed 2026-10-18, not started.** It builds on [background-runs.md](background-runs.md), which is
+Status: **Landed 2026-11-20 on the protocol side; the tray click and the window turning are unrun.** ~~Proposed
+2026-10-18, not started.~~ *Progress* below says what each step did and what is still to be checked at the desk. It
+builds on [background-runs.md](background-runs.md), which is
 landed: an application an agent starts is cloaked and unreachable, and its notification-area icon carries a menu
 whose last entry is Exit Program. This plan adds the other thing a person at the desk needs from that menu, which
 is to step in without ending the run, and the matching thing an agent needs, which is to hand the application to
 the person and carry on when they are done.
+
+## Progress
+
+**The real tray click is unrun.** An agent cannot click a notification-area icon, and the window turning to the
+person puts it on the desk, which an agent may not do. Everything below that needs either was written and read, not
+watched. The desk check is at the end of this section.
+
+- **Step 1, `vexelray-os`: done (2026-11-20), vexelray `c0bdba4`.** `BackgroundRun.Presence` (`AGENT`, `PERSON`) with
+  `presence()`, `presence(Presence)` (a no-op outside a background run), `onPresence(listener)` and `facingAgent()`;
+  `addMenuItem(Supplier<String>, Runnable)`, the label asked on every build of the menu, a blank one leaving its entry
+  out; `announce(title, text)` and `onAnnouncementClicked`. `Win32Window` asks `agentFacing()` wherever a window's own
+  behaviour used `BACKGROUND` (creation, minimize and its emulation, restore, show, focus, full screen, `isFocused`),
+  and on a presence change posts itself `WM_FACE` and turns on its own thread: `WS_EX_NOACTIVATE` off and the cloak
+  lifted, a background-minimized window shown as an ordinary minimized one; and back. It is **not raised** on
+  check-in, since whether it should be is open below. `Win32Tray` shows an announcement as an `NIF_INFO`
+  notification and takes `NIN_BALLOONUSERCLICK` as accepting it. Tested: `BackgroundRunTest` (computed labels,
+  presence and its listeners); `BackgroundRunWindowTest` and the rest of `vexelray-os-windows` still pass, so the
+  agent-facing path is unchanged. **Not** tested: the round trip the plan asks of `BackgroundRunWindowTest`, which
+  would uncloak a real window.
+- **Step 2, `tactroller`: done (2026-11-20), tactroller `cc026f8`.** `CloakWatch` re-asks `DWMWA_CLOAKED` at most
+  every 100 ms from the pointer poll, and `WindowsInputBackend` follows it (the raw-input hub reconsidered on each
+  change). `CloakWatchTest` checks the cadence against a stand-in for the cloak. Not done: re-asking at every
+  foreground change (`CloakWatch.now()` exists, nothing calls it yet), and re-priming the pointer on leaving
+  unattended; the first real position arrives as one move from where the still pointer was reported. Unrun against
+  a real uncloak. `PointerTargetGateTest` fails twice on this machine with or without the change.
+- **Step 3, `vexelray-gui-automation`: done (2026-11-20), protocol 1.14.** In `AutomationServer`: `checkIn()` and
+  `checkOut()`; the hand changes holder at the next boundary with nothing held (at once when no driving line runs,
+  after the running line otherwise, or after the hold limit, 3 s as proposed, which lets go of what was held as `hand
+  release` does and marks `agent.hand #2 release (check-in, held keys dropped)`); driving lines and `settle` wait
+  for the person and answer `pending ...` after 30 s; the hand returns to whoever held it, marked stale, and its next
+  driving line is refused once with `err stale: the person had the hand (v14 -> v52); read before acting ...`
+  unless it read first; `settle` after the return answers `ok v52 hand back after 1m12s (v14 -> v52)`; `hand give
+  <message>` announces from the tray and commits the connection, `hand take` withdraws it; `hand` and `hello` say
+  `person`. The tray entry is `Check-in`, `Check-in: <message>` or `Check-out`, above the separator and `Exit
+  Program`, registered once per process. `Commands` gained `version()` and `holding()`. `CheckInTest`: check-in
+  during a settle (instant), during a held keydown (waits for the hold limit, then lets go), a driving line waiting
+  and coming back stale, and `hand give`/`hand take`.
+- **Step 4, ottermate: done (2026-11-20).** A `pending` reply is asked again until ottermate's own `--timeout`
+  (measured from the first send), then exits **5**. A stale refusal is an `err`, so it stops a script. `PendingTest`.
+  Driven against the gui demo: `printf 'hand give ...\nsettle\n' | ottermate --timeout 31 --script -` answered
+  `pending the person has not taken the hand yet (offered +25.2s)` and exited 5 after 60 s.
+
+**The desk check, for the person to do.** Start the gui demo from an agent (`ottermate start --launch mvn.cmd -q -pl
+vexelray-gui-demo -am compile exec:exec -Dautomation=0`), then:
+
+1. While `ottermate settle` runs, choose **Check-in** from the icon: the window appears at once, typing reaches it,
+   and the settle answers `pending`. Choose **Check-out**: the window disappears, the next `ottermate settle` answers
+   `ok`. (Across separate `ottermate` calls there is no stale mark; see the question below.)
+2. `printf 'keydown SHIFT\nsettle\n' | ottermate --script -`, then Check-in: the window turns within about 3 s, and
+   Shift is not held when typing.
+3. `printf 'hand give Please look, then hand it back\nsettle\n' | ottermate --script -` while typing elsewhere: no
+   change of foreground, a notification (or a toast) appears, the menu's first entry reads `Check-in: Please look,
+   ...`, and clicking the notification checks in.
+4. Minimize the window while checked in, then Check-out and Check-in again: it comes back minimized, not activated.
+
+**Questions this left for the author:**
+
+- **Offers and stale marks belong to a connection, and `ottermate` makes one per call.** `hand give` in one call is
+  withdrawn when that call exits, and after a return the next call is a new connection with no stale mark, so the
+  invariant "no connection drives from a view older than the last hand return" holds within a script but not across
+  `ottermate start` sessions. Should the session (or the process) carry them instead?
+- **The server's wait (30 s) and ottermate's reply timeout** are separate numbers; a `--timeout` under 30 reads a
+  socket timeout (status 4) before the first `pending` arrives.
+- The four questions below are still open. Where the code needed an answer it took the smaller one: the hold limit is
+  the proposed 3 s (`DEFAULT_HOLD_LIMIT_MS`, one constant), and a check-in uncloaks in place without raising, though
+  the proposal is to raise, because raising can be added in `Win32Window.face` without taking anything back.
 
 ## The idea, and the one rule it comes down to
 

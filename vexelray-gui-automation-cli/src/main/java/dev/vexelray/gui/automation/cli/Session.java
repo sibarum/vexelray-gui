@@ -83,16 +83,17 @@ final class Session {
                 if (echo) {
                     out.println("> " + command);
                 }
+                long until = System.nanoTime() + options.replyTimeoutSeconds() * 1_000_000_000L;
                 Reply reply = client.send(command);
                 // The person has the hand: the server waited and said so. Ask again until this tool's own --timeout, then
                 // stop with a status of its own, so a caller can tell "wait longer" from "failed".
-                long until = System.nanoTime() + options.replyTimeoutSeconds() * 1_000_000_000L;
                 while (reply.pending() && System.nanoTime() < until) {
                     reply = client.send(command);
                 }
                 if (reply.pending()) {
                     out.println(reply.text());
-                    err.println("ottermate: the person holds the hand at '" + command + "'; run it again to keep waiting");
+                    err.println("ottermate: waiting for the person at '" + command + "' (they hold the hand, or have not taken the"
+                            + " one offered); run it again to keep waiting");
                     return PERSON;
                 }
                 if (reply.err()) {

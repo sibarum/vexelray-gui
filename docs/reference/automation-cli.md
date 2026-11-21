@@ -361,7 +361,9 @@ stack.
 ### The four decisions the design left to the implementation
 
 - **The exit status is five-valued, not two.** `0` all ok, `1` something answered `err`, `2` the command
-  line, `3` nothing to drive, `4` it went away mid-run. R5 asked only for non-zero-on-`err`, but a script
+  line, `3` nothing to drive, `4` it went away mid-run; and since 2026-11-20 a sixth, `5`, the person holds the
+  hand of a background run past `--timeout` ([check-in.md](../plans/check-in.md)), where running it again keeps
+  waiting. R5 asked only for non-zero-on-`err`, but a script
   that cannot tell "the application refused" from "the application was never running" has to guess, and the
   guess it makes is usually "retry", which is wrong for the first and right for the second.
 - **stdout is replies and nothing else.** This tool's own complaints and a launched application's relayed

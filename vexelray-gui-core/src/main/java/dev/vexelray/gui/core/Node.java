@@ -573,6 +573,20 @@ public final class Node {
         return prop(PropKey.EFFECTS, effects == null || effects.isEmpty() ? null : java.util.Map.copyOf(effects));
     }
 
+    /**
+     * The values this node's effects are drawn with, by key: each effect's look's per-instance floats, in look order,
+     * written over a frame as often as an animation needs (docs/plans/rich-text.md §2). Replaces the whole map; null or
+     * empty clears it, and an effect with none is drawn with zeros. A draw only. The arrays are copied.
+     */
+    public Node effectValues(java.util.Map<String, float[]> values) {
+        if (values == null || values.isEmpty()) {
+            return prop(PropKey.EFFECT_VALUES, null);
+        }
+        java.util.Map<String, float[]> copy = new java.util.HashMap<>();
+        values.forEach((k, v) -> copy.put(k, v.clone()));
+        return prop(PropKey.EFFECT_VALUES, java.util.Collections.unmodifiableMap(copy));
+    }
+
     // --- layout ---
 
     public Node direction(Direction d) {

@@ -1615,6 +1615,18 @@ public final class TreeRenderer {
                         + "drawn without it");
                 continue;
             }
+            float[] values = n.effectValues().get(sp.effect());
+            if (values != null) {
+                if (values.length == instance.length) {
+                    System.arraycopy(values, 0, instance, 0, values.length);
+                } else {
+                    Diagnostics.dropped("TreeRenderer.effectValues/" + sp.effect(), "the values of the effect '"
+                                    + sp.effect() + "': " + values.length + " floats for a look that carries "
+                                    + instance.length,
+                            "an effect's values are its look's per-instance floats in look order; it is drawn with "
+                                    + "zeros until they fit");
+                }
+            }
             float x0 = line.caretX(lo);
             float x1 = line.caretX(hi);
             if (e.spanOffset() != null) {

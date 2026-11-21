@@ -841,6 +841,69 @@ public final class TextField implements AutoCloseable {
 
     private volatile java.util.Map<String, dev.vexelray.gui.core.text.Effect> effects = java.util.Map.of();
 
+    /**
+     * Draw the effect {@code key}'s span quads with {@code values} from the next frame: its look's per-instance floats,
+     * in look order (docs/plans/rich-text.md §2). Not an edit: the document and its history never see it, so an
+     * application animating a word writes this once a frame, from a {@link dev.vexelray.gui.core.Timing} through
+     * {@link #effectValues(String, dev.vexelray.gui.core.Timing, float[], float[])} or from a clock of its own (a
+     * song's beat grid). A shadelet named by {@link dev.vexelray.gui.core.text.Effect#spanOffset} has its two floats
+     * written over these. Null clears them, and the effect is drawn with zeros.
+     *
+     * <p>The per-glyph values join these when an effect has a glyph placement, which waits on the engine's
+     * {@code canvas-looks.md} §1.
+     */
+    public synchronized TextField effectValues(String key, float... values) {
+        java.util.Objects.requireNonNull(key, "key");
+        java.util.Map<String, float[]> next = new java.util.HashMap<>(effectValues);
+        if (values == null) {
+            next.remove(key);
+        } else {
+            next.put(key, values.clone());
+        }
+        effectValues = java.util.Map.copyOf(next);
+        node.effectValues(effectValues);
+        return this;
+    }
+
+    /**
+     * Move the effect {@code key}'s values from {@code from} to {@code to} over {@code timing}, on the tree's clock: one
+     * write a frame while it runs, and none once it has arrived, so a finished transition wakes no frames. A later call
+     * for the same key takes over from wherever this one was; with no timing, or no clock, the values land at once.
+     */
+    public TextField effectValues(String key, dev.vexelray.gui.core.Timing timing, float[] from, float[] to) {
+        if (from.length != to.length) {
+            throw new IllegalArgumentException("a transition's two ends carry " + from.length + " and " + to.length
+                    + " floats");
+        }
+        float[] a = from.clone();
+        float[] b = to.clone();
+        Ramp ramp = Ramp.of(gui, timing);
+        if (ramp == null) {
+            return effectValues(key, b);
+        }
+        Object run = new Object();
+        effectRuns.put(key, run);
+        ramp.run(p -> {
+            if (effectRuns.get(key) == run) {
+                float[] at = new float[a.length];
+                for (int i = 0; i < at.length; i++) {
+                    at[i] = (float) (a[i] + (b[i] - a[i]) * p);
+                }
+                effectValues(key, at);
+            }
+        }, () -> effectRuns.remove(key, run));
+        return this;
+    }
+
+    /** The values each effect is drawn with now, by key. */
+    public java.util.Map<String, float[]> effectValues() {
+        return effectValues;
+    }
+
+    private volatile java.util.Map<String, float[]> effectValues = java.util.Map.of();
+    /** The transition each key's values are on, so a later one for the key stops the earlier one's writes. */
+    private final java.util.Map<String, Object> effectRuns = new java.util.concurrent.ConcurrentHashMap<>();
+
     // --- hyperlinks ---
 
     /**

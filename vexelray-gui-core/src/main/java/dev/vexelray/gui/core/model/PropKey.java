@@ -236,6 +236,13 @@ public enum PropKey {
      * Never layout-affecting: an effect is a draw, whatever it does to the pixels, and hit-testing does not see it.
      */
     EFFECTS(false),
+    /**
+     * The values each effect's span quads are drawn with this frame ({@code Map<String, float[]>}, by effect key): its
+     * look's per-instance floats, in look order. Not in the document, so an animation is not a document version, a
+     * span remap and a candidate for history; a draw-only write, which costs what an image's per-frame instance does
+     * (docs/plans/rich-text.md §2).
+     */
+    EFFECT_VALUES(false),
     // Multiline (§11): both change how the text breaks into visual lines, so both reflow.
     MULTILINE(true),     // Enter inserts '\n' instead of submitting; the field scrolls vertically
     /**

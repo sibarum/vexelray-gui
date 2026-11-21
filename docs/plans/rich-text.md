@@ -120,6 +120,16 @@ Done when: captures at three points of a ramp match three static captures with t
 whose ramp has finished wakes no frames; and a demo pulses a word on the beat of a track with no drift after three
 minutes.
 
+**Status: values and the ramp landed 2026-11-21; the beat demo did not.** `PropKey.EFFECT_VALUES` (draw-only),
+`Node.effectValues`, and on the field `effectValues(key, float...)` (a write) and `effectValues(key, timing, from, to)`
+(a transition on the tree's clock through the widget library's `Ramp`; a later one for the key takes over, and none
+writes after it arrives). The values are the span quad's look's per-instance floats in look order; a count that does
+not fit is said once and drawn as zeros. One placement only, the span quad's: the per-glyph values join it with the
+glyph placement (§1's open half). `EffectRampCaptureTest` (harness) is the gate: a transition stepped by hand at 0.25,
+0.5 and 0.75 matches the same values written by hand, and once it has arrived nothing more is presented. The beat demo
+is not built: it needs an audio track and a device clock (`Track.position()`), and its "no drift after three minutes"
+is a check at the desk, and whether a Kronometer `Tempo` can follow the device clock is still unchecked.
+
 ## 3. A clipboard that carries formatting
 
 **Tactroller.** `ClipboardBackend` gains a set of formats written in one open/close: plain text always, HTML when

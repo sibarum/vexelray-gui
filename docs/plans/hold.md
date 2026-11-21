@@ -1,7 +1,8 @@
 # Hold: a command that lasts as long as something is held down
 
-Status: **Proposed 2026-11-21; step 0 done the same day** (tactroller `a997c02`: a key release says why it happened,
-§2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does). The rest is in the
+Status: **Proposed 2026-11-21; steps 0 and 1 done the same day** (tactroller `a997c02`: a key release says why it
+happened, §2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does. Step 1: `Hold`
+and `Holds` in `core.input`, held by `HoldsTest`; nothing feeds them yet). The rest is in the
 dispatcher (`-core`), `Button` (`-widget`) and the keymap (`-keymap`).
 
 ## 1. The problem
@@ -78,10 +79,10 @@ Instead a hold publishes one **state**, and the state is a monotone accumulator:
 
 ```java
 /** The hold at {@code address}: how many times it began, and how long it has been held, in edge time. */
-public record Hold(String address, long starts, long heldNanos, long downSince, End end) implements Addressed {
+public record Hold(String address, long starts, long heldNanos, boolean down, long downSince, End end)
+        implements Addressed {
     /** Time held up to {@code now}: the closed intervals plus the open one. Never decreases. */
-    public long heldUntil(long now) { return heldNanos + (downSince < 0 ? 0 : now - downSince); }
-    public boolean down() { return downSince >= 0; }
+    public long heldUntil(long now) { return down ? heldNanos + Math.max(0, now - downSince) : heldNanos; }
     public enum End { NONE, RELEASED, CANCELLED }
 }
 public static final Topic<Hold> HELD = Addressed.state(Hold.class, Hold::address);
@@ -90,7 +91,8 @@ public static final Topic<Hold> HELD = Addressed.state(Hold.class, Hold::address
 - **`starts`** counts holds begun. A reader that saw 4 and now sees 6 knows two began, even if both ended inside
   one frame.
 - **`heldNanos`** is the total of every finished hold, from the edges' own timestamps, not from frame counts.
-- **`downSince`** is the open hold's press time, or -1.
+- **`down`** says a hold is open and **`downSince`** when it began. A flag, not a sentinel time: `System.nanoTime()`
+  may be negative, so -1 can be a real press time.
 - **`end`** says how the last one finished (§5).
 
 Everything a consumer needs is a pure function of this, so no consumer keeps a timer and no message can be missed:
@@ -102,6 +104,11 @@ Everything a consumer needs is a pure function of this, so no consumer keeps a t
   `Hold.steps(now, delay, interval)` = `starts + repeatsOf(now - downSince)`. The consumer performs the difference
   since it last looked. This is auto-repeat derived from the clock rather than armed by the dispatcher, and it is
   allowed: a hold is a command, and command keys repeat (typed characters still never do).
+  **Open (found in step 1):** as written that count is not monotone. When a hold ends, its repeats leave the count
+  (`downSince` no longer applies), so a consumer comparing against its last reading would see it go back. Either the
+  repeat timing is declared on the hold and `Holds` accumulates finished holds' repeats beside `heldNanos`, or the
+  consumer resets its count on each new start and accepts losing the repeats of a hold that began and ended between
+  two of its readings. To settle when stepping is built; step 1 has no `steps`.
 
 **A hold owes no frames.** Whoever animates from it says so in its own asked half (`@Draw`'s next-due). A held key
 that nothing animates costs nothing, which is the reduced-load rule.

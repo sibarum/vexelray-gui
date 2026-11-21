@@ -17,6 +17,7 @@ import dev.vexelray.gui.core.app.GuiApp;
 import dev.vexelray.gui.core.app.Settings;
 import dev.vexelray.gui.core.app.WindowInput;
 import dev.vexelray.gui.core.app.WindowMemory;
+import dev.vexelray.gui.core.input.Secretary;
 import dev.vexelray.gui.core.input.Shortcut;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
@@ -505,12 +506,15 @@ public final class Demo {
      * tactroller-atchung's {@code TactrollerInputBridge} does, on a topic named by the tree rather than the shared
      * default, so each window on the bus hears only its own.
      */
-    private record WindowFeed(Tactroller backend, InputPublisher publisher) {
+    private record WindowFeed(Tactroller backend, InputPublisher publisher, Secretary secretary) {
         WindowFeed(Tactroller backend, Gui gui) {
-            this(backend, new InputPublisher(gui.bus(), gui.input().name()));
+            this(backend, new InputPublisher(gui.bus(), gui.input().name()), gui.secretary());
         }
 
         void pump() throws BackendException {
+            // The points between two samples are kept only if the tree wants every move (frame-loop.md step 5):
+            // asked each frame, since an application may change its mind, and the answer is a field read.
+            backend.pointerHistory(secretary.deliversEvery(sibarum.tactroller.api.InputEvent.PointerMoved.class));
             publisher.publish(backend.snapshot());
         }
     }

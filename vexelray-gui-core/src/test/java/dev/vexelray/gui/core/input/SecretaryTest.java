@@ -96,6 +96,18 @@ class SecretaryTest {
     }
 
     @Test
+    void anInputSourceCanAskWhetherEveryMoveIsWanted() {
+        // What decides whether tactroller keeps the points between two samples (frame-loop.md step 5).
+        Secretary s = new Secretary();
+        assertEquals(false, s.deliversEvery(InputEvent.PointerMoved.class), "merged by default");
+        assertEquals(true, s.deliversEvery(InputEvent.KeyPressed.class));
+        s.every(InputEvent.PointerMoved.class);
+        assertEquals(true, s.deliversEvery(InputEvent.PointerMoved.class));
+        s.byDefault(InputEvent.PointerMoved.class);
+        assertEquals(false, s.deliversEvery(InputEvent.PointerMoved.class));
+    }
+
+    @Test
     void discreteKindsCannotBeSetToMerge() {
         Secretary s = new Secretary();
         assertThrows(IllegalArgumentException.class, () -> s.latest(InputEvent.KeyPressed.class));

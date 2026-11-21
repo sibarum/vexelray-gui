@@ -1,6 +1,6 @@
 # Frame loop: draw on change, not on wake
 
-Status: **approved 2026-10-05; steps 1 and 2 done; steps 3 and 4 done 2026-11-20 (one open question in step 4).** Owner's rules first, then what the code did before, then the
+Status: **approved 2026-10-05; steps 1 and 2 done; steps 3 and 4 done 2026-11-20 (one open question in step 4); step 5 built 2026-11-20, not yet seen with a real mouse, and not wired into the framework shell.** Owner's rules first, then what the code did before, then the
 design, then the order of work and what was decided.
 
 **Measured after steps 1–2** (calculator, automation driver, probe): 400 pointer moves over empty space presented
@@ -150,7 +150,12 @@ Each step lands, is measured with the probe against today's numbers, and is comm
    X11 char buffers at `InputBackend.CHAR_BUFFER_LIMIT` and counts what went (`charsDropped()`). Automation and the
    harness needed no move: both already publish on `gui.input()`, so the secretary at the drain is their door too.
    See *Measured after step 4* below, and the open question there.
-5. **Tactroller pointer history**, for `every(PointerMoved)`.
+5. **Tactroller pointer history**, for `every(PointerMoved)`. — **Built** (2026-11-20), **not yet seen working
+   with a hand on a mouse**: tactroller `a3cde71` (`Tactroller.pointerHistory(on)`, `InputBackend.drainPointerPath()`,
+   `InputFrame.pointerPath()`, `PointerSample`; Windows reads `GetMouseMovePointsEx`; `InputPublisher` and the event
+   loop send each point as its own `PointerMoved`, placed among the edges by time). The secretary answers
+   `deliversEvery(PointerMoved)` and the gui demo's input feed turns history on from it each frame. See *Step 5:
+   what is not done* below.
 
 Storm troubleshooting on the probe (per-second rollups, per-mailbox names, a storm detector, cause attribution)
 is the separate step after this.
@@ -237,6 +242,23 @@ halting means either a lossy policy that counts (an atchung change) or an unboun
 Left as it was until the author picks. Tactroller's char buffer, by contrast, is capped with the oldest dropped and
 counted (`charsDropped()`): it guards a backend nobody drains from holding the whole desktop's typing, the same rule
 its edge queue already had, and a drained backend reaches the cap only after its loop stopped through 4096 typed units.
+
+## Step 5: what is not done (2026-11-20)
+
+- **Not measured.** A background run's window is deaf to the real mouse by design, and its tactroller backend drains
+  nothing (`unattended`), so an agent cannot produce the history this reads. What is pinned is the logic around it:
+  `PointerHistoryTest` (a snapshot carries the path only with history on), `InputPublisherTest.aPathGoesOutPointByPoint…`
+  (points around a press in time order, deltas adding up to the frame's motion), `SecretaryTest` (the question the
+  feed asks). The measurement to take at the desk: the gui demo with `gui.secretary().every(PointerMoved)` and a
+  quick stroke, counting `PointerMoved` heard against frames; expect several a frame, where without it there is one.
+- **Windows only.** X11 (XI2 motion events) and macOS (coalesced `NSEvent`s) keep no history yet and answer an empty
+  path, so `every(PointerMoved)` there still hears one move a sample.
+- **The framework's shell is not wired.** `vexelray-framework`'s `TactrollerInputBackend` pumps tactroller for every
+  application on it and has to make the same one-line call the demo's `WindowFeed` makes
+  (`tactroller.pointerHistory(gui.secretary().deliversEvery(PointerMoved.class))`). That repo had uncommitted work in
+  it during this step and was left alone; until it is wired, `every(PointerMoved)` in a framework application merges
+  nothing but still hears one move a sample.
+- **Under a `RAW` pointer lock** there is no path (the pointer is pinned; the relative deltas are the motion).
 
 ## Decided (2026-10-05)
 

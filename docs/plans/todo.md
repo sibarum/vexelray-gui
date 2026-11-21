@@ -1617,3 +1617,26 @@ list on the `Gui` and clear it per walk, as `Reconciler.departed` already is.
 with `EnterMotion.NONE` attached (the default) each frame that adds a node walks the whole tree once to write
 presence 1 and rise 0, which it already was. Large trees that add often (the editor's rows, a log) pay it on every
 edit. Set the flag only when the motion is not `NONE`, or when it is a leaving node coming back.
+
+## 11. Left over from frame-loop steps 3 to 5
+
+Found landing [frame-loop.md](frame-loop.md) steps 3 to 5 (2026-11-20). Each is written up in the plan; these are the
+pointers.
+
+### 11.1 The input mailbox's overflow still halts the process
+
+§D says the discrete queue counts overflow loudly instead of halting; `InputDispatcher.MAILBOX` is still
+`Backpressure.FAIL`, because atchung's other policies drop silently and Decided 3 forbids the framework dropping
+discrete input. A decision for the author: a counting policy in atchung, or an unbounded queue with a loud high-water
+mark. frame-loop.md, *Measured after step 4*.
+
+### 11.2 Pointer history is not wired into the framework's shell
+
+`vexelray-framework`'s `TactrollerInputBackend` needs the one call the gui demo's `WindowFeed` makes each frame,
+`tactroller.pointerHistory(gui.secretary().deliversEvery(PointerMoved.class))`, or `every(PointerMoved)` in a
+framework application hears one move a sample. frame-loop.md, *Step 5: what is not done*.
+
+### 11.3 Pointer history has not been seen with a real mouse
+
+Background runs cannot produce it. At the desk: the gui demo with `every(PointerMoved)` and a quick stroke, counting
+moves heard against frames. X11 and macOS keep no history yet. frame-loop.md, *Step 5: what is not done*.

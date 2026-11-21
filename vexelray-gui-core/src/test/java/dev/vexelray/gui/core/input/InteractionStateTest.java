@@ -69,6 +69,8 @@ class InteractionStateTest {
     void draggingOffAPressedNodeReleasesThePressedLook() {
         Atchung bus = Atchung.create();
         InputDispatcher dispatcher = new InputDispatcher(bus, "test", CLICKS);
+        // Every move one by one, as published: what this asks is about each, not what a frame's worth merges to.
+        dispatcher.secretary().every(InputEvent.PointerMoved.class);
 
         RetainedNode root = node(0, 0, 0, 200, 200);
         RetainedNode btn = node(7, 10, 10, 80, 30);

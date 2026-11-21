@@ -33,6 +33,8 @@ class DragCaptureTest {
     void dragTracksOffNodeUntilRelease() {
         Atchung bus = Atchung.create();
         InputDispatcher dispatcher = new InputDispatcher(bus, "test", CLICKS);
+        // Every move one by one, as published: what this asks is about each, not what a frame's worth merges to.
+        dispatcher.secretary().every(InputEvent.PointerMoved.class);
 
         RetainedNode root = node(0, 0, 0, 300, 100);
         RetainedNode track = node(7, 10, 0, 100, 20); // x in [10,110)

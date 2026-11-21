@@ -133,6 +133,9 @@ public final class InputDispatcher {
     /** This tree's device input, and the gestures recognised from it: see {@link InputTopics}. */
     private final Topic<sibarum.tactroller.api.InputEvent> input;
     private final Topic<sibarum.tactroller.api.GestureEvent> gestures;
+    /** What each kind of drained input does before it is handled: see {@link Secretary}. */
+    private final Secretary secretary = new Secretary();
+    private final Consumer<InputEvent> toHandle = this::handle;
     /** Whether a handler has run since {@link #dispatch} last asked: what the frame owes the next one a look for. */
     private boolean ranHandler;
     private final Runnable requestLayout;
@@ -375,6 +378,11 @@ public final class InputDispatcher {
         return input;
     }
 
+    /** This tree's message secretary: what each kind of device input does between two drains. */
+    public Secretary secretary() {
+        return secretary;
+    }
+
     /** The topic it publishes the touchpad gestures it recognises on: its tree's ({@link InputTopics#gestures}). */
     public Topic<sibarum.tactroller.api.GestureEvent> gestures() {
         return gestures;
@@ -391,7 +399,8 @@ public final class InputDispatcher {
         this.gestures = InputTopics.gestures(tree);
         this.requestLayout = requestLayout;
         this.pump = bus.pump();
-        this.sub = pump.subscribe(input, this::handle, MAILBOX, Backpressure.FAIL);
+        // Through the secretary: every edge drained from the topic is its to deliver, hold or merge (Secretary).
+        this.sub = pump.subscribe(input, e -> secretary.offer(e, toHandle), MAILBOX, Backpressure.FAIL);
         // Focus traversal is a framework *default*, not an interception: it is an ordinary global claim, so a
         // focused element that claims Tab (a multiline editor indenting) simply outranks it. Shift+Tab is left
         // unclaimed by such elements, which is what keeps a way out of the field.
@@ -1308,6 +1317,7 @@ public final class InputDispatcher {
         keysThisFrame = 0;
         deliverHeld();
         pump.drain();
+        secretary.flush(toHandle);   // the continuous input it held, merged, after everything that came before it
         pumpKeyRepeat();
         pumpDragGesture();
         // After this frame's notches have moved their targets, before the layout that places the content: the

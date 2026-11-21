@@ -48,6 +48,8 @@ class PointerTest {
     void everyMoveOverTheNodeIsToldWhereAndTheLeaveOnce() {
         Atchung bus = Atchung.create();
         InputDispatcher dispatcher = new InputDispatcher(bus, "test", CLICKS);
+        // Every move one by one, as published: what this asks is about each, not what a frame's worth merges to.
+        dispatcher.secretary().every(InputEvent.PointerMoved.class);
         RetainedNode chart = node(7, 100, 50, 200, 100);
         RetainedNode root = root(chart);
         List<PointerEvent> heard = new ArrayList<>();

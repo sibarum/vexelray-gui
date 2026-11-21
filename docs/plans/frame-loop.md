@@ -1,6 +1,6 @@
 # Frame loop: draw on change, not on wake
 
-Status: **approved 2026-10-05; steps 1 and 2 done; step 3 done 2026-11-20.** Owner's rules first, then what the code did before, then the
+Status: **approved 2026-10-05; steps 1 and 2 done; steps 3 and 4 done 2026-11-20 (one open question in step 4).** Owner's rules first, then what the code did before, then the
 design, then the order of work and what was decided.
 
 **Measured after steps 1–2** (calculator, automation driver, probe): 400 pointer moves over empty space presented
@@ -144,8 +144,12 @@ Each step lands, is measured with the probe against today's numbers, and is comm
    each kind carrying its default); `Win32Window` peeks the queue by message range (`WakeTable`) without removing
    anything; `GuiApp.wakes(kind, class)` overrides; `onDisplayChange` replaces the once-a-second refresh poll. See
    *Measured after step 3* below for the numbers and the judgement calls.
-4. **D**: the secretary, with automation and the harness moved onto it and tactroller's unbounded char buffer
-   capped.
+4. ~~**D**: the secretary, with automation and the harness moved onto it and tactroller's unbounded char buffer
+   capped.~~ — **Done** (2026-11-20): `dev.vexelray.gui.core.input.Secretary`, `gui.secretary()` (experimental),
+   standing between the input topic's mailbox and `InputDispatcher.handle`; tactroller `a3cde71` caps the Windows and
+   X11 char buffers at `InputBackend.CHAR_BUFFER_LIMIT` and counts what went (`charsDropped()`). Automation and the
+   harness needed no move: both already publish on `gui.input()`, so the secretary at the drain is their door too.
+   See *Measured after step 4* below, and the open question there.
 5. **Tactroller pointer history**, for `every(PointerMoved)`.
 
 Storm troubleshooting on the probe (per-second rollups, per-mailbox names, a storm detector, cause attribution)
@@ -195,6 +199,44 @@ mask, that decides what injected motion costs.
   there; caching it in tactroller is left for when something uses that space.
 - **Windows only.** X11, Wayland and macOS keep the default `waitEvents(timeout, boundary)`, which ends on anything,
   and `onDisplayChange` answers `false`, so `GuiApp` keeps polling the refresh there once a second.
+
+## Measured after step 4 (2026-11-20)
+
+The same four runs as step 3, and a fifth, **sweep**: ten `move`s across the whole window and back (30,450 ↔
+1370,450), which crosses the chapter rail's buttons and so changes hover. `published` is moves put on the tree's input
+topic, `merged` is the probe's `input coalesced` count (moves that went out inside another), so the tree heard
+`published − merged`.
+
+| run | passes | presented | published | merged |
+|---|---|---|---|---|
+| injected 400 moves | 800 | 0 | 800 | 0 |
+| OS motion, 400 messages | 51 | 2 | — | — |
+| OS wheel, 400 messages | 51 | 2 | — | — |
+| control, 100 `NOW` messages | 103 | 2 | — | — |
+| sweep, 10 crossings | 647 | 72 | 640 | 55 |
+
+Nothing that step 3 bought moved, and nothing new is drawn: the secretary changes what the tree *hears*, not how
+often the loop runs. A paced driver's steps mostly land a pass apart, so the 400 short moves merge nowhere; on the
+sweep 55 of 640 steps (54 drains) arrived two to a drain and went out as one, which before this step were two hover
+tests each. The OS path is unchanged by construction: tactroller samples the pointer once a pass, so it never
+publishes two moves into one drain.
+
+**What changed for tests, and the judgement call in it.** Four tests published several moves and dispatched once,
+asking about each move (`DragCaptureTest`, `InteractionStateTest`, `PointerTest`, and automation's
+`CursorTest.aPathProvokesHoverOnWhatItCrosses`). Each now says `secretary().every(PointerMoved)`, with the reason
+beside it. That is the plan's "a test sees what a user's hand produces" taken at its word: a hand that crosses a box
+inside one frame does not hover it, and now neither does a script that publishes a whole path into one frame. The
+automation socket's guarantee that a path provokes hover on what it crosses still holds in a real run, because its
+steps are paced 8 ms apart and each wakes a pass of its own; a driver that needs it under load sets `every`.
+
+**Open question for the author — overflow.** §D says the discrete queue is bounded and *counts overflow loudly
+through the probe instead of halting the process*. That queue is the atchung mailbox in front of the dispatcher
+(`InputDispatcher.MAILBOX`, 4096, `Backpressure.FAIL`), and it still halts: atchung's policies are fail, block or a
+silent drop, none of them counts, and Decided 3 says the framework never drops discrete input. Counting instead of
+halting means either a lossy policy that counts (an atchung change) or an unbounded queue with a loud high-water mark.
+Left as it was until the author picks. Tactroller's char buffer, by contrast, is capped with the oldest dropped and
+counted (`charsDropped()`): it guards a backend nobody drains from holding the whole desktop's typing, the same rule
+its edge queue already had, and a drained backend reaches the cap only after its loop stopped through 4096 typed units.
 
 ## Decided (2026-10-05)
 

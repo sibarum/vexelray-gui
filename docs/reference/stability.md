@@ -161,6 +161,7 @@ this repo's own modules.
 | `layoutSnapshot()` | FROZEN | vexelray-mini · vexelray-gui: automation |
 | `menu(Node, Menu)` | FROZEN | calculator-vexel-demo, mainframe |
 | `input()` | FROZEN | pontif-framework (tests), vex-suite-common (tests) · framework: shell; vexelray-codec; vexelray-gui: automation, harness, krono |
+| `secretary()` | EXPERIMENTAL | nothing (new 2026-11-20, frame-loop.md step 4) |
 | `gestures()` | EXPERIMENTAL | nothing |
 | `clicks()` | FROZEN | mainframe · vexelray-gui: widget |
 | `transfer()` | EXPERIMENTAL | no application · vexelray-gui: widget (`TreeView`) |

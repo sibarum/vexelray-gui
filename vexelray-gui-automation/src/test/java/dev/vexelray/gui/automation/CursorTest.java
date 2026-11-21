@@ -80,6 +80,10 @@ class CursorTest {
     @Test
     void aPathProvokesHoverOnWhatItCrosses() {
         try (Gui gui = deterministic()) {
+            // The path's steps all land in the one frame below: every move delivered, as they are in a real run,
+            // where each step is paced a frame apart and wakes its own pass. Merged (the secretary's default), a
+            // whole path in one frame is one move, which is what a hand that fast produces.
+            gui.secretary().every(sibarum.tactroller.api.InputEvent.PointerMoved.class);
             Strip s = strip(gui);
             List<String> middleStates = new ArrayList<>();
             Seams.of(gui).onState(s.middle(), state -> middleStates.add(state.name()));

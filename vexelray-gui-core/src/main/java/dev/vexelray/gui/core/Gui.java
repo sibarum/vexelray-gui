@@ -768,6 +768,21 @@ public final class Gui implements AutoCloseable {
         return input.input();
     }
 
+    /**
+     * This tree's message secretary (docs/plans/frame-loop.md §D): what each kind of device input does between two
+     * drains. By default a pointer move keeps the latest position and adds up the deltas, a scroll adds up, and keys,
+     * buttons, characters and focus are delivered every one, in order, and cannot be set to merge. Every source comes
+     * through it: the OS, the automation socket and the test harness all publish on {@link #input()}.
+     *
+     * <pre>{@code
+     * gui.secretary().every(InputEvent.PointerMoved.class);   // a drawing app: no move merged into the next
+     * }</pre>
+     */
+    @Stability(EXPERIMENTAL)
+    public dev.vexelray.gui.core.input.Secretary secretary() {
+        return input.secretary();
+    }
+
     /** The touchpad gestures this tree's dispatcher recognises, published on its own topic: see {@link #input()}. */
     @Stability(EXPERIMENTAL)
     public Topic<sibarum.tactroller.api.GestureEvent> gestures() {

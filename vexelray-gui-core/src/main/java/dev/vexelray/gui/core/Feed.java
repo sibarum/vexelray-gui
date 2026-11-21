@@ -427,11 +427,69 @@ public final class Feed implements ImageHandle {
             throw new IllegalArgumentException("no chunk " + chunk + " lent; " + this);
         }
         requireState(slot, TAKEN, "hand over");
+        checkPlanes(d, chunk, offsets, strides);
         lentChunk[slot] = chunk;
         System.arraycopy(offsets, 0, lentOffsets[slot], 0, Math.min(4, offsets.length));
         System.arraycopy(strides, 0, lentStrides[slot], 0, Math.min(4, strides.length));
         tokens.set(slot, token);
         handOver(slot, stamp);
+    }
+
+    /**
+     * Where a lent frame's planes are said to be, checked against the chunk and the staged {@link PlaneLayout} before
+     * anything is recorded from them: each plane's rows inside the chunk, at a stride no shorter than a row and a whole
+     * number of samples, starting on a sample. A producer in another process is trusted with none of it (vexelray-codec's
+     * worker; Rasterware's FN-47), since a copy recorded from a wrong offset or row length would be the GPU reading
+     * outside the memory, and a lost device in this process for a fault in that one.
+     */
+    private void checkPlanes(FeedSlots d, int chunk, long[] offsets, int[] strides) {
+        PlaneLayout planes = d.planes();
+        int n = planes.planes();
+        if (offsets == null || strides == null || offsets.length < n || strides.length < n) {
+            throw new IllegalArgumentException("a frame of " + planes.format() + " has " + n + " planes");
+        }
+        long size = d.chunk(chunk).byteSize();
+        for (int p = 0; p < n; p++) {
+            int sample = planes.sampleBytes(p);
+            long row = planes.rowBytes(p, width);
+            long rows = planes.planeHeight(p, height);
+            long at = offsets[p];
+            long stride = strides[p];
+            if (at < 0 || at % sample != 0 || stride < row || stride % sample != 0
+                    || at + stride * (rows - 1) + row > size) {
+                throw new IllegalArgumentException("plane " + p + " at " + at + ", rows " + stride + " bytes apart, "
+                        + "does not fit chunk " + chunk + " (" + size + " bytes) as " + rows + " rows of " + row
+                        + " bytes of " + sample + "-byte samples");
+            }
+        }
+    }
+
+    /**
+     * Whether every page a producer writes is shared memory the device imported ({@link FeedSlots#shared}): the chunks
+     * a lent feed lends, or a staged feed's staging. Then a producer in another process can be given them
+     * ({@link #section}, {@link #stagingSection}) and write them as one in this process would, with no copy. False
+     * before the feed is staged, and for a feed in the heap.
+     */
+    public boolean shared() {
+        FeedSlots d = device;
+        return d != null && d.shared();
+    }
+
+    /** Chunk {@code index} of a {@link #shared} lent feed, as the section a producer in another process maps. */
+    public dev.vexelray.os.Section section(int index) {
+        return lentSlots().section(index);
+    }
+
+    /**
+     * A {@link #shared} staged feed's staging, as the section a producer in another process maps: slot {@code s}'s at
+     * {@code s * stagingBytes()}, written only while the producer has taken it, as {@link #staging} is.
+     */
+    public dev.vexelray.os.Section stagingSection() {
+        FeedSlots d = device;
+        if (d == null || d.lent()) {
+            throw new IllegalStateException("no staging of its own to share: " + this);
+        }
+        return d.stagingSection();
     }
 
     /**

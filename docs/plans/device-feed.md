@@ -357,6 +357,24 @@ Each step lands on its own and leaves the suites green.
    an AV1 1080p clip playing in Rasterware at their rate, with no frame copy in a profile, and the AV1 one with no
    copy in C either (`0 frames kept by a copy`); a 4:4:4 clip, which the GPU
    does not convert, on the RGBA fallback. *Not seen:* the shim built on Linux or macOS.
+
+   **Shared, built 2026-11-21: the memory a producer writes can be another process's too** (Rasterware's FN-47, a
+   decoder in a worker process of its own, so a native crash costs one file and not the application). On a device made
+   with `VK_EXT_external_memory_host` (`GuiApp` enables it where `FeedSlots.importsHostMemory` holds: the driver has it,
+   the system makes sections, and its import alignment is no more than a section's 64 KiB granule), every host page a
+   producer writes, the lent chunks and a staged feed's staging alike, is a `Section` (vexelray-os-api: a
+   pagefile-backed file mapping on Windows, a `memfd` on Linux) imported as the buffer's device memory. So `Feed.shared()`,
+   and `Feed.section(chunk)` / `Feed.stagingSection()` are the pages a producer in another process maps: it writes
+   them as a producer here would, the GPU copies from the same physical pages, one write and one GPU copy as before.
+   Only coherent memory types are taken, since nothing in the other process can flush. And since that producer is
+   trusted with nothing, a lent hand-over's planes are now checked against their chunk and the staged layout
+   (`Feed.checkPlanes`: inside the chunk, a stride no shorter than a row and a whole number of samples, starting on a
+   sample) before the slot is handed over, in this process too. *Seen:* `SharedFeedTest` and `FeedSlotsTest` on the
+   laptop's RTX 5070 Ti: planes and RGBA written through a second mapping of a section land texel for texel as the
+   producer's own do, and planes outside their chunk are refused. *Not seen:* a second process writing them (that is
+   vexelray-codec's worker, its witness); Linux (a section is made and mapped there, and handing one to another
+   process, a descriptor over a Unix socket, is not built); macOS (no sections, and whether MoltenVK imports host
+   memory is not known; such a device keeps unshared feeds).
 4. **Technique views.** The host in vexelray-gui (C, E), bindings in vexelray's `RenderTechnique` (open question 1),
    the declaration and `DeviceQueue` in vexelray-framework (D). This closes vexelray-framework's `Viewport3D` item.
    Settled 2026-11-14, in four parts, each landing on its own:

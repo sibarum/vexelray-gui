@@ -447,6 +447,15 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // where the driver supports them, so on a device that supports none this is the device it always was.
         ComputeSupport support = ComputeSupport.query(instance, selection.physicalDevice());
         VulkanDevice.Request request = VulkanDevice.Request.presentAndCompute(support);
+        // Host memory imported as device memory, where the driver has it: then every page a feed's producer writes is
+        // a section another process can map, so a decoder in a worker of its own writes frames the GPU copies from
+        // where they are (vexelray-codec's worker; docs/plans/device-feed.md, step 3). Without it a feed is as it was.
+        if (dev.vexelray.vulkan.present.FeedSlots.importsHostMemory(instance, selection.physicalDevice())) {
+            request = request.withExtensions(java.util.List.of(dev.vexelray.vulkan.present.FeedSlots.EXTERNAL_MEMORY_HOST));
+        } else {
+            LOG.info("{} imports no host memory: a decoder in another process cannot write its feeds",
+                    selection.deviceName());
+        }
         int ownFamily = compute == Compute.OWN_QUEUE
                 ? instance.computeOnlyQueueFamily(selection.physicalDevice()) : -1;
         if (ownFamily >= 0) {

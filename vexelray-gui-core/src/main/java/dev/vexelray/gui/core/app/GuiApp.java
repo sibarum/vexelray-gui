@@ -214,6 +214,12 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     private NativeWindow modal;
 
     /**
+     * {@link #modal} as an observer sees it, for {@link #windows}: the view of the window everything else is blocked by,
+     * or null. Written on the main thread by {@code applyModal}, read from any.
+     */
+    private volatile WindowView modalView;
+
+    /**
      * What the rest of the application is dimmed with while a modal is up. Unset means "whatever the blocked
      * tree's theme says" (Role.SCRIM), so a dialog over a light window dims correctly without the application
      * restating it; set it explicitly to override, or to null for no scrim at all.
@@ -1257,6 +1263,16 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     /** Main thread: make {@code window} the only enabled window of this application (or null, none). */
     private void applyModal(NativeWindow window) {
         this.modal = window;
+        WindowView view = null;
+        if (window != null && window == main.window) {
+            view = new WindowView(mainKey, mainGui, controls, true);
+        }
+        for (OpenWindow w : open) {
+            if (window != null && w.window.window == window) {
+                view = w.view;
+            }
+        }
+        this.modalView = view;
         main.window.setEnabled(window == null || window == main.window);
         applyScrim(mainGui, window != null && window != main.window);
         for (OpenWindow w : open) {
@@ -1436,6 +1452,10 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
             all.add(new WindowView(mainKey, gui, controls, true));
         }
         all.addAll(listed);
+        // Each says whether a modal window blocks it, as the OS enforces: an instrument injecting input beneath the
+        // window manager would otherwise click a window no person can (docs/plans/otter.md §3.7 rule 1).
+        WindowView blocking = modalView;
+        all.replaceAll(v -> v.under(blocking));
         return List.copyOf(all);
     }
 

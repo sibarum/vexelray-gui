@@ -317,6 +317,14 @@ public final class Windows implements Commands {
             if (verb.equals("capture")) {
                 return capture(target, open, rest);
             }
+            if (target.blocked() && Automation.driving(verb, rest)) {
+                // The OS has disabled it under a modal window, and this input would arrive beneath the window manager:
+                // a click a person cannot make, answered ok (otter.md §3.7 rule 1). Reading it still works, as a
+                // person can see a window behind a dialog.
+                return "err window \"" + names(open).get(open.indexOf(target)) + "\" is blocked by the modal window \""
+                        + target.blockedBy() + "\"; answer that first (window " + target.blockedBy()
+                        + "), or read this one: tree, get and look still work";
+            }
             String reply = driver(target).command(trimmed);
             if (verb.equals("size") && reply.startsWith("ok ")) {
                 reply = reply + loop.focusField();
@@ -472,6 +480,12 @@ public final class Windows implements Commands {
             WindowView v = open.get(i);
             String view = driver(v).size().substring("ok ".length());
             sb.append('\n').append(i + 1).append(' ').append(names.get(i)).append(' ').append(view);
+            if (v.modal()) {
+                sb.append(" modal");
+            }
+            if (v.blocked()) {
+                sb.append(" blocked-by=").append(v.blockedBy().trim().replaceAll("\\s+", "-"));
+            }
             if (v == now) {
                 sb.append(" *");
             }

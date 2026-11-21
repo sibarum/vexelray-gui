@@ -104,6 +104,36 @@ class WindowsTest {
         return gui;
     }
 
+    /**
+     * A window a modal dialog blocks is disabled by the OS, and input injected beneath the window manager used to land in
+     * it anyway and answer ok: a click no person can make (otter.md §3.7 rule 1). Acting on it is refused; reading it is
+     * not, since a person can see a window behind a dialog.
+     */
+    @Test
+    void aWindowBlockedByAModalDialogRefusesInputAndStillReads() {
+        AtomicInteger mainClicks = new AtomicInteger();
+        AtomicInteger dialogClicks = new AtomicInteger();
+        try (Gui main = window("main", "Main home", mainClicks);
+             Gui dialog = window("rename", "Discard", dialogClicks)) {
+            WindowView dialogView = new WindowView("rename", dialog, WindowControls.NONE, false);
+            Windows windows = new Windows(() -> List.of(
+                    new WindowView("main", main, WindowControls.NONE, true).under(dialogView),
+                    dialogView.under(dialogView)));
+
+            String refused = windows.command("click home");
+            assertTrue(refused.startsWith("err window \"main\" is blocked by the modal window \"rename\""), refused);
+            Seams.of(main).frame(W, H, NO_TEXT);
+            assertEquals(0, mainClicks.get(), "nothing of the click reached the blocked window");
+            assertTrue(windows.command("tree").contains("\"Main home\""), "reading it still works");
+            String list = windows.command("windows");
+            assertTrue(list.contains(" blocked-by=rename") && list.contains(" modal"), list);
+
+            assertTrue(windows.command("click rename/home").startsWith("ok"), "the dialog itself takes input");
+            Seams.of(dialog).frame(W, H, NO_TEXT);
+            assertEquals(1, dialogClicks.get());
+        }
+    }
+
     @Test
     void oneSocketTreesShootsAndClicksInANamedSecondWindow(@TempDir Path dir) throws IOException {
         AtomicInteger mainClicks = new AtomicInteger();

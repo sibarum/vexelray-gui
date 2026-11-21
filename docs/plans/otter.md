@@ -54,6 +54,20 @@ discovery (`hello`, the protocol's `major.minor`, at 1.8 when Phase 1 began), th
   call with none of `--port`, `--app`, `--pid`, `--launch` attaches to the session; one whose application has gone
   is reported ended, the file removed, and the run stops (status 3), never falling through to 7654. `stop` takes the
   launcher and the application down as `--launch` does. `SessionStartTest`, against a real child process.
+- **§4 item 5b, the runner module: not started, a question for the author.** The plan puts the runner in a new
+  empty-dependency module `vexelray-gui-otter` that the client depends on. But the client's jar is executable on
+  its own because its dependency block is empty (its pom: "No shade, no assembly, no Class-Path entries to go
+  stale"; `ottermate` and `ottermate.cmd` run `java -jar`, and say "No -am: this module depends on nothing"). A
+  dependency breaks `java -jar` unless its classes are unpacked into the client's jar, the jar gets a `Class-Path`,
+  or the launcher scripts assemble a classpath. Which of those, or keeping the runner's source in the client until
+  the macro player needs it, is the author's call. Phase 1 loses nothing meanwhile: 5b adds no behaviour.
+- **§4 item 5c, modality honoured: done (2026-11-20), protocol 1.12.** `WindowView` gains `blockedBy` and `modal`
+  (the four-argument constructor stays), and `GuiApp.windows()` marks each view under the modal window `applyModal`
+  set. `Windows` refuses a driving verb aimed at a blocked window, `err window "main" is blocked by the modal window
+  "..."`, while `tree`, `get` and `look` still read it; `windows` lists ` modal` and ` blocked-by=<name>`.
+  `WindowsTest.aWindowBlockedByAModalDialogRefusesInputAndStillReads`. Before this, `WindowView` carried no enabled
+  state and the same click answered `ok`. `GuiApp`'s half is not unit-tested (it needs a real window); unrun with a
+  real dialog.
 
 The design is tuned for its main user so far, an agent that cannot see the screen, and §2 says what that
 means. It is also meant to be pleasant for a person at a prompt, and wherever the two conflict the plan

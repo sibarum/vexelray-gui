@@ -1,6 +1,6 @@
 # Capture and export: what just happened, in one file
 
-Status: **proposed 2026-10-23; step 1 (the mutation lane) done 2026-10-23; steps 2 (causes), 3 (the layout cause in `why`) and 4 (the capture, but for the framework's chord) done 2026-11-20. Revised 2026-10-24: M2 is correlation
+Status: **proposed 2026-10-23; step 1 (the mutation lane) done 2026-10-23; steps 2 (causes), 3 (the layout cause in `why`), 4 (the capture, but for the framework's chord) and 5 (the export verb and the zip) done 2026-11-20. Revised 2026-10-24: M2 is correlation
 IDs (atchung's [correlation.md](../../../atchung/docs/correlation.md)), and video is out.** Ctrl+Shift+E in a debug
 run captures the last stretch of time: its probe rows, the log lines of the same span and the tree as it was at
 that moment. The Inspector, or the application's own debug menu, exports what was captured as one zip that a person
@@ -228,6 +228,15 @@ Each step lands, and is useful, on its own.
    readout is the framework's.
 5. **The export verb and the zip.** Verified by a test that exports a capture and reads `summary.md` back, and by
    the Inspector replaying `rows.csv`.
+   **Done 2026-11-20, but for the Inspector's replay.** `export <path> [from <seq> to <seq>] [--text]` (`Exports`,
+   `ExportZip`; automation.md §5, *Exporting a capture*) writes the six files from the capture alone; the text
+   checkbox is `--text`. `QueriesTest.anExportIsOneZipWhoseSummaryNamesTheCauseOfTheWrites` reads `summary.md` back,
+   and a live export from the gui demo after Ctrl+Shift+E put `timer` at the top of writes by cause (3,072 writes/s,
+   68% laid out: the demo's start-up). **Unverified:** the Inspector replaying `rows.csv` (vexelray-inspector was not
+   touched); `rows.csv` is the correlation-log header with `frame` and then `cause` last. **Narrower than the table
+   above:** `summary.md` has no build stamp, GPU or scale (no row records them, and the history-by-build stamps are not
+   on this socket), and its dilation and what-could-not-slow sections say M4 has not landed. A capture's text is kept
+   in memory as taken; only the export redacts it.
 6. **The Inspector:** pausing at the mark, narrowing with Shift+drag, *Export…*. This is the start of its M8.
 7. **M4, dilation and what could not slow.**
 

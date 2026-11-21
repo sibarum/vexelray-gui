@@ -190,6 +190,9 @@ public final class Windows implements Commands {
                 || DomainVerbs.owns(verb)) {
             return Capability.DIAGNOSTICS;
         }
+        if (verb.equals("export")) {
+            return Capability.CONTROL;     // it writes a file where the caller says
+        }
         return Automation.verbNeeds(verb);
     }
 
@@ -200,7 +203,7 @@ public final class Windows implements Commands {
     }
 
     private static String rest(String line) {
-        String[] parts = (line == null ? "" : line.trim()).split("\s+", 2);
+        String[] parts = (line == null ? "" : line.trim()).split("\\s+", 2);
         return parts.length > 1 ? parts[1].trim() : "";
     }
 
@@ -288,6 +291,9 @@ public final class Windows implements Commands {
                 return c == null ? "err nothing captured yet: capture takes one, as the debug.capture chord does"
                         : Captures.describe(c, false);
             }
+            if (verb.equals("export")) {
+                return Exports.answer(captures.last(), rest);
+            }
             List<WindowView> open = firstWindows();
             synchronized (drivers) {
                 drivers.keySet().removeIf(gui -> open.stream().noneMatch(v -> v.gui() == gui));
@@ -316,7 +322,7 @@ public final class Windows implements Commands {
                 reply = reply + loop.focusField();
             }
             return verb.equals("help") ? reply + "\n" + HELP + "\n" + Hearing.HELP + "\n" + RecorderVerbs.HELP
-                    + "\n" + LoopVerbs.HELP + "\n" + DomainVerbs.HELP + "\n" + Captures.HELP
+                    + "\n" + LoopVerbs.HELP + "\n" + DomainVerbs.HELP + "\n" + Captures.HELP + "\n" + Exports.HELP
                     : reply;
         } catch (RuntimeException e) {
             return "err " + e.getClass().getSimpleName() + ": " + e.getMessage();
@@ -402,12 +408,6 @@ public final class Windows implements Commands {
     }
 
     /**
-     * The driver for a window's tree, made once and kept while the tree is open. Its controls are looked up each
-     * time it is asked for them rather than taken from this view: a named window closed and reopened between two
-     * commands is the same tree with new controls, and a driver holding the old ones would photograph a window
-     * that is gone.
-     */
-    /**
      * Capture the last {@code reachMs} of the ring and the main window's tree, as the {@code debug.capture} chord does
      * (docs/plans/export.md, *Capture*): what a host calls from that chord. Answers as the {@code capture} verb.
      */
@@ -443,6 +443,12 @@ public final class Windows implements Commands {
         return Captures.describe(c, replaced);
     }
 
+    /**
+     * The driver for a window's tree, made once and kept while the tree is open. Its controls are looked up each
+     * time it is asked for them rather than taken from this view: a named window closed and reopened between two
+     * commands is the same tree with new controls, and a driver holding the old ones would photograph a window
+     * that is gone.
+     */
     private Automation driver(WindowView view) {
         Gui gui = view.gui();
         synchronized (drivers) {

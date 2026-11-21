@@ -881,6 +881,42 @@ The gui demo declares `debug.capture` (Ctrl+Shift+E) when its launch asked for a
 copies on a thread of its own, so the capture lands a moment after the key (as above, `captured` after a `settle`
 can still see the previous one). vexelray-framework's debug run does not declare it yet.
 
+#### Exporting a capture: `export`
+
+`export <path> [from <seq> to <seq>] [--text]` writes the capture as one zip a person or an agent can read cold
+([export.md](../plans/export.md), *Export*; `ExportZip`). A directory (or a path ending in a separator) gets
+`<app>-<time>.zip` inside it; `from`/`to` narrow it to part of the span; the zip is written beside its name and moved
+into place, so a reader never meets half a file. It needs the control capability, since it writes where the caller
+says, but not the hand. Everything in it is computed from the capture alone:
+
+| File | What |
+|---|---|
+| `summary.md` | Read first: the run (OS, Java, presenter, protocol), the span and its loss and how much of the reach was gone, frame times p50/p95/p99/max, stalls, `diagnose`'s findings, then **writes by cause** (the cause's kind and source, the `@Trace` sites it passed through, writes/s, % unchanged, % laid out), **layout causes**, **topics by rate**, **what could not slow**, and **writes with no cause, by thread** |
+| `rows.csv` | The span as correlation-log lines, frame and cause last |
+| `log.txt` | The span's log records, from their `app` rows, each with its cause |
+| `sites.txt` | The `@Trace` sites the span's rows name, resolved by its `trace.site` rows |
+| `tree.txt` | The tree at the mark; every quoted text replaced by its length unless `--text` |
+| `frames.txt` | `frames worst 20`, then `why` for the worst five |
+
+A real run against the gui demo, after Ctrl+Shift+E:
+
+```
+> export C:/.../exp/
+ok export=C:\...\exp\vexelray-20261121-021911.zip bytes=403874 rows=36365 capture=1 files=6 text=redacted narrowed=no
+```
+
+and the head of its `summary.md`'s first table:
+
+```
+| cause | via | writes/s | unchanged | laid out |
+|---|---|---|---|---|
+| timer | - | 3072.2 | 12% | 68% |
+| command automation.command | - | 147.9 | 43% | 0% |
+```
+
+Not in it yet: the build stamp, the GPU and scale (no row records them), the dilation and what could not slow
+(export.md M4), each said so in `summary.md` rather than left out.
+
 ### The protocol
 
 One command per line in; one reply out, terminated by a line containing only `.`. Replies begin `ok` or `err`,
@@ -942,6 +978,7 @@ whether the run succeeded.
 | `why <frame>` | One frame explained: what woke it, time per stage, layout passes, bus traffic, the park after; ends with a `see` line. |
 | `stream [lanes\|all] [from <seq>] [for <ms>]` | The rows as the recorder takes them, written as they happen: correlation-log lines with the frame stamp, `# lost` and `# idle` lines between, `# end` last. Without `for`, until any line arrives. See *Streaming the ring* above. |
 | `capture [reach_ms] [note]`, `captured` | Freeze the last `reach_ms` (30000) of the ring and this window's tree, as the `debug.capture` chord does; say what the capture holds. See *Capturing the last stretch of time* above. |
+| `export <path> [from <seq> to <seq>] [--text]` | Write the capture as one zip: `summary.md`, `rows.csv`, `log.txt`, `sites.txt`, `tree.txt`, `frames.txt`. See *Exporting a capture* above. |
 | `help`, `quit` | The list; and end the session. |
 | `help <verb>`, `help --schema` | One verb's forms, reply fields, whether it reads or acts and the capability it needs; or every verb as one line of JSON. See *Describing itself* above. |
 

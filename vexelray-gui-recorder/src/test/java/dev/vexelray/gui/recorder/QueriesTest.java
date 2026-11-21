@@ -325,4 +325,48 @@ class QueriesTest {
 
         assertEquals(null, Queries.why(f.ring, 3).layoutCause(), "a frame with no layout edit has none");
     }
+
+    @Test
+    void anExportIsOneZipWhoseSummaryNamesTheCauseOfTheWrites(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        sibarum.probe.Cause.Source clock = sibarum.probe.Cause.source("test.playback", sibarum.probe.Cause.Kind.TIMER);
+        long tick = clock.next();
+        String key = sibarum.probe.Cause.format(tick).split("[.]")[1];
+        Feed f = new Feed();
+        f.main(Lane.APP, "cause.source", key + " test.playback");
+        f.frame(1, "7.00ms", "10ms", "10.00ms");
+        f.frame = 2;
+        f.ring.row(f.seq++, f.ms * 1_000_000L, 0, "main", Lane.LAYOUT, "mutation unchanged", "SetProp node=9 X=1",
+                tick);
+        f.ring.row(f.seq++, f.ms * 1_000_000L, 0, "main", Lane.LAYOUT, "mutation layout", "SetText node=4 chars=5",
+                tick);
+        f.ring.row(f.seq++, f.ms * 1_000_000L, 0, "decoder", Lane.LAYOUT, "mutation draw", "SetProp node=3 Y=2",
+                sibarum.probe.Cause.NONE);
+        f.main(Lane.APP, "log.info", "player: frame shown");
+        f.frame(2, "9.00ms", "10ms", "4.00ms");
+        f.frame(3, "7.00ms", "10ms", null);
+        Capture c = new Capture(1, f.ring.freeze(0, f.ring.published()), 30_000_000_000L, f.ms * 1_000_000L, 0,
+                "test", "main", "ok 2\n1 button \"Save the file\" @save", 0);
+
+        java.nio.file.Path zip = dir.resolve("out.zip");
+        ExportZip.Written w = ExportZip.write(zip, c, c.rows(), List.of("os: test"), false);
+        assertEquals(c.rows().held(), w.rows());
+        java.util.Map<String, String> files = new java.util.LinkedHashMap<>();
+        try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(java.nio.file.Files.newInputStream(zip))) {
+            for (java.util.zip.ZipEntry e; (e = in.getNextEntry()) != null; ) {
+                files.put(e.getName(), new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        assertEquals(ExportZip.FILES, List.copyOf(files.keySet()));
+        String summary = files.get("summary.md");
+        assertTrue(summary.startsWith("# Capture 1: test"), summary);
+        assertTrue(summary.contains("| timer test.playback | - | "), summary);
+        assertTrue(summary.contains("| 50% | 50% |"), "one of the two caused writes unchanged, one laid out: " + summary);
+        assertTrue(summary.contains("| decoder | "), "the write with no cause, by thread: " + summary);
+        assertTrue(files.get("rows.csv").startsWith(Replies.ROW_HEADER + ",cause\n"));
+        assertTrue(files.get("rows.csv").contains("," + sibarum.probe.Cause.format(tick) + "\n"));
+        assertTrue(files.get("log.txt").contains("INFO [main] player: frame shown  cause=0"), files.get("log.txt"));
+        assertTrue(files.get("tree.txt").contains("button <13 chars> @save"), files.get("tree.txt"));
+        assertTrue(files.get("frames.txt").startsWith("ok frames="), files.get("frames.txt"));
+    }
 }

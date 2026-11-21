@@ -250,6 +250,23 @@ public final class Recorder implements LiveSink, AutoCloseable {
      * where it starts; a caller compares that with {@code fromMonoNs} to say how much of the reach was already gone.
      */
     public Recorder freeze(long fromMonoNs, long to) {
+        return copy(to, (rows, i) -> rows.monoNanos(i) >= fromMonoNs);
+    }
+
+    /**
+     * The rows numbered {@code fromSeq} to {@code toSeq} (both included), copied as {@link #freeze} copies: the part
+     * of a capture an export was narrowed to.
+     */
+    public Recorder slice(long fromSeq, long toSeq) {
+        return copy(published(), (rows, i) -> rows.seq(i) >= fromSeq && rows.seq(i) <= toSeq);
+    }
+
+    /** Which rows a copy keeps. */
+    private interface Keep {
+        boolean test(Rows rows, int i);
+    }
+
+    private Recorder copy(long to, Keep keep) {
         Rows buf = new Rows();
         long count = 0;
         long p = oldest();
@@ -259,7 +276,7 @@ public final class Recorder implements LiveSink, AutoCloseable {
                 break;
             }
             for (int i = 0; i < buf.size() && buf.first() + i < to; i++) {
-                if (buf.monoNanos(i) >= fromMonoNs) {
+                if (keep.test(buf, i)) {
                     count++;
                 }
             }
@@ -274,7 +291,7 @@ public final class Recorder implements LiveSink, AutoCloseable {
                 break;
             }
             for (int i = 0; i < buf.size() && buf.first() + i < to; i++) {
-                if (buf.monoNanos(i) >= fromMonoNs) {
+                if (keep.test(buf, i)) {
                     copy.put(buf, i);
                 }
             }

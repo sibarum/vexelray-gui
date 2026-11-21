@@ -217,6 +217,40 @@ runs; a landmark is what the application called the thing.
 scrolled-away row is *revealed* rather than refused. `click` on the same target does the revealing too, then
 travels the pointer there and presses — `ok 343,522` is where it landed.
 
+### Name it by what it is, read it, and look
+
+Since protocol 1.9 a target can be a **selector**: a role, a name, and where it is
+([otter.md](../plans/otter.md) §3.2). It resolves to exactly one node, or it is an `err` that says which selector
+picks each candidate. A real run against the gui demo:
+
+```
+> click "Tables"
+err 2 nodes match "Tables":
+  #318 text "Tables"    try: "Tables":1
+  #317 tab "Tables"     try: tab "Tables"
+> click "Tables":1
+ok 85,212
+> expect "Tables":1 visible
+ok
+```
+
+`"Save"` is an exact, case-sensitive name; `~"save"` contains it, in any case; `button "Save"` adds the role;
+`row:2 in @list` is the second row inside the landmark `list`; `[focused]`, `[clipped]` and the other states filter.
+One bare word is still the landmark it always was, so `click save` means what it meant. `find` with a selector lists
+every match with its `try:`.
+
+`get <target>` prints what the read-models publish about a node, one `key value` line each (`get <target> box`
+prints one value), and `expect <target> clipped`, `expect <target> name ~ report` turn a fact into `ok` or an `err`
+with what was there, which fails a script. `await dialog "Rename" exists` waits for a node to exist, in any window.
+
+`look` draws the window's visible text on a character grid, 120 columns by default (`look @list cols 60` for one
+node). A name a column cuts off is cut off in the readout, so `grep` can find it; landmarks are boxed. It is text
+only: a plot or an icon is blank.
+
+`ottermate start --launch <command...>` launches the application and returns, leaving it running; every later
+`ottermate` without `--port`, `--app`, `--pid` or `--launch` drives it, and `ottermate stop` takes it down. Its
+output goes to `.ottermate/session.log`. That is the loop to use: look, act, look, one call each.
+
 ### Press a key, or a shortcut
 
 `type` sends text one character at a time; `key` sends a command key, and a chord of one with modifiers held:

@@ -45,6 +45,7 @@ class DocumentedExamplesTest {
         verbs.add("quit");
         List<String> wrong = new ArrayList<>();
         int targets = 0;
+        int otter = 0;
         for (String line : commands) {
             String[] parts = line.split("\\s+", 2);
             String verb = parts[0].toLowerCase(Locale.ROOT);
@@ -59,6 +60,12 @@ class DocumentedExamplesTest {
                 now.add(reading(s));
             }
             targets += before.size();
+            if (rest.indexOf('"') >= 0 || rest.contains("[") || rest.contains(" in ")) {
+                // An example written in Otter itself (a quoted name, a filter, a scope): there was no reading of it
+                // before to keep. It is checked to parse, which targetsOf above has just done.
+                otter++;
+                continue;
+            }
             if (!before.equals(now)) {
                 wrong.add(line + "    (was " + before + ", now " + now + ")");
             }

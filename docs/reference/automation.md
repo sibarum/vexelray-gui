@@ -938,10 +938,13 @@ whether the run succeeded.
 | Command | Meaning |
 |---|---|
 | `tree` | The joined semantic + layout snapshot as an indented outline: ref, role, name, `@landmark`, box, plus `clipped to […]` / `offscreen` / `hidden` / `focused`. A collection that declares its count says `count=N realized=a..b` (or `realized=none`, or `realized=k in a..b` when the indices have a hole), and each item `index=i` and `level=l` where declared: a virtualised list's rows are a window, and this is how a line says so (semantic-read-model.md §8). `find` lines carry the same words. |
-| `find <text>` | Refs whose role, name or landmark contains the text, case-insensitively. |
+| `find <text>` | Refs whose role, name or landmark contains the text, case-insensitively. Given a selector (one with a sigil: `find button ~"save"`), every node it matches, each with the selector that names it alone (`try:`). |
+| `get <target> [key]` | A node's published facts, one `key value` line each in a fixed order (`role name landmark text caret selection box visible clipped content scroll focused editable disabled focusable count index level in`); with a key, its value. A fact no read-model publishes (`unclip`, `selected`, ...) is refused, naming what would carry it. Protocol 1.10, [otter.md](../plans/otter.md) §3.3. |
+| `expect <target> <state>`, `expect <target> <key> = \| != \| ~ <value>` | `ok`, or `err expected ..., was ...` with the node's box and visible part. States: `exists`, `absent`, and every filter state. Reads the current frame and never waits. §3.4. |
+| `look [target] [cols <n>]` | The visible text on a character grid (120 columns), each line cut where the layout cuts it, landmarks boxed, focus `>...<`. Text only. Protocol 1.11, §3.5. |
 | `where` | Where the pointer is now. |
-| `go <landmark>` | The framework's own navigation: reveal whatever conceals it, scroll it into view, focus it. |
-| `move <ref\|landmark\|x,y>` | Travel there. Hover happens on the way, and is recorded. |
+| `go <landmark>` | The framework's own navigation: reveal whatever conceals it, scroll it into view, focus it. Given a selector, its node's landmark. |
+| `move <target>` | Travel there. Hover happens on the way, and is recorded. A target is `x,y`, a ref (`41`, `#41`), a landmark (`save`, `@save`, `window/landmark`) or, since protocol 1.9, a selector: `button "Save"`, `~"part of a name"`, `row:2 in @list`, `[focused]`, `... in window "Preferences"` ([otter.md](../plans/otter.md) §3.2). A selector names exactly one node, in whichever window has it, or answers `err` listing each candidate with the selector that picks it. `drag <from> to <to>` and `drag <from> by <dx>,<dy>` (em unless `px`) end on a node or at a distance; `await <selector> exists\|absent` waits for one or none, across windows. |
 | `click` / `rightclick <target>` | Travel there, then press and release. |
 | `drag <target> <target>` | Press, travel, release, and put down: under the default `DragRelease.KEEP` a release keeps the carry in hand (transfer.md §13), so `drag` then clicks where it let go, as a hand would. `down`/`up` do not, so a latched carry can still be photographed. |
 | `down <target>` / `up [target]` | A drag held open: travel there and press; then `move` and `shot` as often as wanted; then let go, where the pointer is or after travelling. `drag` is over before anything could photograph it, and the middle of a gesture — a card half-carried, a gap half-open — is often what needs looking at. |
@@ -960,7 +963,7 @@ whether the run succeeded.
 | `zoom [factor]`, `dpi [factor]` | Read, or set and wait for layout. Answer with the value the window *became*, and say when a clamp changed it. |
 | `resize <w>x<h>` | Size the drawable area — pixels, or em with a unit (`46emx30em`), which an em resolves at the zoom and density in force. Answers with the size reached. |
 | `hide`, `show` | Take this window off the screen, as the application's `hide()` does; bring a hidden window back. Answer `ok hidden` / `ok shown`, or `err` when there is no window. |
-| `windows`, `window <name\|n>` | List the application's open windows; choose the one the other verbs act on (default: the main one). Each window has its own driver. |
+| `windows`, `window <name\|n>` | List the application's open windows; choose the one the other verbs act on (default: the main one). Each window has its own driver. A window a modal dialog blocks says `blocked-by=<name>` and the dialog says `modal`; acting on a blocked window is refused, as the OS refuses a person, and reading it still works (protocol 1.12). |
 | `log [logger] [level]` | Read how much is logged and where the file is; or set a level for both sinks, or for one logger and everything beneath it. To the running process only. A driven run is already the loudest mode (`TRACE` file, probe on) — see `atchung/docs/logging.md`. |
 | `mark <note>` | Write a row into the correlation log saying *why*. Changes nothing else. |
 | `hand`, `hand take`, `hand release` | Who holds the hand and which connection this is; take it if free; let it go. See *Many observers, one hand* above. |

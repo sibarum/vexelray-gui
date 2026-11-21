@@ -315,6 +315,16 @@ submitted-but-not-returned handlers and fold that into a new `Gui.quiet()`, leav
 meaning intact. Settle then covers the lazily-built page instead of the doc apologising for it — and a handler
 that hangs makes settle time out loudly, which is the correct answer.
 
+**Superseded by the frame loop's own fix, and now held by a test (2026-11-20).** There is no `handlerExecutor` to
+wrap: the handler lane was removed (`3a3ddb97`, "Remove the handler lane's leftovers") and handlers run inline in
+the frame's dispatch. `Owed` keeps one count across the wake, the frame that took it and what that frame dispatched,
+and a frame that ran a handler wakes the loop before it pays, so `frameOwed()` never reads zero while work is handed
+along; a page is built in the widget tick from the `OPENED` message, inside that count. What an application's own
+lanes still owe is the host's to declare, through the automation driver's `Timeline` (todo.md §0.2). So `Gui.quiet()`
+would be a second name for `frameOwed()` and is not added. The claim FN-24 was about is held by
+`vexelray-gui-widget`'s `LazyPageSettleTest`: a click injected as the driver injects one is owed, and the first
+moment nothing is owed after it, the rail page the click opened is built and in the semantic snapshot.
+
 ### E2 · FN-11, the fence on the calling thread
 
 Measured at **13.4 ms of stalled GUI thread per marched frame at 640×400** — 80% of a 60 Hz budget, serially,

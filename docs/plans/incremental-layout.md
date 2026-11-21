@@ -1,6 +1,6 @@
 # Incremental layout: lay out what changed, not the tree
 
-Status: **in progress.** ~~proposed 2026-10-23, not started.~~ S6 (counters, cost tests, shadow layout) and S1 landed
+Status: **in progress.** ~~proposed 2026-10-23, not started.~~ S6 (counters, cost tests, shadow layout), S1 and S3 landed
 2026-11-20, S6 first. What the code does today, the invariant the design rests on, six steps, what each must not
 break, and how each is verified.
 
@@ -81,6 +81,11 @@ motion last recorded, so a displacement is drawn from the shifted place. Floats 
 Cost tests: a wheel step, `scrollTo`, a thumb drag and a reveal each lay out 0 nodes and shift the 20 rows of the list
 once (`LayoutCostTest`); the shadow layout holds across the suite.
 
+*Measured in the gui demo*, chapter 21 (Scrolling), four wheel notches over its 40-line Scroller page, each settled,
+read with `meter` (background run, 1400×900): before S1, `layout_passes=139 laid_out=279529 measured=911091` over 90
+drawn frames — about 2,000 nodes laid out and 6,500 measurements a pass, one or two passes per glide frame; after,
+`layout_passes=0 laid_out=0 measured=0 shifted=6355` over 103 drawn frames.
+
 ### S2. A dirty bit per node
 
 Replace the reconciler's global flag with two bits on `RetainedNode`: `needsLayout` on the node an edit touched,
@@ -111,6 +116,22 @@ Text gets the same: line breaks and caret advances keyed by (text, `Styling`, wr
 
 This makes **full** layouts cheaper too — the repeated measuring across `place`'s up-to-three passes becomes a
 lookup — so it pays even before S4.
+
+**Landed 2026-11-20, scoped to the pass.** Until S2 marks nodes, a cached measurement is good for the pass that took it
+and no other (`Measures`, on the node: up to eight entries keyed by axis, least-or-not and known width, with the pass and
+the context they were taken in), which is the "superset of today's invalidation" the order of work asks for. Text is
+cached across passes (`TextCache`, on the node: intrinsic width and line height, caret advances, and the lines at up to
+four wrap widths, keyed by measurer and px), because everything else it depends on is a prop of the node, and
+`RetainedNode.set` drops it on any prop written — so a cache that survives is right by construction. `measureLines`,
+`textBlockHeight`, `cut` and the text measure all go through it (`Pass.nodeLines`, `nodeAdvances`, `nodeIntrinsic`); a
+string that is not the node's text (the ellipsis mark, a cut, the gutter's digit) is not cached. The shadow pass caches
+nothing, in either direction. Cost test: eight levels of auto-sized row-in-column around a wrapping label compute at
+most four measurements per node laid out (`LayoutCostTest.aFullPassMeasuresEachNodeOncePerQuestion`: 197 asked, 105
+answered from the node).
+
+*Measured in the gui demo*: type "hello world" into chapter 1's log field, then switch to chapter 21 and back, read with
+`meter`. Before S3, `layout_passes=7 laid_out=8366 measured=26283`; after, the same passes and nodes with
+`measured=7115 measure_hits=2892` (4,223 computed, a sixth of before) and `text_hits=21424` measurer calls saved.
 
 ### S4. Stop where the size did not change
 

@@ -144,6 +144,31 @@ class LayoutCostTest {
         }
     }
 
+    /**
+     * §S3: nested auto-sized boxes are measured once per question, however deep. Before the cache, each level's
+     * {@code place} measured its children up to three times and each measure recursed, so the measuring a full pass did
+     * grew with the depth of the nesting; with it, what is computed is a small multiple of the nodes, and the rest is
+     * answered from the node.
+     */
+    @Test
+    void aFullPassMeasuresEachNodeOncePerQuestion() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node inner = gui.text("the innermost words, which wrap");
+            for (int i = 0; i < 8; i++) {
+                inner = gui.column().children(gui.row().children(inner, gui.text("beside " + i)));
+            }
+            gui.root().children(inner);
+            LayoutCount did = frame(gui);
+            long computed = did.measured() - did.measureHits();
+            System.out.println("[LayoutCostTest] nested 8 deep: laid_out=" + did.laidOut() + " measured="
+                    + did.measured() + " hits=" + did.measureHits() + " computed=" + computed + " text_hits="
+                    + did.textHits());
+            assertEquals(true, did.measureHits() > 0, "the repeated questions are answered from the node");
+            assertEquals(true, computed <= 4 * did.laidOut(),
+                    "at most the four questions a node is asked (two axes, least or not) per node laid out: " + did);
+        }
+    }
+
     @Test
     void aColourLaysOutNothing() {
         try (Gui gui = new Gui(Atchung.create())) {

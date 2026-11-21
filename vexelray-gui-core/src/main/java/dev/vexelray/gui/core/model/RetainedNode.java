@@ -176,6 +176,10 @@ public final class RetainedNode {
     // difference, without a layout, since nothing about a size depends on it.
     public float placedScrollX;
     public float placedScrollY;
+    // What layout measured of this node, kept on it (docs/plans/incremental-layout.md §S3): its measurements, good for the
+    // pass that took them, and its text broken into lines, good until any prop of the node is written (set, below).
+    public dev.vexelray.gui.core.layout.Measures measures;
+    public dev.vexelray.gui.core.layout.TextCache textCache;
 
     // Where this node actually is: its box intersected with every clip its ancestors impose, resolved once per
     // changed frame by Clip.resolve after displacement has had its say (docs/reference/layout-read-model.md §2.1). Zero
@@ -262,6 +266,7 @@ public final class RetainedNode {
     }
 
     public void set(PropKey key, Object value) {
+        textCache = null;   // the text, its face or its spans may be what changed: broken again when next asked
         if (value == null) {
             props.remove(key);
         } else {

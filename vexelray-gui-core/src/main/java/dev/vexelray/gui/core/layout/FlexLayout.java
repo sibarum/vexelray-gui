@@ -42,22 +42,90 @@ public final class FlexLayout {
      */
     static final class Pass implements TextMeasurer {
 
+        private static final java.util.concurrent.atomic.AtomicLong PASSES = new java.util.concurrent.atomic.AtomicLong();
+
         final TextMeasurer tm;
         /** Whether this pass reports what it finds ({@link NestedScroll}, {@link UnaskedScroll}); a shadow's does not. */
         final boolean reports;
+        /**
+         * Whether this pass reads and writes what is cached on the nodes ({@link Measures}, {@link TextCache}). A
+         * shadow's does neither: it is the pass from scratch the others are checked against.
+         */
+        final boolean cache;
+        /** This pass, among all of them: what a node's {@link Measures} are good for. */
+        final long id = PASSES.incrementAndGet();
         long laidOut;
         long measured;
         long measureHits;
         long textHits;
 
-        Pass(TextMeasurer tm, boolean reports) {
+        Pass(TextMeasurer tm, boolean reports, boolean cache) {
             this.tm = tm;
             this.reports = reports;
+            this.cache = cache;
         }
 
         /** {@code tm} as a pass: itself when it is one already, so a public entry inside a pass counts into it. */
         static Pass of(TextMeasurer tm) {
-            return tm instanceof Pass p ? p : new Pass(tm, true);
+            return tm instanceof Pass p ? p : new Pass(tm, true, true);
+        }
+
+        /** {@code n}'s text cache for this measurer at {@code px}, made if need be; null on a pass that caches nothing. */
+        private TextCache text(RetainedNode n, float px) {
+            if (!cache) {
+                return null;
+            }
+            TextCache c = TextCache.at(n.textCache, tm, px);
+            n.textCache = c;
+            return c;
+        }
+
+        /** {@link #intrinsic} of {@code n}'s own text, through its cache. */
+        float nodeIntrinsic(RetainedNode n, Axis axis, float px) {
+            TextCache c = text(n, px);
+            if (c != null) {
+                float v = c.intrinsic(axis);
+                if (!Float.isNaN(v)) {
+                    textHits++;
+                    return v;
+                }
+            }
+            float v = tm.intrinsic(n, axis, px);
+            if (c != null) {
+                c.intrinsic(axis, v);
+            }
+            return v;
+        }
+
+        /** The caret advances of {@code n}'s own text {@code s}, through its cache. */
+        float[] nodeAdvances(RetainedNode n, String s, float px) {
+            TextCache c = text(n, px);
+            if (c != null && c.advancesKnown()) {
+                textHits++;
+                return c.advances();
+            }
+            float[] a = tm.caretAdvances(Styling.of(n), s, px);
+            if (c != null) {
+                c.advances(a);
+            }
+            return a;
+        }
+
+        /** {@code n}'s own text {@code s} broken into lines at {@code wrap}, through its cache. */
+        List<dev.vexelray.text.TextLayout.LineSpan> nodeLines(RetainedNode n, String s, float wrap, float px) {
+            TextCache c = text(n, px);
+            if (c != null) {
+                List<dev.vexelray.text.TextLayout.LineSpan> got = c.spans(wrap);
+                if (got != null) {
+                    textHits++;
+                    return got;
+                }
+            }
+            List<dev.vexelray.text.TextLayout.LineSpan> lines = tm.lineSpans(Styling.of(n), s, wrap, px);
+            if (c != null) {
+                c.spans(wrap, lines);
+            }
+            return lines;
         }
 
         LayoutCount count() {
@@ -112,7 +180,7 @@ public final class FlexLayout {
      */
     public static LayoutCount layout(RetainedNode root, float w, float h, float canvasW, float canvasH,
                                      LayoutContext ctx, TextMeasurer tm) {
-        Pass pass = new Pass(tm, true);
+        Pass pass = new Pass(tm, true, true);
         layout(root, w, h, canvasW, canvasH, ctx, pass);
         return pass.count();
     }
@@ -123,7 +191,7 @@ public final class FlexLayout {
      */
     static void layoutFull(RetainedNode root, float w, float h, float canvasW, float canvasH, LayoutContext ctx,
                            TextMeasurer tm) {
-        layout(root, w, h, canvasW, canvasH, ctx, new Pass(tm, false));
+        layout(root, w, h, canvasW, canvasH, ctx, new Pass(tm, false, false));
     }
 
     private static void layout(RetainedNode root, float w, float h, float canvasW, float canvasH, LayoutContext ctx,
@@ -706,7 +774,7 @@ public final class FlexLayout {
      */
     private static void layoutTextLeaf(RetainedNode n, LayoutContext ctx, Pass tm) {
         float px = n.textSizePx;
-        float lineH = tm.intrinsic(n, Axis.VERTICAL, px);
+        float lineH = tm.nodeIntrinsic(n, Axis.VERTICAL, px);
         float pad = n.textPadXPx;      // resolved in layoutBox, just above
         float padY = TextMetrics.padY(n);
         // The gutter is resolved before anything measures: it narrows the text area, so it decides the wrap, which
@@ -761,7 +829,7 @@ public final class FlexLayout {
     private static float cut(RetainedNode n, float room, float px, Pass tm, float widest) {
         String s = n.textString();
         Styling style = Styling.of(n);
-        float[] adv = tm.caretAdvances(style, s, px);
+        float[] adv = tm.nodeAdvances(n, s, px);
         float[] mark = tm.caretAdvances(style, dev.vexelray.gui.core.text.Ellipsis.MARK, px);
         if (adv == null || mark == null) {
             return widest;
@@ -798,12 +866,12 @@ public final class FlexLayout {
             n.lineSpans = null;
             return new float[]{0f, 1f};
         }
-        var spans = tm.lineSpans(Styling.of(n), s, n.wrapsText() ? textW : 0f, px);
+        var spans = tm.nodeLines(n, s, n.wrapsText() ? textW : 0f, px);
         n.lineSpans = spans;   // the one break-up of this text; the compute phase reads it rather than redoing it
-        float[] adv = tm.caretAdvances(Styling.of(n), s, px);
+        float[] adv = tm.nodeAdvances(n, s, px);
         float widest = 0f;
         if (adv == null) {
-            widest = Math.max(0f, tm.intrinsic(n, Axis.HORIZONTAL, px));   // no glyph metrics: whole-run estimate
+            widest = Math.max(0f, tm.nodeIntrinsic(n, Axis.HORIZONTAL, px));   // no glyph metrics: whole-run estimate
         } else {
             for (var span : spans) {
                 widest = Math.max(widest, adv[span.end()] - adv[span.start()]);
@@ -1000,12 +1068,29 @@ public final class FlexLayout {
     private static float measure(RetainedNode n, Axis axis, LayoutContext ctx, Pass tm, float knownWidth,
                                  boolean least) {
         tm.measured++;
+        // Asked before, in this pass: a pass measures each child up to three times per container (place's passes), and
+        // each measure of a box recurses, so without this the cost grows with depth (incremental-layout.md §S3).
+        byte kind = Measures.kind(axis, least);
+        Measures cached = n.measures;
+        if (tm.cache && cached != null) {
+            float v = cached.get(tm.id, ctx, kind, knownWidth);
+            if (!Float.isNaN(v)) {
+                tm.measureHits++;
+                return v;
+            }
+        }
         Length along = axis == Axis.HORIZONTAL ? n.width() : n.height();
         LayoutContext own = own(n, ctx);
-        if (along.basisFree(own)) {
-            return Math.max(0f, along.resolve(own, 0f));
+        float v = along.basisFree(own) ? Math.max(0f, along.resolve(own, 0f))
+                : natural(n, axis, ctx, tm, knownWidth, least);
+        if (tm.cache) {
+            if (cached == null) {
+                cached = new Measures();
+                n.measures = cached;
+            }
+            cached.put(tm.id, ctx, kind, knownWidth, v);
         }
-        return natural(n, axis, ctx, tm, knownWidth, least);
+        return v;
     }
 
     /**
@@ -1033,7 +1118,7 @@ public final class FlexLayout {
                     : (axis == Axis.HORIZONTAL ? TextMetrics.PAD_X : TextMetrics.PAD_Y).scalarPx(own, 0f);
             float size = axis == Axis.VERTICAL && knownWidth >= 0f
                     ? textBlockHeight(n, knownWidth, textPx, own, tm)
-                    : tm.intrinsic(n, axis, textPx) + 2f * gutter;
+                    : tm.nodeIntrinsic(n, axis, textPx) + 2f * gutter;
             return Math.max(0f, size) + 2f * inset;
         }
         List<RetainedNode> kids = flowChildren(n);
@@ -1087,7 +1172,7 @@ public final class FlexLayout {
      */
     private static float textBlockHeight(RetainedNode n, float nodeW, float textPx, LayoutContext own,
                                          Pass tm) {
-        float lineH = tm.intrinsic(n, Axis.VERTICAL, textPx);
+        float lineH = tm.nodeIntrinsic(n, Axis.VERTICAL, textPx);
         String s = n.textString();
         if (s == null || s.isEmpty()) {
             return lineH;   // an empty field is still one line tall
@@ -1095,7 +1180,7 @@ public final class FlexLayout {
         // Measure runs before this node's own layoutBox, so the insets are resolved here from its context rather
         // than read off the node — same Lengths, same numbers, just not yet stored.
         float wrapWidth = n.wrapsText() ? TextMetrics.contentWidth(own, n, nodeW) : 0f;
-        int lineCount = Math.max(1, tm.lineSpans(Styling.of(n), s, wrapWidth, textPx).size());
+        int lineCount = Math.max(1, tm.nodeLines(n, s, wrapWidth, textPx).size());
         // An editable field's text sits inside a vertical caret gutter, so an auto-sized one must be tall enough
         // for both; a label is the block itself. Border and declared padding are the caller's to add — this is
         // content height only.

@@ -240,6 +240,15 @@ So add `gui.input()` as a **facade view**: a grouping accessor that delegates an
 different thing from an extraction, it does not contradict §2's reasoning, and it is what actually turns "does
 the framework do X?" into a five-method scan.
 
+**Superseded (2026-11-20), and not built.** The ~30 input methods this answers are no longer on `Gui`: input became
+`gui.hear(node, NodeEvent.KIND, stage)`, and the kinds are constants on `NodeEvent` — `CLICK`, `DOUBLE_CLICK`,
+`CONTEXT_CLICK`, `STATE`, `POINTER`, `DRAG`, **`WHEEL`**, `PINCH`, `KEY`, `CHAR`, `RESIZE` — whose own javadoc gives
+the reason: *a kind is a value rather than a method per kind, so that what a view hears is a list a processor can
+read, and a new kind is a constant here rather than a method everywhere*. "Does the framework do X?" is now a scan
+of one class's constants, which is the discovery problem FN-1 cost and this item set out to close; the widget-side
+handlers went to `Seams`. The name is also taken: `gui.input()` is the raw `Topic<InputEvent>`, and a facade under
+it would break that member's callers for no gain.
+
 ### D4 · `Node.name(String)`
 
 An explicit accessible name overriding the derivation in `Gui.accessibleName`. Today a name is

@@ -258,6 +258,7 @@ public final class Automation implements Commands {
             case "find" -> find(rest);
             case "get" -> Facts.get(view(), rest);
             case "expect" -> Facts.expect(view(), rest);
+            case "look" -> Look.answer(view(), rest);
             case "where" -> "ok " + cursor.x() + "," + cursor.y();
             case "move" -> act(rest, (x, y) -> cursor.moveTo(x, y));
             case "click" -> act(rest, (x, y) -> cursor.click(x, y));
@@ -1959,6 +1960,8 @@ public final class Automation implements Commands {
             "<target>                 x,y  #ref  @landmark  or a selector: role \"name\" ~\"part\" [state] :n in <scope>",
             "                         (a bare 41 is a ref, a bare word a landmark; docs/plans/otter.md section 3.2)",
             "where                    where the pointer is",
+            "look [target] [cols <n>] the visible text on a character grid (120 columns): what is cut off is cut off,",
+            "                         landmarks boxed, focus >...<; text only, no paint",
             "get <target> [key]       a node's published facts, one key value line each; or one value",
             "expect <target> <state>  ok if it holds, err with what was there: exists absent visible hidden focused clipped ...",
             "expect <target> <key> = <value>  also != and ~ (contains, any case); reads now, never waits",

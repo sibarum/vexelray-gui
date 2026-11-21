@@ -40,6 +40,13 @@ discovery (`hello`, the protocol's `major.minor`, at 1.8 when Phase 1 began), th
   or `<key> = | != | ~ <value>`, reads the current frame, and fails with what was there and the node's box and
   visible part. `await <selector> exists|absent` waits for exactly one or none; `await status exists`, a bare
   landmark and text, keeps its old meaning.
+- **§4 item 4, `look`: done (2026-11-20), protocol 1.11.** `Look`: the grid (`cols`, 120 by default, a cell twice as
+  tall as wide), each visual line from the cell it starts in with only the characters wholly inside the node's
+  `visibleRect`, paint order with floating nodes last, landmarks boxed and labelled, focus as `>...<`, and the header
+  line saying it is text only. One call the plan left open in practice: a landmark's edge shares cells with its own
+  first line, so text is written first and a frame fills only the cells text left blank, its label on the top edge
+  or else the bottom. `refs` is not built (it answers so). `LookTest` pins a golden readout and a label cut to
+  `Docum`.
 
 The design is tuned for its main user so far, an agent that cannot see the screen, and §2 says what that
 means. It is also meant to be pleasant for a person at a prompt, and wherever the two conflict the plan

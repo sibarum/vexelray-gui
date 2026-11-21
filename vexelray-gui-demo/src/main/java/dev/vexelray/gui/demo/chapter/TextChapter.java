@@ -7,6 +7,8 @@ import dev.vexelray.gui.core.edit.History;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Theme;
+import dev.vexelray.gui.core.text.Attribute;
+import dev.vexelray.gui.core.text.Effect;
 import dev.vexelray.gui.core.text.Span;
 import dev.vexelray.gui.core.text.Whitespace;
 import dev.vexelray.gui.demo.Chapter;
@@ -138,6 +140,39 @@ public final class TextChapter implements Chapter {
                             console.note("wrote into the field from a handler");
                         })));
 
+        // Rich text (docs/plans/rich-text.md §1, §4): a WYSIWYG field. Ctrl+B, Ctrl+I and Ctrl+U format the selection
+        // as one undo entry each, or, with none, what is typed next; Ctrl+C carries the formatting as HTML beside the
+        // text, Ctrl+Shift+C the text alone. Two effects ride its spans as span quads in roles: a glow under a word,
+        // and a strike over another. The readouts are what a scene waits on (docs/scenes/rich-text.txt).
+        TextField rich = new TextField(gui, "").history(new History()).formatting(true);
+        rich.node().width(Length.FILL);
+        dev.vexelray.canvas.shadelet.Look glow = dev.vexelray.canvas.shadelet.Look.of(
+                dev.vexelray.canvas.shadelet.Look.Use.of(dev.vexelray.canvas.shadelet.CoreShadelets.BOX.name()),
+                dev.vexelray.canvas.shadelet.Look.Use.of(dev.vexelray.canvas.shadelet.CoreShadelets.GLOW.name(), 3f));
+        dev.vexelray.canvas.shadelet.Look strike = dev.vexelray.canvas.shadelet.Look.of(
+                dev.vexelray.canvas.shadelet.Look.Use.of(dev.vexelray.canvas.shadelet.CoreShadelets.BOX.name()),
+                dev.vexelray.canvas.shadelet.Look.Use.of(dev.vexelray.canvas.shadelet.CoreShadelets.FILL.name()));
+        rich.effect("glow", Effect.span(glow, Effect.Layer.UNDER).ink(Role.ACCENT.alpha(0.5f)));
+        rich.effect("strike", Effect.span(strike, Effect.Layer.OVER).band(Effect.Band.STRIKE).ink(Role.DANGER));
+        // Readouts are data: their words are drawn at once rather than crossfaded, so a picture shows what they say.
+        Node spans = Ui.label(gui, "spans: none", Length.FILL).paintCuts(true);
+        Node typing = Ui.label(gui, "typing: plain", Length.FILL).paintCuts(true);
+        gui.mailbox(TextField.CHANGED, rich.address(), c -> spans.text("spans: " + describe(rich.spans())));
+        gui.mailbox(TextField.FORMAT, rich.address(), f -> typing.text("typing: " + describe(f.attributes())));
+        gui.landmark("text.rich", rich.node());
+        gui.landmark("text.rich.spans", spans);
+        gui.landmark("text.rich.typing", typing);
+        Node richCard = Ui.card(gui,
+                Ui.heading(gui, "Rich text"),
+                Ui.prose(gui, "Type, select a word and press Ctrl+B, Ctrl+I or Ctrl+U; with nothing selected they "
+                        + "change what you type next. Each is one Ctrl+Z. The buttons lay an effect over the "
+                        + "selection: a glow under it, or a strike over it."),
+                rich.node(),
+                Ui.controls(gui,
+                        Ui.button(gui, "Glow", () -> rich.toggle(Attribute.effect("glow"))),
+                        Ui.button(gui, "Strike", () -> rich.toggle(Attribute.effect("strike")))),
+                spans, typing);
+
         Node tools = Ui.strip(gui, Ui.controls(gui,
                 Ui.button(gui, "Undo", () -> {
                     console.note(history.undo() ? "undo" : "nothing to undo");
@@ -167,6 +202,32 @@ public final class TextChapter implements Chapter {
                 })));
 
         return gui.column().width(Length.FILL).height(Length.FILL).gap(Ui.GAP)
-                .children(editor, tools);
+                .children(editor, richCard, tools);
+    }
+
+    /** Spans as a scene reads them: {@code bold 4-8, italic 10-12}, or {@code none}. */
+    private static String describe(List<Span> spans) {
+        if (spans.isEmpty()) {
+            return "none";
+        }
+        StringBuilder s = new StringBuilder();
+        for (Span sp : spans) {
+            s.append(s.isEmpty() ? "" : ", ").append(describe(Attribute.at(List.of(sp), sp.start())))
+                    .append(' ').append(sp.start()).append('-').append(sp.end());
+        }
+        return s.toString();
+    }
+
+    /** Attributes as words, in a fixed order: {@code bold italic}, or {@code plain}. */
+    private static String describe(java.util.Set<Attribute> attributes) {
+        StringBuilder s = new StringBuilder();
+        for (Attribute a : List.of(Attribute.BOLD, Attribute.ITALIC, Attribute.UNDERLINE, Attribute.effect("glow"),
+                Attribute.effect("strike"))) {
+            if (attributes.contains(a)) {
+                s.append(s.isEmpty() ? "" : " ").append(a instanceof Attribute.EffectKey k ? k.key()
+                        : a.toString().toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        return s.isEmpty() ? "plain" : s.toString();
     }
 }

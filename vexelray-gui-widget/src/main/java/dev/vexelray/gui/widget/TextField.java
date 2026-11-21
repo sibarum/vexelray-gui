@@ -26,6 +26,7 @@ import dev.vexelray.gui.core.nav.Address;
 import dev.vexelray.gui.core.style.Relief;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Shape;
+import dev.vexelray.gui.core.text.Attribute;
 import dev.vexelray.gui.core.text.ClipReader;
 import dev.vexelray.gui.core.text.Document;
 import dev.vexelray.gui.core.text.Edit;
@@ -898,6 +899,128 @@ public final class TextField implements AutoCloseable {
         return this;
     }
 
+    // --- formatting (docs/plans/rich-text.md §4) ---
+
+    /** The chords of {@link #formatting}: Ctrl+B, Ctrl+I, Ctrl+U. */
+    public static final Shortcut BOLD = Shortcut.of(Key.B, Modifier.CONTROL);
+    public static final Shortcut ITALIC = Shortcut.of(Key.I, Modifier.CONTROL);
+    public static final Shortcut UNDERLINE = Shortcut.of(Key.U, Modifier.CONTROL);
+
+    /**
+     * What a field's formatting is at its caret: the attributes the next typed character will carry. A state topic
+     * keyed by the field's address, so a toolbar shows bold as pressed without reading the spans itself.
+     */
+    public static final Topic<Format> FORMAT = Addressed.state(Format.class, Format::field);
+
+    /** The next character typed in {@code field} carries {@code attributes}. */
+    public record Format(String field, java.util.Set<Attribute> attributes) implements dev.vexelray.gui.core.Addressed {
+        public Format {
+            attributes = java.util.Set.copyOf(attributes);
+        }
+
+        @Override
+        public Object address() {
+            return field;
+        }
+    }
+
+    /**
+     * Make this a WYSIWYG field, or stop: Ctrl+B, Ctrl+I and Ctrl+U are claimed while it has focus ({@link #BOLD},
+     * {@link #ITALIC}, {@link #UNDERLINE}; an application rebinds one by releasing the claim and claiming its own), typed
+     * text carries the typing attributes, and each formatting command is an undo entry of its own. Off by default, so
+     * a plain field leaves those chords to the window and types as it always has. One size per field (§4's scope).
+     */
+    public TextField formatting(boolean on) {
+        if (on == formatting) {
+            return this;
+        }
+        formatting = on;
+        if (on) {
+            Seams.of(gui).claim(node, BOLD, ClaimScope.FOCUSED, () -> toggle(Attribute.BOLD));
+            Seams.of(gui).claim(node, ITALIC, ClaimScope.FOCUSED, () -> toggle(Attribute.ITALIC));
+            Seams.of(gui).claim(node, UNDERLINE, ClaimScope.FOCUSED, () -> toggle(Attribute.UNDERLINE));
+        } else {
+            gui.releaseClaim(node, BOLD);
+            gui.releaseClaim(node, ITALIC);
+            gui.releaseClaim(node, UNDERLINE);
+        }
+        return this;
+    }
+
+    /** Whether this is a WYSIWYG field: see {@link #formatting(boolean)}. */
+    public boolean formatting() {
+        return formatting;
+    }
+
+    /**
+     * Turn {@code attribute} on over the selection, or off when all of it has it already: one undo entry. With no
+     * selection it changes the typing attributes instead, so the next character typed carries it (or does not). A
+     * read-only field does neither.
+     */
+    public TextField toggle(Attribute attribute) {
+        if (readOnly) {
+            return this;
+        }
+        Document d = document.value();
+        if (d.hasSelection()) {
+            apply(new Edit.Toggle(attribute), true);
+            return this;
+        }
+        java.util.Set<Attribute> next = new java.util.LinkedHashSet<>(typing(d));
+        if (!next.remove(attribute)) {
+            next.add(attribute);
+        }
+        synchronized (this) {
+            explicitTyping = java.util.Set.copyOf(next);
+            explicitAt = d.caret();
+        }
+        barrier();   // what is typed in other attributes is a step of its own
+        announceFormat(d);
+        return this;
+    }
+
+    /**
+     * The attributes the next character typed at the caret will carry: those of the character left of the caret, or a
+     * formatting command's with no selection, made since the caret last moved.
+     */
+    public java.util.Set<Attribute> typing() {
+        return typing(document.value());
+    }
+
+    /** The attributes in force at {@code offset}: every one some span over that character carries. */
+    public java.util.Set<Attribute> formatAt(int offset) {
+        return Attribute.at(document.value().spans(), offset);
+    }
+
+    private java.util.Set<Attribute> typing(Document d) {
+        synchronized (this) {
+            if (explicitTyping != null && explicitAt == d.caret()) {
+                return explicitTyping;
+            }
+        }
+        int caret = d.caret();
+        int from = caret > 0 ? caret - 1 : 0;
+        return from < d.length() ? Attribute.at(d.spans(), from) : java.util.Set.of();
+    }
+
+    /** Say on {@link #FORMAT} what the next typed character will carry, when that changed. */
+    private void announceFormat(Document d) {
+        if (!formatting) {
+            return;
+        }
+        java.util.Set<Attribute> now = typing(d);
+        if (!now.equals(lastFormat)) {
+            lastFormat = now;
+            gui.bus().publish(FORMAT, new Format(address(), now));
+        }
+    }
+
+    private volatile boolean formatting;
+    /** A formatting command's typing attributes with no selection, and the caret they were made at. Guarded by this. */
+    private java.util.Set<Attribute> explicitTyping;
+    private int explicitAt = -1;
+    private volatile java.util.Set<Attribute> lastFormat;
+
     /** The values each effect is drawn with now, by key. */
     public java.util.Map<String, float[]> effectValues() {
         return effectValues;
@@ -1030,7 +1153,9 @@ public final class TextField implements AutoCloseable {
         if (cp < 0x20 || cp == 0x7F) {
             return; // control characters ride the key channel, never the text channel
         }
-        apply(new Edit.Insert(new String(Character.toChars(cp))), false);
+        String typed = new String(Character.toChars(cp));
+        // A WYSIWYG field types in its typing attributes (rich-text.md §4); a plain one inserts, as it always has.
+        apply(formatting ? new Edit.Type(typed, typing(document.value())) : new Edit.Insert(typed), false);
     }
 
     private void onKey(KeyEvent e) {
@@ -1653,17 +1778,10 @@ public final class TextField implements AutoCloseable {
         String insert = multiline
                 ? clip.replace("\r\n", "\n").replace('\r', '\n')
                 : clip.replace('\n', ' ').replace('\r', ' ');
-        int at = document.value().selectionStart();
-        apply(new Edit.Insert(insert), true);   // a paste is its own undo entry, never merged with typing
-        if (!pasted.spans().isEmpty() && insert.length() == clip.length()) {
-            List<Span> next = new ArrayList<>(document.value().spans());
-            for (Span sp : pasted.spans()) {
-                next.add(new Span(sp.start() + at, sp.end() + at, sp.fg(), sp.bg(), sp.underline(), sp.weight(),
-                        sp.slope(), sp.effect()));
-            }
-            document.commit(commit, new Edit.SetSpans(next));
-            published();
-        }
+        // A paste is its own undo entry, never merged with typing; its spans ride in the same edit, so one undo takes
+        // both away and one redo brings both back.
+        List<Span> spans = insert.length() == clip.length() ? pasted.spans() : List.of();
+        apply(new Edit.Paste(insert, spans), true);
     }
 
     /**
@@ -1707,7 +1825,15 @@ public final class TextField implements AutoCloseable {
             TextEdit diff = after.lastEdit();
             if (diff != null) {
                 remapLinks(diff);   // links follow their text, exactly as the document's own spans do
-                history.record(new TextChange(diff.inverse()));   // the way back from what was just applied
+                // The way back from what was just applied. Its spans too, when the edit laid any of its own (a
+                // paste's, typing attributes) that a remap of the inverse could not take off again.
+                boolean formats = formatting || edit instanceof Edit.Paste p && !p.spans().isEmpty();
+                history.record(new TextChange(diff.inverse(), formats ? before.spans() : null));
+            } else if (after.lastFormat() != null) {
+                // The user's formatting (rich-text.md §4): an entry of its own, which no typing run continues.
+                history.barrier();
+                history.record(new FormatChange(after.lastFormat().inverse(), after.text()));
+                history.barrier();
             } else {
                 history.barrier();   // a caret/selection move ends the current typing run
             }
@@ -1734,9 +1860,12 @@ public final class TextField implements AutoCloseable {
     private final class TextChange implements Change {
 
         private final TextEdit edit;
+        /** The spans this entry puts back, or null to leave them as the edit's remap makes them. */
+        private final List<Span> spans;
 
-        TextChange(TextEdit edit) {
+        TextChange(TextEdit edit, List<Span> spans) {
             this.edit = edit;
+            this.spans = spans;
         }
 
         /** The field this entry edits: entries from two fields in one shared history are never one run. */
@@ -1748,11 +1877,14 @@ public final class TextField implements AutoCloseable {
         public Change apply() {
             // Absolute, not re-resolved: an undo restores a specific prior state, so unlike an input edit it must
             // not be resolved against wherever the caret has since moved to.
-            document.commit(commit, new Edit.Replace(edit.at(), edit.removed().length(), edit.inserted()));
+            List<Span> was = document.value().spans();
+            document.commit(commit, spans == null
+                    ? new Edit.Replace(edit.at(), edit.removed().length(), edit.inserted())
+                    : new Edit.Restore(edit.at(), edit.removed().length(), edit.inserted(), spans));
             // Published here rather than by whoever asked: in a shared history the asker is the window's undo, on
             // a handler thread, and knows nothing about text.
             published();
-            return new TextChange(edit.inverse());
+            return new TextChange(edit.inverse(), spans == null ? null : was);
         }
 
         /** The field itself, so an undo in a shared history takes the user to the text it is about to change. */
@@ -1788,7 +1920,44 @@ public final class TextField implements AutoCloseable {
             // Both entries are inverses, so the run test — which is about what the user did — reads them forward.
             TextEdit first = edit.inverse();
             TextEdit second = next.edit.inverse();
-            return canCoalesce(first, second) ? new TextChange(merge(first, second).inverse()) : null;
+            return canCoalesce(first, second) ? new TextChange(merge(first, second).inverse(), spans) : null;
+        }
+    }
+
+    /**
+     * One formatting entry (rich-text.md §4): the spans to put back over a text the formatting did not change. Like
+     * {@link TextChange}, always the way back, so applying it hands back the entry that redoes it.
+     */
+    private final class FormatChange implements Change {
+
+        private final dev.vexelray.gui.core.text.SpanEdit back;
+        /** The text it was made over: a formatting entry applies to that text and no other. */
+        private final String text;
+
+        FormatChange(dev.vexelray.gui.core.text.SpanEdit back, String text) {
+            this.back = back;
+            this.text = text;
+        }
+
+        @Override
+        public Change apply() {
+            document.commit(commit, new Edit.Reformat(back.after()));
+            published();
+            return new FormatChange(back.inverse(), text);
+        }
+
+        @Override
+        public Target target() {
+            return Target.node(node.id());
+        }
+
+        /** The text it formatted must still be the text; a read-only field refuses, as it refuses Ctrl+B. */
+        @Override
+        public Check check() {
+            if (readOnly) {
+                return Check.REFUSED;
+            }
+            return document.value().text().equals(text) ? Check.OK : Check.CONFLICT;
         }
     }
 
@@ -1870,6 +2039,7 @@ public final class TextField implements AutoCloseable {
             lastCaret = d.caret();
             gui.bus().publish(CARET, caret(address(), d));
         }
+        announceFormat(d);
     }
 
     /** Where the caret was last announced, so a commit that moved nothing of it announces nothing. */

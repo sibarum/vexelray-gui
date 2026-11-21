@@ -156,4 +156,112 @@ public interface Edit {
             return new Document(d.text(), d.caret(), d.anchor(), spans == null ? List.of() : spans, null);
         }
     }
+
+    /**
+     * Turn {@code attribute} on over the selection, or off when every character of it already carries it
+     * (docs/plans/rich-text.md §4): the user's formatting, so the result carries a {@link SpanEdit} and a field records
+     * it. No selection, no change: the field's typing attributes are where a command with no selection goes.
+     */
+    record Toggle(Attribute attribute) implements Edit {
+        @Override
+        public Document apply(Document d) {
+            int lo = d.selectionStart();
+            int hi = d.selectionEnd();
+            if (hi <= lo) {
+                return d;
+            }
+            List<Span> next = Attribute.covers(d.spans(), attribute, lo, hi)
+                    ? Attribute.strip(d.spans(), attribute, lo, hi)
+                    : Attribute.add(d.spans(), attribute, lo, hi);
+            return next.equals(d.spans()) ? d : new Document(d.text(), d.caret(), d.anchor(), next, null,
+                    new SpanEdit(d.spans(), next));
+        }
+    }
+
+    /**
+     * Put {@code spans} back as the user's formatting: what undoing or redoing a {@link Toggle} does. Absolute, as
+     * {@link Replace} is, and carries its {@link SpanEdit} so the way back can be recorded in turn.
+     */
+    record Reformat(List<Span> spans) implements Edit {
+        @Override
+        public Document apply(Document d) {
+            List<Span> next = List.copyOf(spans);
+            return next.equals(d.spans()) ? d : new Document(d.text(), d.caret(), d.anchor(), next, null,
+                    new SpanEdit(d.spans(), next));
+        }
+    }
+
+    /**
+     * Type {@code text} at the caret, replacing the selection, in {@code typing}: what was inserted carries exactly
+     * those attributes, whatever the spans either side of it would have stretched over it (§4's typing attributes).
+     * Colours and backgrounds are not attributes, and follow the spans' remap as they always did.
+     */
+    record Type(String text, java.util.Set<Attribute> typing) implements Edit {
+        @Override
+        public Document apply(Document d) {
+            Document typed = d.replace(d.selectionStart(), d.selectionEnd() - d.selectionStart(), text);
+            if (typed == d || typed.lastEdit() == null) {
+                return typed;
+            }
+            int lo = typed.lastEdit().at();
+            int hi = typed.lastEdit().insertedEnd();
+            List<Span> spans = typed.spans();
+            java.util.Set<Attribute> present = new java.util.LinkedHashSet<>();
+            for (Span s : spans) {
+                if (s.start() < hi && s.end() > lo) {
+                    present.addAll(Attribute.of(s));
+                }
+            }
+            for (Attribute a : present) {
+                if (!typing.contains(a)) {
+                    spans = Attribute.strip(spans, a, lo, hi);
+                }
+            }
+            for (Attribute a : typing) {
+                if (!Attribute.covers(spans, a, lo, hi)) {
+                    spans = Attribute.add(spans, a, lo, hi);
+                }
+            }
+            return spans == typed.spans() ? typed
+                    : new Document(typed.text(), typed.caret(), typed.anchor(), spans, typed.lastEdit());
+        }
+    }
+
+    /**
+     * Insert {@code text} at the caret, replacing the selection, with {@code spans} (offsets from the text's start)
+     * laid over it: a paste with its formatting, as one edit, so one undo takes both away.
+     */
+    record Paste(String text, List<Span> spans) implements Edit {
+        @Override
+        public Document apply(Document d) {
+            Document pasted = d.replace(d.selectionStart(), d.selectionEnd() - d.selectionStart(), text);
+            if (pasted == d || pasted.lastEdit() == null || spans.isEmpty()) {
+                return pasted;
+            }
+            int at = pasted.lastEdit().at();
+            List<Span> next = new java.util.ArrayList<>(pasted.spans());
+            for (Span s : spans) {
+                int start = Math.min(pasted.length(), at + s.start());
+                int end = Math.min(pasted.length(), at + s.end());
+                if (end > start) {
+                    next.add(new Span(start, end, s.fg(), s.bg(), s.underline(), s.weight(), s.slope(), s.effect()));
+                }
+            }
+            return new Document(pasted.text(), pasted.caret(), pasted.anchor(), next, pasted.lastEdit());
+        }
+    }
+
+    /**
+     * Replace {@code [at, at + removeLen)} with {@code text} and put {@code spans} back: undo and redo of an edit that
+     * also formatted (typing in a typing attribute, a paste with its spans). Absolute, as {@link Replace} is.
+     */
+    record Restore(int at, int removeLen, String text, List<Span> spans) implements Edit {
+        @Override
+        public Document apply(Document d) {
+            int from = d.clampOffset(at);
+            Document replaced = d.replace(from, Document.clamp(removeLen, 0, d.length() - from), text);
+            return new Document(replaced.text(), replaced.caret(), replaced.anchor(), spans,
+                    replaced == d ? null : replaced.lastEdit());
+        }
+    }
 }

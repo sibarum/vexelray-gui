@@ -1,0 +1,47 @@
+# The WYSIWYG witness (docs/plans/rich-text.md §4): the Text page's rich field types a sentence, bolds a word, undoes,
+# redoes and copies, with a picture after each step.
+#
+#   ./vexelray-gui-automation-cli/ottermate --script docs/scenes/rich-text.txt \
+#        --launch mvn.cmd -q -pl vexelray-gui-demo exec:exec -Dautomation=0
+#
+# The pictures land in the demo's working directory, rich-1-typed.png to rich-6-copied.png. The last step copies
+# with Ctrl+C, which writes the system clipboard the demo installs: run it at a desk whose clipboard can be spent,
+# then paste into a browser or Word to see the bold arrive, and into Notepad to see the text alone.
+#
+# Every step waits on a readout under the field: "spans: bold 14-18" is the document's spans, and "typing: bold" the
+# attributes the next typed character will carry.
+
+go text.rich
+click text.rich
+type the quick fox jump
+await text.rich.spans spans: none
+shot rich-1-typed.png
+
+# ---- bold a word: Ctrl+Shift+Left selects "jump", Ctrl+B is one undo entry -----------------------------------------
+key CTRL+SHIFT+LEFT
+key CTRL+B
+await text.rich.spans spans: bold 14-18
+shot rich-2-bolded.png
+
+# ---- undo takes the bold and leaves the words; redo brings it back ------------------------------------------------
+key CTRL+Z
+await text.rich.spans spans: none
+shot rich-3-undone.png
+key CTRL+Y
+await text.rich.spans spans: bold 14-18
+shot rich-4-redone.png
+
+# ---- typing attributes: at the end of the bold word the next letter would be bold; Ctrl+B with nothing selected ----
+# ---- says it will not be, and the "s" is plain ---------------------------------------------------------------------
+key END
+await text.rich.typing typing: bold
+key CTRL+B
+await text.rich.typing typing: plain
+type s
+await text.rich.spans spans: bold 14-18
+shot rich-5-typed-plain.png
+
+# ---- copy the sentence: HTML beside the text ----------------------------------------------------------------------
+key CTRL+A
+key CTRL+C
+shot rich-6-copied.png

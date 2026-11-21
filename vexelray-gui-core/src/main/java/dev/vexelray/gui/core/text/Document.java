@@ -23,18 +23,25 @@ import java.util.List;
  * @param caret    the moving end of the selection, and where insertion happens
  * @param anchor   the fixed end; {@code anchor == caret} means no selection
  * @param spans    formatting spans, already remapped through {@link #lastEdit}
- * @param lastEdit the diff that produced this value, or {@code null} if the text is unchanged
+ * @param lastEdit   the diff that produced this value, or {@code null} if the text is unchanged
+ * @param lastFormat the formatting change the user made to produce this value ({@link SpanEdit}), or {@code null}
  */
-public record Document(String text, int caret, int anchor, List<Span> spans, TextEdit lastEdit) {
+public record Document(String text, int caret, int anchor, List<Span> spans, TextEdit lastEdit,
+                       SpanEdit lastFormat) {
 
     /** An empty document with the caret at the start. */
-    public static final Document EMPTY = new Document("", 0, 0, List.of(), null);
+    public static final Document EMPTY = new Document("", 0, 0, List.of(), null, null);
 
     public Document {
         text = text == null ? "" : text;
         spans = spans == null ? List.of() : List.copyOf(spans);
         caret = clamp(caret, 0, text.length());
         anchor = clamp(anchor, 0, text.length());
+    }
+
+    /** A document no formatting command produced: {@link #lastFormat} null. */
+    public Document(String text, int caret, int anchor, List<Span> spans, TextEdit lastEdit) {
+        this(text, caret, anchor, spans, lastEdit, null);
     }
 
     /** A document holding {@code text}, caret at the end, no selection, no spans. */

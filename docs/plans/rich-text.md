@@ -192,6 +192,22 @@ attributes (alignment, lists, headings as blocks) and inline embeds.
 Done when: a scene types a sentence, bolds a word, undoes, redoes, and copies. `docs/scenes/` drives it through
 ottermate, and the capture after each step matches.
 
+**Status: landed 2026-11-21.** `Attribute` (`BOLD`, `ITALIC`, `UNDERLINE`, `effect(key)`; each says how a span
+carries it, and `covers`/`strip`/`add` work over a span list, joining a typed run into one span). `SpanEdit(before,
+after)` and `Document.lastFormat` beside `lastEdit`; `Edit.Toggle` and `Edit.Reformat` make one, `SetSpans` never does.
+`Edit.Type(text, typing)` inserts in exactly the typing attributes; `Edit.Paste(text, spans)` lays a paste's spans in
+the same edit (so §3's paste is now one entry both ways). `TextField.formatting(true)` makes the WYSIWYG field: Ctrl+B /
+Ctrl+I / Ctrl+U are `FOCUSED` claims (`BOLD`, `ITALIC`, `UNDERLINE`), `toggle(Attribute)` formats the selection as one
+undo entry (`FormatChange`) or, with none, flips the typing attributes (taken from the character left of the caret
+until a command sets them; a flip ends the typing run), `typing()` and `formatAt(offset)` say what is in force, and
+`FORMAT` (a state topic) publishes it for a toolbar. A text entry in a formatting field carries the spans to put back
+(`Edit.Restore`), so a redo brings typed text back in its attributes. **Off by default**, a judgement call: a plain
+field (a search box, the IDE's editor) keeps Ctrl+B for its window and types as it did. `WysiwygTest` is the
+headless gate; `docs/scenes/rich-text.txt` is the scene, on the demo's Text page ("Rich text" card, landmarks
+`text.rich`, `text.rich.spans`, `text.rich.typing`, and Glow and Strike buttons that toggle two effects). It ran clean
+through ottermate up to the copy, with a picture after each step that shows what its readout says; the final Ctrl+C
+was left out of the run because the demo's clipboard is the person's.
+
 ## 5. Glyph morphs
 
 The engine supplies `GLYPH_MORPH` and a family baked into one atlas (canvas-looks.md §6). The GUI side:

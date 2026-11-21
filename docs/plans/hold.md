@@ -1,7 +1,8 @@
 # Hold: a command that lasts as long as something is held down
 
-Status: **Proposed 2026-11-21, not started.** One tactroller change: a key release says why it happened (§2.1).
-The rest is in the dispatcher (`-core`), `Button` (`-widget`) and the keymap (`-keymap`).
+Status: **Proposed 2026-11-21; step 0 done the same day** (tactroller `a997c02`: a key release says why it happened,
+§2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does). The rest is in the
+dispatcher (`-core`), `Button` (`-widget`) and the keymap (`-keymap`).
 
 ## 1. The problem
 

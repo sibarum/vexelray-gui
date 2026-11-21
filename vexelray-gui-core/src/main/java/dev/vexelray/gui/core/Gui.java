@@ -10,6 +10,8 @@ import dev.vexelray.gui.core.layout.Clip;
 import dev.vexelray.gui.core.layout.Displacement;
 import dev.vexelray.gui.core.layout.FlexLayout;
 import dev.vexelray.gui.core.layout.LayoutContext;
+import dev.vexelray.gui.core.layout.LayoutCount;
+import dev.vexelray.gui.core.layout.LayoutShadow;
 import dev.vexelray.gui.core.layout.Metrics;
 import dev.vexelray.gui.core.layout.ReadModels;
 import dev.vexelray.gui.core.layout.LayoutMotion;
@@ -1864,6 +1866,17 @@ public final class Gui implements AutoCloseable {
         }
     }
 
+    /**
+     * Count what a layout pass did: into the process's counters, which {@code meter} reads, and as a {@code layout count}
+     * row beside the pass's zone, which {@code why} reads (incremental-layout.md §S6).
+     */
+    private static void laidOut(LayoutCount did) {
+        dev.vexelray.gui.core.layout.LayoutCounters.add(did);
+        if (Probe.ON) {
+            Probe.mark(Lane.LAYOUT, "layout count", did.detail());
+        }
+    }
+
     private RetainedNode frameBody(float viewportW, float viewportH, TextMeasurer tm) {
         // Dispatch this frame's input first, against the previous frame's laid-out tree (§8, §10): a click may
         // register a mutation, which the drain below then applies in the same frame.
@@ -1921,9 +1934,11 @@ public final class Gui implements AutoCloseable {
                 // Counted as well as timed. Render-on-demand means a still window should lay out almost never,
                 // so a layout count that tracks the frame count is not a slow layout - it is a dirty flag that
                 // is always set, and no amount of making the pass faster will fix that.
+                LayoutCount did;
                 try (Zone probeZone = Probe.zone(Lane.LAYOUT, "flex layout")) {
-                    FlexLayout.layout(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
+                    did = FlexLayout.layout(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
                 }
+                laidOut(did);
                 metrics.layoutRan(m);
             }
             // Reveal requests are answered here: after the layout that says where everything is, and before the
@@ -1934,11 +1949,24 @@ public final class Gui implements AutoCloseable {
             for (RetainedNode asked : reconciler.takeReveals()) {
                 if (dev.vexelray.gui.core.layout.Scrolling.reveal(asked)) {
                     // The second pass the comment above pays for. Named apart so its cost is attributable.
+                    LayoutCount did;
                     try (Zone probeZone = Probe.zone(Lane.LAYOUT, "flex layout (reveal)")) {
-                        FlexLayout.layout(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
+                        did = FlexLayout.layout(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
                     }
+                    laidOut(did);
                     layoutRan = true;
                 }
+            }
+            // A corner or an elevation written since the last frame is not a layout, but its px is the layout's to
+            // resolve: done for just those nodes, laid out or not (PropKey.resolvedOnNode).
+            for (RetainedNode n : reconciler.takeRescaled()) {
+                FlexLayout.rescale(n);
+            }
+            // The shadow layout (incremental-layout.md §S6), in a test run: a full pass beside whatever this frame did
+            // or skipped, failing on any difference. Only where the rects are layout's own: a frame after one that drew
+            // something displaced, or with a part's offset registered, holds drawn positions until it lays out.
+            if (LayoutShadow.on() && !displaced && asked.isEmpty()) {
+                LayoutShadow.check(r, viewportW, viewportH, layoutW, layoutH, m.layoutCtx(), tm);
             }
             if (layoutRan) {
                 // What the window may not be dragged smaller than: re-derived only when the tree or its scale moved,

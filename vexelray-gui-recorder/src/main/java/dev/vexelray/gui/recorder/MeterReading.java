@@ -23,10 +23,11 @@ import java.util.Map;
  * @param parks       parks by what bounded them, by lower-case kind, kinds with none left out
  * @param cpu         the process's CPU by native thread; {@code null} where the platform has no cycle counters
  * @param cpuMissing  why {@code cpu} is null, or {@code null}
+ * @param layout      the layout work done, every tree's (docs/plans/incremental-layout.md §S6)
  */
 public record MeterReading(long ms, boolean open, String focus, boolean probe, String log, long iterations,
                            long drawn, long presented, Gaps gaps, long wakes, long coalesced,
-                           Map<String, Long> parks, Cpu cpu, String cpuMissing) {
+                           Map<String, Long> parks, Cpu cpu, String cpuMissing, Layout layout) {
 
     public MeterReading {
         parks = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(parks));
@@ -69,5 +70,12 @@ public record MeterReading(long ms, boolean open, String focus, boolean probe, S
 
     /** One native thread's cycles over the window. */
     public record ThreadSpend(long id, long cycles, String name) {
+    }
+
+    /**
+     * Layout over the window, every tree's: passes run, nodes laid out, measurements asked and how many a cache on the
+     * node answered, text breaks a cache answered, and nodes moved by a scroll with no layout.
+     */
+    public record Layout(long passes, long laidOut, long measured, long measureHits, long textHits, long shifted) {
     }
 }

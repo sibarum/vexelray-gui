@@ -444,6 +444,17 @@ public enum PropKey {
     }
 
     /**
+     * Whether this prop is a length the layout resolves to px on the node for the renderer, without its moving or
+     * sizing anything: {@link #CORNER}, {@link #CORNER_BOTTOM}, {@link #ELEVATION}. A change to one is not a layout, but
+     * its px must follow it, or the renderer goes on drawing the old corner or shadow until something else lays the tree
+     * out (a card dropped on a {@code Board} kept the shadow it was lifted with). The frame re-resolves the node's own
+     * scalars ({@code FlexLayout.rescale}); the shadow layout found it (incremental-layout.md §S6).
+     */
+    public boolean resolvedOnNode() {
+        return this == CORNER || this == CORNER_BOTTOM || this == ELEVATION;
+    }
+
+    /**
      * Whether a change to this prop changes what the <b>semantic</b> read-model says about the node, and nothing
      * else: what it is ({@link #ROLE}), what it is called ({@link #NAME}) and where it stands in its collection
      * ({@link #ITEM_COUNT}, {@link #ITEM_INDEX},

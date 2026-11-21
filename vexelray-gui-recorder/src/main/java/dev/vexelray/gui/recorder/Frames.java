@@ -251,6 +251,15 @@ final class Frames {
             acc.drained += Scan.count(detail);
             return;
         }
+        if (lane == Lane.LAYOUT && kind.equals("layout count")) {
+            // Written just after the pass's zone closes: what that pass did (incremental-layout.md §S6).
+            int last = acc.passes.size() - 1;
+            if (last >= 0) {
+                LayoutPass p = acc.passes.get(last);
+                acc.passes.set(last, new LayoutPass(p.kind(), p.us(), detail));
+            }
+            return;
+        }
         long ns = Scan.nanos(detail);
         if (ns < 0) {
             return;

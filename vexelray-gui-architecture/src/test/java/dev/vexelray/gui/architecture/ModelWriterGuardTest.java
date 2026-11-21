@@ -53,7 +53,8 @@ class ModelWriterGuardTest {
             "dev/vexelray/gui/core/layout/Clip",            // compute stage: what survives the ancestors' clips
             "dev/vexelray/gui/core/text/TextGeometry",      // compute stage: text metrics + caret-follow scroll
             "dev/vexelray/gui/core/layout/Scrolling",       // reveal stage: scroll offsets that bring a node into view
-            "dev/vexelray/gui/core/layout/ReadModels");     // compute stage: the walk that resolves derived geometry
+            "dev/vexelray/gui/core/layout/ReadModels",      // compute stage: the walk that resolves derived geometry
+            "dev/vexelray/gui/core/layout/LayoutShadow");   // test check: a full pass beside the frame's, put back as it was
 
     @Test
     void onlyTheDeclaredStagesWriteTheRetainedModel() {

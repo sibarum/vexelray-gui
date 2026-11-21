@@ -86,6 +86,15 @@ public interface LoopCounters {
      */
     void postWake();
 
+    /**
+     * The layout work done so far: passes, nodes laid out, measurements and cache hits, nodes shifted by a scroll
+     * (docs/plans/incremental-layout.md §S6). Every tree's in the process, since layout counts per pass and not per
+     * loop; always on and never reset, like the rest.
+     */
+    default dev.vexelray.gui.core.layout.LayoutCount layout() {
+        return dev.vexelray.gui.core.layout.LayoutCounters.total();
+    }
+
     /** What bounded a park, which together with the counts is why the loop ran as often as it did. */
     enum Park {
         /** No bound at all: nothing was owed, nobody was looking, and the application had no deadline. */

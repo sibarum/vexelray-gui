@@ -1,7 +1,8 @@
 # Incremental layout: lay out what changed, not the tree
 
-Status: **proposed 2026-10-23, not started.** What the code does today, the invariant the design rests on, six
-steps, what each must not break, and how each is verified.
+Status: **in progress.** ~~proposed 2026-10-23, not started.~~ S6 (counters, cost tests, shadow layout) landed 2026-11-20,
+first. What the code does today, the invariant the design rests on, six steps, what each must not break, and how
+each is verified.
 
 ## What happens today
 
@@ -140,6 +141,29 @@ cache hits, and text-cache hits. These go into `LoopCounters` so `ottermate` can
 compare every node's rect, viewport, content extent and overflow. Driven over the demo chapters with random
 sequences of edits, it catches any input S2's marking missed. It runs before S2 and S4 merge, and stays in the
 test suite after.
+
+**Landed 2026-11-20, first, so every later step is checked by it across the whole suite.**
+
+- *Counters*: `LayoutCount` (passes, nodes laid out, `measure` calls, measure cache hits, text cache hits, nodes
+  shifted), counted per pass by `FlexLayout`'s `Pass` (which every private method takes in place of the measurer and
+  delegates to), added once per pass to the process's `LayoutCounters`, and read through `LoopCounters.layout()`:
+  `meter` prints `layout_passes laid_out measured measure_hits text_hits shifted` for its window. Each pass also writes
+  a `layout count` row after its zone, which `why` prints beside the pass: `layout 1 pass: flex layout 412us
+  (laid_out=88 measured=301 ...)`.
+- *Shadow*: `LayoutShadow`, on in every surefire run (`-Dvexelray.layout.shadow=true`, the root pom's surefire
+  configuration). It runs on **every frame**, laid out or not — an edit whose marking was missed is a frame that does
+  not lay out at all, so checking only after a pass would never see it — except a frame whose rects are drawn ones
+  (one after a frame that displaced something, or with an asked part's offset registered). It records everything a
+  pass writes, runs a full pass on the same tree rather than a copy, fails on any difference (rect, view, content,
+  overflow, scroll, the resolved scalars, line spans, the cut, the root's overhangs; positions within 0.01px, since an
+  offset added is not bit for bit a position placed), and puts the record back, so it never repairs what it checks.
+  Not yet driven with random edit sequences over the demo chapters: the existing suite (2349 tests) is what drives it.
+- *What it found on day one*: `CORNER`, `CORNER_BOTTOM` and `ELEVATION` are not layout props but are resolved to px
+  only by a layout, so a card dropped on a `Board` kept the shadow it was lifted with until something else laid the
+  tree out. They now re-resolve on the node alone (`PropKey.resolvedOnNode`, `FlexLayout.rescale`). And
+  `ScrollLockTest` wrote a scroll offset straight onto a node behind the frame's back; it now scrolls as a user would.
+- *Cost tests*: `LayoutCostTest` (core), one test per bound in the table as each step lands it; today's: a colour lays
+  out nothing, a still frame lays out nothing, a first frame lays out each node once.
 
 ## Order of work
 

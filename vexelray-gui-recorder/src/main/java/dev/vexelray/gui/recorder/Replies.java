@@ -202,7 +202,7 @@ public final class Replies {
         }
         List<String> parts = new ArrayList<>(passes.size());
         for (LayoutPass p : passes) {
-            parts.add(p.kind() + " " + p.us() + "us");
+            parts.add(p.kind() + " " + p.us() + "us" + (p.counts().isEmpty() ? "" : " (" + p.counts() + ")"));
         }
         return passes.size() + " pass" + (passes.size() == 1 ? "" : "es") + ": " + String.join(", ", parts);
     }
@@ -289,6 +289,14 @@ public final class Replies {
             List<String> parks = new ArrayList<>();
             m.parks().forEach((kind, n) -> parks.add(kind + ":" + n));
             sb.append(String.join(",", parks));
+        }
+        MeterReading.Layout l = m.layout();
+        if (l == null) {
+            sb.append(" layout_passes=- laid_out=- measured=- measure_hits=- text_hits=- shifted=-");
+        } else {
+            sb.append(" layout_passes=").append(l.passes()).append(" laid_out=").append(l.laidOut())
+                    .append(" measured=").append(l.measured()).append(" measure_hits=").append(l.measureHits())
+                    .append(" text_hits=").append(l.textHits()).append(" shifted=").append(l.shifted());
         }
         MeterReading.Cpu cpu = m.cpu();
         if (cpu == null) {

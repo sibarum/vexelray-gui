@@ -461,6 +461,23 @@ public final class Reconciler implements Mutation.Sink {
         return layoutDirty;
     }
 
+    /** Nodes given a corner or an elevation since the frame last took them ({@link PropKey#resolvedOnNode}). */
+    private final java.util.Set<RetainedNode> rescaled =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    /**
+     * Take the nodes whose corner or elevation changed since the last call, emptying them: the frame re-resolves their
+     * px after its layout, whether or not it laid out. GUI thread.
+     */
+    public List<RetainedNode> takeRescaled() {
+        if (rescaled.isEmpty()) {
+            return List.of();
+        }
+        List<RetainedNode> taken = List.copyOf(rescaled);
+        rescaled.clear();
+        return taken;
+    }
+
     /** Whether derived geometry must be recomputed and republished this frame (implied by {@link #layoutDirty}). */
     public boolean geometryDirty() {
         return geometryDirty || layoutDirty;
@@ -874,6 +891,9 @@ public final class Reconciler implements Mutation.Sink {
                     && value instanceof dev.vexelray.gui.core.ImageSdg now && was.tint() != null && now.tint() != null
                     && !n.paintCuts()) {
                 report(id, PaintMotion.Channel.TEXT, was.tint().in(n.theme(theme)), now.tint().in(n.theme(theme)));
+            }
+            if (key.resolvedOnNode()) {
+                rescaled.add(n);
             }
             if (key.affectsLayout(before, value)) {
                 layoutDirty = true;

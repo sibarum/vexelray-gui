@@ -34,9 +34,71 @@ public final class FlexLayout {
     private FlexLayout() {
     }
 
-    /** Lay the whole tree into a {@code w}×{@code h} viewport at origin (0,0). */
-    public static void layout(RetainedNode root, float w, float h, LayoutContext ctx, TextMeasurer tm) {
-        layout(root, w, h, w, h, ctx, tm);
+    /**
+     * One pass of the layout: the text measurer it measures through, what it counts, and what kind of pass it is
+     * (docs/plans/incremental-layout.md §S6). Every private method takes one in place of the measurer, which it
+     * delegates to, so the counting costs an increment where the work is already being done and nothing is threaded
+     * through a static.
+     */
+    static final class Pass implements TextMeasurer {
+
+        final TextMeasurer tm;
+        /** Whether this pass reports what it finds ({@link NestedScroll}, {@link UnaskedScroll}); a shadow's does not. */
+        final boolean reports;
+        long laidOut;
+        long measured;
+        long measureHits;
+        long textHits;
+
+        Pass(TextMeasurer tm, boolean reports) {
+            this.tm = tm;
+            this.reports = reports;
+        }
+
+        /** {@code tm} as a pass: itself when it is one already, so a public entry inside a pass counts into it. */
+        static Pass of(TextMeasurer tm) {
+            return tm instanceof Pass p ? p : new Pass(tm, true);
+        }
+
+        LayoutCount count() {
+            return new LayoutCount(1, laidOut, measured, measureHits, textHits, 0);
+        }
+
+        @Override
+        public float intrinsic(RetainedNode textNode, Axis axis, float textSizePx) {
+            return tm.intrinsic(textNode, axis, textSizePx);
+        }
+
+        @Override
+        public int offsetAt(String text, float localX, float textSizePx) {
+            return tm.offsetAt(text, localX, textSizePx);
+        }
+
+        @Override
+        public float[] caretAdvances(String text, float textSizePx) {
+            return tm.caretAdvances(text, textSizePx);
+        }
+
+        @Override
+        public List<dev.vexelray.text.TextLayout.LineSpan> lineSpans(String text, float wrapWidth, float textSizePx) {
+            return tm.lineSpans(text, wrapWidth, textSizePx);
+        }
+
+        @Override
+        public float[] caretAdvances(Styling style, String text, float textSizePx) {
+            return tm.caretAdvances(style, text, textSizePx);
+        }
+
+        @Override
+        public List<dev.vexelray.text.TextLayout.LineSpan> lineSpans(Styling style, String text, float wrapWidth,
+                                                                    float textSizePx) {
+            return tm.lineSpans(style, text, wrapWidth, textSizePx);
+        }
+    }
+
+    /** Lay the whole tree into a {@code w}×{@code h} viewport at origin (0,0); what the pass did. */
+    public static LayoutCount layout(RetainedNode root, float w, float h, LayoutContext ctx, TextMeasurer tm) {
+        return layout(root, w, h, w, h, ctx, tm);
     }
 
     /**
@@ -48,8 +110,24 @@ public final class FlexLayout {
      * is laid out on the canvas, and where the canvas is the larger the root overflows and scrolls like any other
      * container, rather than the window showing a crop of a tree laid out somewhere bigger than it.
      */
-    public static void layout(RetainedNode root, float w, float h, float canvasW, float canvasH, LayoutContext ctx,
-                              TextMeasurer tm) {
+    public static LayoutCount layout(RetainedNode root, float w, float h, float canvasW, float canvasH,
+                                     LayoutContext ctx, TextMeasurer tm) {
+        Pass pass = new Pass(tm, true);
+        layout(root, w, h, canvasW, canvasH, ctx, pass);
+        return pass.count();
+    }
+
+    /**
+     * A full pass, as {@link #layout(RetainedNode, float, float, float, float, LayoutContext, TextMeasurer)}, that
+     * reports nothing: what {@link LayoutShadow} compares an ordinary pass against.
+     */
+    static void layoutFull(RetainedNode root, float w, float h, float canvasW, float canvasH, LayoutContext ctx,
+                           TextMeasurer tm) {
+        layout(root, w, h, canvasW, canvasH, ctx, new Pass(tm, false));
+    }
+
+    private static void layout(RetainedNode root, float w, float h, float canvasW, float canvasH, LayoutContext ctx,
+                               Pass tm) {
         root.x = 0f;
         root.y = 0f;
         root.w = Math.max(0f, w);
@@ -60,13 +138,30 @@ public final class FlexLayout {
         layoutBox(root, ctx, tm, canvasW > root.w ? canvasW : 0f, canvasH > root.h ? canvasH : 0f);
         // Two scrollers along one axis, one filling the other, are two bars side by side that nobody asked for:
         // said here, where the window and the canvas that may have caused it are both known.
-        NestedScroll.report(root, root.w, root.h, canvasW, canvasH);
-        // And a box scrolling sideways that never said it should: one thing that could not be narrower.
-        UnaskedScroll.report(root, root.w, canvasW);
+        if (tm.reports) {
+            NestedScroll.report(root, root.w, root.h, canvasW, canvasH);
+            // And a box scrolling sideways that never said it should: one thing that could not be narrower.
+            UnaskedScroll.report(root, root.w, canvasW);
+        }
+    }
+
+    /**
+     * Re-resolve {@code n}'s corner and elevation to px, as its last layout would have with the props it has now
+     * ({@code PropKey.resolvedOnNode}): what a change to one needs, since it moves nothing. A node never laid out is
+     * left for its first layout.
+     */
+    public static void rescale(RetainedNode n) {
+        LayoutContext own = n.layoutCtx;
+        if (own == null) {
+            return;
+        }
+        n.cornerPx = n.corner().scalarPx(own, n.w);
+        n.cornerBottomPx = n.cornerBottom().scalarPx(own, n.w);
+        n.elevationPx = n.elevation().scalarPx(own, n.w);
     }
 
     /** Resolve {@code n}'s render scalars and place its children within its content box. Recurses. */
-    private static void layoutBox(RetainedNode n, LayoutContext ctx, TextMeasurer tm) {
+    private static void layoutBox(RetainedNode n, LayoutContext ctx, Pass tm) {
         layoutBox(n, ctx, tm, 0f, 0f);
     }
 
@@ -75,7 +170,8 @@ public final class FlexLayout {
      * border box were at least {@code floorW}×{@code floorH}. The box itself does not grow: the content does, and
      * overflows it.
      */
-    private static void layoutBox(RetainedNode n, LayoutContext ctx, TextMeasurer tm, float floorW, float floorH) {
+    private static void layoutBox(RetainedNode n, LayoutContext ctx, Pass tm, float floorW, float floorH) {
+        tm.laidOut++;
         // Resolve the render inputs the tree renderer needs, now that this node's border-box is known. Percent
         // padding/border/corner use the node's own border-box width as the basis (CSS convention).
         LayoutContext own = own(n, ctx);
@@ -218,7 +314,7 @@ public final class FlexLayout {
      * by the caller to detect overflow.
      */
     private static float[] place(RetainedNode n, float originX, float originY, float availMain, float availCross,
-                                 boolean row, float gap, LayoutContext ctx, TextMeasurer tm) {
+                                 boolean row, float gap, LayoutContext ctx, Pass tm) {
         List<RetainedNode> kids = flowChildren(n);
         Axis cross = row ? Axis.VERTICAL : Axis.HORIZONTAL;
         boolean scrollCross = scrollsAlong(n, cross);
@@ -354,7 +450,7 @@ public final class FlexLayout {
      */
     private static float[] mainSizes(List<RetainedNode> kids, float availMain, boolean row, boolean scrolls,
                                      boolean holds, float gap, float[] crossPre, float[] marginMain,
-                                     LayoutContext ctx, TextMeasurer tm) {
+                                     LayoutContext ctx, Pass tm) {
         Axis main = row ? Axis.HORIZONTAL : Axis.VERTICAL;
         int count = kids.size();
         float[] basis = new float[count];
@@ -415,7 +511,7 @@ public final class FlexLayout {
      * scroller's neighbours while belonging to content that moves. A node that would cross the room's far edge moves
      * back inside it, and one larger than the room stops at it — what does not fit is the node's own to scroll.
      */
-    private static void overhang(RetainedNode n, LayoutContext ctx, TextMeasurer tm) {
+    private static void overhang(RetainedNode n, LayoutContext ctx, Pass tm) {
         float roomL = Float.NEGATIVE_INFINITY;
         float roomT = Float.NEGATIVE_INFINITY;
         float roomR = Float.POSITIVE_INFINITY;
@@ -460,7 +556,7 @@ public final class FlexLayout {
      * to across. Broken into lines by the same {@code lineSpans} the layout and the renderer use, so a field of many
      * short lines is as wide as the longest of them, not as all of them laid end to end.
      */
-    private static float widestLine(RetainedNode n, LayoutContext ctx, TextMeasurer tm) {
+    private static float widestLine(RetainedNode n, LayoutContext ctx, Pass tm) {
         LayoutContext own = own(n, ctx);
         float widest = measureLines(n, 0f, own.emPx(), tm)[0];
         return widest + 2f * TextMetrics.resolveInsetX(own, n, n.w) + gutterWidth(n, own.emPx(), tm);
@@ -488,7 +584,7 @@ public final class FlexLayout {
      * size anything must make room for — and every {@code clip(true)} box counted as nothing, for the same reason:
      * its content is what it cuts off. Equal to the measure for a subtree with neither in it.
      */
-    private static float least(RetainedNode n, Axis axis, LayoutContext ctx, TextMeasurer tm, float knownWidth) {
+    private static float least(RetainedNode n, Axis axis, LayoutContext ctx, Pass tm, float knownWidth) {
         return measure(n, axis, ctx, tm, knownWidth, true);
     }
 
@@ -515,7 +611,7 @@ public final class FlexLayout {
      * line to scroll to, so {@code scrollXAllowed} is already false there. The view and content it records are what a
      * field's {@code ScrollSource} publishes, so a bar docked inside the field shows the text's own scroll.
      */
-    private static void layoutTextLeaf(RetainedNode n, LayoutContext ctx, TextMeasurer tm) {
+    private static void layoutTextLeaf(RetainedNode n, LayoutContext ctx, Pass tm) {
         float px = n.textSizePx;
         float lineH = tm.intrinsic(n, Axis.VERTICAL, px);
         float pad = n.textPadXPx;      // resolved in layoutBox, just above
@@ -569,7 +665,7 @@ public final class FlexLayout {
      * Cut {@code n}'s text to {@code room} px where its {@link RetainedNode#ellipsis} says, setting what is drawn and
      * its line; the drawn width. A measurer with no glyph metrics cuts nothing, and {@code widest} stands.
      */
-    private static float cut(RetainedNode n, float room, float px, TextMeasurer tm, float widest) {
+    private static float cut(RetainedNode n, float room, float px, Pass tm, float widest) {
         String s = n.textString();
         Styling style = Styling.of(n);
         float[] adv = tm.caretAdvances(style, s, px);
@@ -588,7 +684,7 @@ public final class FlexLayout {
      * Width of {@code n}'s line-number gutter, or 0 when it has none: wide enough for the highest hard-line
      * number, plus a gap either side. Uses the digit advance rather than a guess, so it is right at any text size.
      */
-    private static float gutterWidth(RetainedNode n, float px, TextMeasurer tm) {
+    private static float gutterWidth(RetainedNode n, float px, Pass tm) {
         if (!n.lineNumbers()) {
             return 0f;
         }
@@ -603,7 +699,7 @@ public final class FlexLayout {
      * {@code lineSpans} seam the compute phase and the renderer use — so the overflow decision, the height the
      * node is given, and the lines actually drawn cannot disagree.
      */
-    private static float[] measureLines(RetainedNode n, float textW, float px, TextMeasurer tm) {
+    private static float[] measureLines(RetainedNode n, float textW, float px, Pass tm) {
         String s = n.textString();
         if (s == null || s.isEmpty()) {
             n.lineSpans = null;
@@ -669,7 +765,7 @@ public final class FlexLayout {
      * tab page lifted out of flow for a crossfade would have had to say {@code percent(100)} and put {@code FILL}
      * back afterwards. Two workarounds for one missing meaning is the sign it was missing rather than undefined.
      */
-    private static void placeFloating(RetainedNode n, LayoutContext ctx, TextMeasurer tm) {
+    private static void placeFloating(RetainedNode n, LayoutContext ctx, Pass tm) {
         for (RetainedNode c : n.children) {
             if (c.visible() && c.floating() && !c.docked()) {
                 placeFloat(n, c, ctx, tm);
@@ -682,7 +778,7 @@ public final class FlexLayout {
      * content stops short of ({@link Dock}). Placed before the flow rather than after it, because the flow is what
      * the bands move; a float's size and place depend only on the parent's box, so nothing is lost.
      */
-    private static Dock.Bands docks(RetainedNode n, LayoutContext ctx, TextMeasurer tm) {
+    private static Dock.Bands docks(RetainedNode n, LayoutContext ctx, Pass tm) {
         Dock.Bands bands = new Dock.Bands();
         for (RetainedNode c : n.children) {
             if (c.visible() && c.docked()) {
@@ -694,7 +790,7 @@ public final class FlexLayout {
     }
 
     /** Size and place one floating child {@code c} against {@code n}'s border box, then lay out its subtree. */
-    private static void placeFloat(RetainedNode n, RetainedNode c, LayoutContext ctx, TextMeasurer tm) {
+    private static void placeFloat(RetainedNode n, RetainedNode c, LayoutContext ctx, Pass tm) {
         if (c.lifted) {
             // Replaced, and fading out where it stood: the rectangle it had, unclamped, since its parent may already
             // be the size of what replaced it (Reconciler.liftReplaced).
@@ -747,7 +843,8 @@ public final class FlexLayout {
      * so a title bar that clips its identity zone needs only its window controls and whatever does not clip. A bar
      * declares its minimum by how it is built, not by a number it reports.
      */
-    public static float[] frameFloor(RetainedNode root, LayoutContext ctx, TextMeasurer tm) {
+    public static float[] frameFloor(RetainedNode root, LayoutContext ctx, TextMeasurer measurer) {
+        Pass tm = Pass.of(measurer);
         Dock.Floor floor = new Dock.Floor();
         if (root != null) {
             LayoutContext in = inner(root, ctx);
@@ -786,7 +883,11 @@ public final class FlexLayout {
      * content. Always ≥ 0.
      */
     public static float measure(RetainedNode n, Axis axis, LayoutContext ctx, TextMeasurer tm) {
-        return measure(n, axis, ctx, tm, -1f);
+        return measure(n, axis, ctx, Pass.of(tm), -1f, false);
+    }
+
+    private static float measure(RetainedNode n, Axis axis, LayoutContext ctx, Pass tm) {
+        return measure(n, axis, ctx, tm, -1f, false);
     }
 
     /**
@@ -795,12 +896,17 @@ public final class FlexLayout {
      * height without it can only assume one line; with it, wrapped text reports its true height.
      */
     public static float measure(RetainedNode n, Axis axis, LayoutContext ctx, TextMeasurer tm, float knownWidth) {
+        return measure(n, axis, ctx, Pass.of(tm), knownWidth, false);
+    }
+
+    private static float measure(RetainedNode n, Axis axis, LayoutContext ctx, Pass tm, float knownWidth) {
         return measure(n, axis, ctx, tm, knownWidth, false);
     }
 
     /** The measure, or with {@code least} the {@link #least} size: Scrollers counted as nothing where they scroll. */
-    private static float measure(RetainedNode n, Axis axis, LayoutContext ctx, TextMeasurer tm, float knownWidth,
+    private static float measure(RetainedNode n, Axis axis, LayoutContext ctx, Pass tm, float knownWidth,
                                  boolean least) {
+        tm.measured++;
         Length along = axis == Axis.HORIZONTAL ? n.width() : n.height();
         LayoutContext own = own(n, ctx);
         if (along.basisFree(own)) {
@@ -814,7 +920,7 @@ public final class FlexLayout {
      * children for a box, plus border and padding. {@link #measure} without the declaration; what an
      * {@linkplain RetainedNode#overhang() overhanging} node grows to.
      */
-    private static float natural(RetainedNode n, Axis axis, LayoutContext ctx, TextMeasurer tm, float knownWidth,
+    private static float natural(RetainedNode n, Axis axis, LayoutContext ctx, Pass tm, float knownWidth,
                                  boolean least) {
         LayoutContext own = own(n, ctx);
         Length padAxis = axis == Axis.HORIZONTAL ? n.paddingX() : n.paddingY();
@@ -887,7 +993,7 @@ public final class FlexLayout {
      * and the renderer use — so the height a node is given always matches the lines that end up drawn in it.
      */
     private static float textBlockHeight(RetainedNode n, float nodeW, float textPx, LayoutContext own,
-                                         TextMeasurer tm) {
+                                         Pass tm) {
         float lineH = tm.intrinsic(n, Axis.VERTICAL, textPx);
         String s = n.textString();
         if (s == null || s.isEmpty()) {
@@ -913,7 +1019,7 @@ public final class FlexLayout {
      * cross extent it is given, down to its {@link #least} size.
      */
     private static float crossSize(RetainedNode parent, RetainedNode c, float availCross, LayoutContext ctx,
-                                   TextMeasurer tm, boolean column) {
+                                   Pass tm, boolean column) {
         LayoutContext own = own(c, ctx);
         float mCross = c.margin().scalarPx(own, availCross);
         float availC = Math.max(0f, availCross - 2f * mCross);

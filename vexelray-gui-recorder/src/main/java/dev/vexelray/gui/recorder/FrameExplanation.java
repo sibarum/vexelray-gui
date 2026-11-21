@@ -79,10 +79,17 @@ public record FrameExplanation(long frame, long atNs, long tookUs, String drawn,
     /**
      * One layout pass.
      *
-     * @param kind {@code flex layout}, or {@code flex layout (reveal)} for the second pass a reveal pays for
-     * @param us   its time
+     * @param kind   {@code flex layout}, or {@code flex layout (reveal)} for the second pass a reveal pays for
+     * @param us     its time
+     * @param counts what it did, as its {@code layout count} row says: nodes laid out, measurements and cache hits,
+     *               nodes shifted (docs/plans/incremental-layout.md §S6); empty when the row is not in the ring
      */
-    public record LayoutPass(String kind, long us) {
+    public record LayoutPass(String kind, long us, String counts) {
+
+        /** A pass whose counts are not known. */
+        public LayoutPass(String kind, long us) {
+            this(kind, us, "");
+        }
     }
 
     /**

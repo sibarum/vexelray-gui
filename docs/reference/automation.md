@@ -704,7 +704,10 @@ its own override (`LoopVerbs`); nothing is reset, so two connections meter at on
   to frame start, from the last 1,024 starts (`gaps=N(last)` when the window presented more); `wakes`, `coalesced`;
   `parks` by what bounded them (`forever`, `deadline`, `floor`, `ceiling`, `zero`); `focus` for the whole window
   (`on`, `off`, `mixed`, read from how many of its parks were decided with focus, `(simulated)` while an override held);
-  and `probe` and `log`, because they change the CPU and the gaps. Then the CPU, from cycle counters
+  `probe` and `log`, because they change the CPU and the gaps; and the layout work, every tree's, from
+  `LoopCounters.layout()` (incremental-layout.md §S6): `layout_passes`, `laid_out` (nodes whose box a pass resolved),
+  `measured` and `measure_hits` (measurements asked, and answered by a cache on the node), `text_hits` (line breaks a
+  cache answered) and `shifted` (nodes a scroll moved with no layout). Then the CPU, from cycle counters
   (`ProcessCpu`, vexelray-os): `cycles` for the process, `cpu_core_pct_est`, a share of one core estimated from the
   counters' nominal rate (`nominal_mhz`, the processor's `~MHz`), and a table of the threads that spent anything, by
   native id and description, most first (twelve, then `more=`), with a `-` row for cycles no living thread accounts

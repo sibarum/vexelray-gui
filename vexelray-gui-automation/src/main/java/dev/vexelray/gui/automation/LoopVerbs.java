@@ -164,7 +164,12 @@ final class LoopVerbs {
         return new MeterReading((b.nanos - a.nanos) / 1_000_000L, stillOpen, focus + (simulated ? "(simulated)" : ""),
                 Probe.ON, logLevel(), b.frame - a.frame, b.drawn - a.drawn, b.presented - a.presented,
                 gaps(a.presented, b.presented), b.wakes - a.wakes, b.coalesced - a.coalesced, parks, cpu,
-                cpus.missing);
+                cpus.missing, layout(b.layout.minus(a.layout)));
+    }
+
+    private static MeterReading.Layout layout(dev.vexelray.gui.core.layout.LayoutCount d) {
+        return new MeterReading.Layout(d.passes(), d.laidOut(), d.measured(), d.measureHits(), d.textHits(),
+                d.shifted());
     }
 
     private MeterReading.Gaps gaps(long fromPresented, long toPresented) {
@@ -338,7 +343,8 @@ final class LoopVerbs {
     /** Every counter at one moment, and every thread's cycles. */
     private record Snapshot(long nanos, long frame, long drawn, long presented, long[] parks, long parksFocused,
                             long wakes, long coalesced, LoopCounters.Focus override, long processCycles,
-                            List<ProcessCpu.ThreadCycles> threads, Map<Long, Long> threadCycles) {
+                            List<ProcessCpu.ThreadCycles> threads, Map<Long, Long> threadCycles,
+                            dev.vexelray.gui.core.layout.LayoutCount layout) {
 
         static Snapshot take(LoopCounters c, ProcessCpu cpu) {
             long[] parks = new long[PARKS.length];
@@ -350,7 +356,7 @@ final class LoopVerbs {
             threads.forEach(t -> byId.put(t.id(), t.cycles()));
             return new Snapshot(System.nanoTime(), c.frame(), c.drawn(), c.presented(), parks, c.parksFocused(),
                     c.wakes(), c.wakesCoalesced(), c.focusOverride(), cpu == null ? 0 : cpu.processCycles(), threads,
-                    byId);
+                    byId, c.layout());
         }
     }
 }

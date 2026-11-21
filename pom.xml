@@ -372,6 +372,14 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.5.2</version>
+                    <configuration>
+                        <!-- Every test run lays each frame out a second time, in full, and fails on any difference
+                             from the incremental pass (LayoutShadow, docs/plans/incremental-layout.md §S6). A module's
+                             own systemPropertyVariables merge with this one. -->
+                        <systemPropertyVariables>
+                            <vexelray.layout.shadow>true</vexelray.layout.shadow>
+                        </systemPropertyVariables>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>dev.vexelray.gui</groupId>

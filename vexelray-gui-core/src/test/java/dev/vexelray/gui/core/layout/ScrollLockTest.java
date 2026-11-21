@@ -125,7 +125,8 @@ class ScrollLockTest {
                 list.append(gui.box().width(Length.percent(100)).height(px(10)));
             }
             RetainedNode retained = find(Seams.of(gui).frame(100f, 100f, TM), list.id());
-            retained.scrollY = 30f;
+            list.scrollTo(Float.NaN, 30f);   // as a user leaves it: an offset written behind the frame's back is not one
+            Seams.of(gui).frame(100f, 100f, TM);
 
             list.scrollToEdge();
             Seams.of(gui).frame(100f, 100f, TM);

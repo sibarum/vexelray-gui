@@ -1,5 +1,11 @@
 # The tab-overflow plan
 
+**Checked 2026-11-20, not resumed.** The one dependency the status names is met: scrolling.md step 3 is done, and
+`Tabs` already puts its header row in a `Scrollbars.horizontal` (so §3.1's "becomes a horizontal scroller" and the
+`Tabs.java:245` description below are history). What still holds it is the pause itself, "no work is scheduled
+against it", which is the author's call, and two questions the plan leaves open: §2.3's seat on an upper row (the
+plan leans to answer 1) and §3.3's whether `Select` can serve as is. Resuming wants the author to lift the pause.
+
 **Status: step 1 done (2026-10-10); the rest paused** — written down so it can be picked up cold; no
 work is scheduled against it. Step 1 as built: the header row is a horizontal scroller, `select` calls
 `scrollIntoView()` on the header it lands on, and Left/Right now carry focus to that header (they didn't, so a

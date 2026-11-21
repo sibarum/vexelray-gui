@@ -335,7 +335,9 @@ public final class Rail {
      *              says the panel is first shown
      */
     public Rail item(String key, Node icon, String title) {
-        Node tile = gui.box().role("rail-item")
+        // Named with the title the application already gave it, not after the glyph it shows: what `find Layers`
+        // reaches it by, with nothing added by the application (loudness.md D4, the calculator's FN-23).
+        Node tile = gui.box().role("rail-item").name(title)
                 .size(TILE, TILE)
                 .corner(TILE_CORNER)
                 .alignItems(AlignItems.CENTER)

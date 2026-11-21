@@ -23,7 +23,8 @@ import java.util.List;
  * @param children     child ids in tree order (also paint and traversal order)
  * @param kind         how it lays out and draws
  * @param role         what it means, as declared by the widget that built it, or {@code ""} if undeclared
- * @param name         its accessible name: own text, else the text of its descendants (see the collector)
+ * @param name         its accessible name: what it was called ({@code Node.name}), else own text, else the text of its
+ *                     descendants (see the collector)
  * @param landmark     the name this node is registered under ({@code Gui.landmark}), or {@code ""}. The
  *                     <b>durable</b> way to say which node this is: an id is minted per run and means nothing
  *                     in the next one, so anything written down — a macro, a script, a recorded session — has

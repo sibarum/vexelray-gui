@@ -398,7 +398,17 @@ public enum PropKey {
      * not at the depth they mean (each row is inside an entry inside its parent's children box), so counting ancestors
      * would give the wrong answer (semantic-read-model.md §8).
      */
-    ITEM_LEVEL(false);
+    ITEM_LEVEL(false),
+    /**
+     * What this node is <b>called</b>, when that is not what it shows: a {@code String}, absent on a node whose name
+     * is derived. The semantic read-model's name is this when it is set, and otherwise the node's own text, else the
+     * text below it (the derivation in {@code ReadModels.accessibleName}).
+     *
+     * <p>For the node whose visible content is not its name: an icon tile shows a glyph and is called what the
+     * application called it, so {@code find Layers} reaches a rail's tile without the glyph standing in for the word.
+     * Like {@link #ROLE}, affects nothing drawn, laid out or hit-tested.
+     */
+    NAME(false);
 
     private final boolean layoutAffecting;
 
@@ -435,12 +445,13 @@ public enum PropKey {
 
     /**
      * Whether a change to this prop changes what the <b>semantic</b> read-model says about the node, and nothing
-     * else: what it is ({@link #ROLE}) and where it stands in its collection ({@link #ITEM_COUNT}, {@link #ITEM_INDEX},
+     * else: what it is ({@link #ROLE}), what it is called ({@link #NAME}) and where it stands in its collection
+     * ({@link #ITEM_COUNT}, {@link #ITEM_INDEX},
      * {@link #ITEM_LEVEL}). None of them moves a box, so without this a write of one alone would wait for some
      * unrelated change to be published, and a reader would be told the old count until then.
      */
     public boolean describes() {
-        return this == ROLE || this == ITEM_COUNT || this == ITEM_INDEX || this == ITEM_LEVEL;
+        return this == ROLE || this == NAME || this == ITEM_COUNT || this == ITEM_INDEX || this == ITEM_LEVEL;
     }
 
     /**

@@ -144,6 +144,33 @@ class ReadModelsTest {
                 "but a container of named things is not named after them");
     }
 
+    /**
+     * An icon tile is named after its glyph by the derivation, which is a name nobody searches for (the calculator's
+     * FN-23: {@code find Layers} could not reach the rail's Layers tile). A name that was given ends the derivation,
+     * for the tile and for a box gathering its name from the tile.
+     */
+    @Test
+    void aGivenNameIsTheNameAndEndsTheDerivation() {
+        ReadModels rm = plain();
+        RetainedNode root = box(0, 0, 200, 100);
+        RetainedNode tile = child(root, box(0, 0, 40, 40));
+        child(tile, box(0, 0, 40, 40)).set(PropKey.TEXT, "▦");
+        RetainedNode holder = child(root, box(0, 40, 40, 40));
+        RetainedNode named = child(holder, box(0, 40, 40, 40));
+        named.set(PropKey.NAME, "Layers");
+        child(named, box(0, 40, 40, 40)).set(PropKey.TEXT, "▦");
+
+        rm.publish(root);
+        assertEquals("▦", rm.semanticSnapshot().node(tile.id).name(), "unnamed, the glyph is all there is");
+        assertEquals("Layers", rm.semanticSnapshot().node(named.id).name(), "named, the name wins over what it shows");
+        assertEquals("Layers", rm.semanticSnapshot().node(holder.id).name(),
+                "and a box gathering from below gathers the name, not the glyph");
+
+        named.set(PropKey.NAME, null);
+        rm.publish(root);
+        assertEquals("▦", rm.semanticSnapshot().node(named.id).name(), "cleared, the derivation is back");
+    }
+
     /** What the tree cannot say about itself arrives as a value, and is asked for rather than assumed. */
     @Test
     void focusAndLandmarkNamesComeFromTheMeanings() {

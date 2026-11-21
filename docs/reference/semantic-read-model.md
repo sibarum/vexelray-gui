@@ -105,6 +105,12 @@ A name identifies a node among its siblings. It was never meant to be a transcri
 reader that wants the text of a subtree walks the structure for it, which is a different question the snapshot
 already answers.
 
+**Unless it was given.** `Node.name(String)` (2026-11-20, [loudness.md](../plans/loudness.md) D4) sets the name
+outright, and it ends the derivation for that node and for a node gathering from below it. It is for the node whose
+visible content is not its name: an icon tile is otherwise named after its glyph, which no reader would search for.
+`Rail` names each tile with the title the application already gave it, so `find Layers` reaches the tile with
+nothing added by the application.
+
 ## 5. Roles in the tree today
 
 Declared by `-widget`:

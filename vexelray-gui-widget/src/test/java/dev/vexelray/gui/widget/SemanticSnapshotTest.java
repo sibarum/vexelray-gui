@@ -71,6 +71,38 @@ class SemanticSnapshotTest {
         }
     }
 
+    /**
+     * An icon tile was named after its glyph, so {@code find Layers} could not reach the rail's Layers tile (the
+     * calculator's FN-23). The rail names its tiles with the titles it is given; the application adds nothing.
+     */
+    @Test
+    void aRailTileIsCalledByItsTitleNotItsGlyph() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Rail rail = new Rail(h.gui).item("layers", h.gui.text("▦"), "Layers");
+            h.gui.root().children(rail.node(), rail.panel());
+            h.frame();
+
+            SemanticNode tile = h.gui.semanticSnapshot().nodes().values().stream()
+                    .filter(n -> n.role().equals("rail-item")).findFirst().orElseThrow();
+            assertEquals("Layers", tile.name(), "the word the application used, not the glyph it shows");
+        }
+    }
+
+    /** A name set after the tree is drawn reaches the snapshot on its own, with nothing else in the frame changing. */
+    @Test
+    void aGivenNameIsPublishedWithoutAnyOtherChange() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Node icon = h.gui.box().role("button").children(h.gui.text("✕"));
+            h.gui.root().children(icon);
+            h.frame();
+            assertEquals("✕", h.gui.semanticSnapshot().node(icon.id()).name());
+
+            icon.name("Close");
+            h.frame();
+            assertEquals("Close", h.gui.semanticSnapshot().node(icon.id()).name());
+        }
+    }
+
     @Test
     void aNameStopsAtTheNextDeclaredRole() {
         try (HeadlessGui h = new HeadlessGui()) {

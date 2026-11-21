@@ -715,6 +715,12 @@ public final class RetainedNode {
         return v instanceof String s ? s : "";
     }
 
+    /** What this node was explicitly called, or {@code ""} when its name is derived (see {@link PropKey#NAME}). */
+    public String name() {
+        Object v = props.get(PropKey.NAME);
+        return v instanceof String s ? s : "";
+    }
+
     /** How many items the collection this node is holds, or {@code -1} when it is not one (see {@link PropKey#ITEM_COUNT}). */
     public int itemCount() {
         return count(PropKey.ITEM_COUNT);

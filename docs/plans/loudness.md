@@ -247,6 +247,14 @@ own-text-else-descendant-text, so an icon tile is named after its glyph. With th
 page)` names its tile with the `title` it was already given, `find Layers` works with nothing added, and FN-23
 closes.
 
+**Done (2026-11-20).** `PropKey.NAME`, `Node.name(String)` and `RetainedNode.name()`: a given name is the semantic
+name, ends the derivation for the node and for a box gathering its name from below, republishes on its own
+(`describes()`), and `null` or `""` goes back to the derivation. `Rail.item(key, icon, title)` names its tile
+`title`. Held by core's `ReadModelsTest.aGivenNameIsTheNameAndEndsTheDerivation` (the glyph without a name, the
+word with one, the gathering box, the clear) and widget's `SemanticSnapshotTest` (a rail tile is called
+`Layers`; a name set after the first frame is published with nothing else changing). semantic-read-model.md §4
+says so.
+
 ### D5 · the two house rules, written down
 
 - **Every widget hands out a handle for every distinct surface it composes** — to style, not restructure. `Tabs`

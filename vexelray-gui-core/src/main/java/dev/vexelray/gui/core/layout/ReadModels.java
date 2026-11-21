@@ -401,8 +401,16 @@ public final class ReadModels {
      *
      * <p>A reader that wants the full text of a subtree walks the snapshot for it; that is a different question,
      * and one the structure already answers.
+     *
+     * <p>A name set with {@code Node.name} ({@link RetainedNode#name()}) comes first and ends the derivation, for the
+     * node itself and for a node gathering names from below: an icon tile called {@code "Layers"} is called that, not
+     * after its glyph, and a box holding it gathers the word rather than the glyph.
      */
     private static String accessibleName(RetainedNode n) {
+        String called = n.name();
+        if (!called.isEmpty()) {
+            return called;
+        }
         String own = n.textString();
         if (own != null && !own.isEmpty()) {
             return own;
@@ -419,6 +427,14 @@ public final class ReadModels {
         for (RetainedNode c : n.children) {
             if (!c.role().isEmpty()) {
                 continue;               // a named thing of its own: part of the structure, not of this name
+            }
+            String called = c.name();
+            if (!called.isEmpty()) {
+                if (!sb.isEmpty()) {
+                    sb.append(' ');
+                }
+                sb.append(called);
+                continue;               // what it was called stands for everything it shows
             }
             String t = c.textString();
             if (t != null && !t.isEmpty()) {

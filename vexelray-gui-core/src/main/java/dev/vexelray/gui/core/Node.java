@@ -721,6 +721,22 @@ public final class Node {
     }
 
     /**
+     * Say what this node is <b>called</b>, overriding the name the semantic read-model would derive — its own text,
+     * else the text below it. Pass {@code null} or {@code ""} to go back to the derivation.
+     *
+     * <p>For a node whose visible content is not its name. An icon tile is named after its glyph by the derivation,
+     * which is a name no reader would search for; given the word the application already used for it (a rail item's
+     * title, a button's tooltip), {@code find} reaches it by that word. Affects nothing drawn, laid out or
+     * hit-tested, and is published into {@link dev.vexelray.gui.core.layout.SemanticSnapshot} as the node's name.
+     *
+     * <p>A widget that composes an interactive element names it from what the application called it (the widget
+     * package's checklist); an application names its own icon-only controls the same way.
+     */
+    public Node name(String name) {
+        return prop(PropKey.NAME, name == null || name.isEmpty() ? null : name);
+    }
+
+    /**
      * Declare that this node is a collection of {@code count} items — all of them, whether or not each has a node.
      * Negative clears it. Published as {@code SemanticNode.itemCount}; affects nothing drawn, laid out or hit-tested.
      *

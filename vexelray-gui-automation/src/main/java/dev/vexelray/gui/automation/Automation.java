@@ -177,6 +177,9 @@ public final class Automation implements Commands {
                 holdPointer();
             }
             return run(verb, rest);
+        } catch (Selector.Refusal e) {
+            // Said as the selector says it: the reply is the disambiguation, not an exception's name.
+            return "err " + e.getMessage();
         } catch (RuntimeException e) {
             return "err " + e.getClass().getSimpleName() + ": " + e.getMessage();
         }
@@ -429,6 +432,10 @@ public final class Automation implements Commands {
         if (query.isBlank()) {
             return "err find needs something to look for";
         }
+        Selector selector = sigilled(query);
+        if (selector != null) {
+            return findAll(selector);
+        }
         String needle = query.trim().toLowerCase(Locale.ROOT);
         SemanticSnapshot sem = gui.semanticSnapshot();
         LayoutSnapshot layout = gui.layoutSnapshot();
@@ -441,47 +448,137 @@ public final class Automation implements Commands {
                 continue;
             }
             found++;
-            sb.append(n.id()).append(' ').append(n.role().isEmpty() ? "-" : n.role())
-                    .append(" \"").append(n.name()).append('"');
-            if (!n.landmark().isEmpty()) {
-                sb.append(" @").append(n.landmark());
-            }
-            sb.append(place(sem, n));
-            NodeLayout box = layout.node(n.id());
-            if (box.present()) {
-                Rect r = box.rect();
-                sb.append(" [").append(round(r.x())).append(',').append(round(r.y()))
-                        .append(' ').append(round(r.w())).append('x').append(round(r.h())).append(']');
-                sb.append(clipping(box)).append(scrolling(box));
-            }
-            if (!n.visible()) {
-                sb.append(" hidden");
-            }
-            if (n.disabled()) {
-                sb.append(" disabled");   // as tree says it: a find that hides it answers the wrong question
-            }
-            sb.append('\n');
+            sb.append(findLine(sem, layout, n)).append('\n');
         }
         return found == 0 ? "ok (nothing matches '" + query.trim() + "')"
                 : "ok " + found + "\n" + sb.toString().stripTrailing();
     }
 
+    /** One {@code find} line: ref, role, name, landmark, place, box and the states a box hides. */
+    private static String findLine(SemanticSnapshot sem, LayoutSnapshot layout, SemanticNode n) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(n.id()).append(' ').append(n.role().isEmpty() ? "-" : n.role())
+                .append(" \"").append(n.name()).append('"');
+        if (!n.landmark().isEmpty()) {
+            sb.append(" @").append(n.landmark());
+        }
+        sb.append(place(sem, n));
+        NodeLayout box = layout.node(n.id());
+        if (box.present()) {
+            Rect r = box.rect();
+            sb.append(" [").append(round(r.x())).append(',').append(round(r.y()))
+                    .append(' ').append(round(r.w())).append('x').append(round(r.h())).append(']');
+            sb.append(clipping(box)).append(scrolling(box));
+        }
+        if (!n.visible()) {
+            sb.append(" hidden");
+        }
+        if (n.disabled()) {
+            sb.append(" disabled");   // as tree says it: a find that hides it answers the wrong question
+        }
+        return sb.toString();
+    }
+
+    /**
+     * {@code find} given a selector rather than a piece of text: every node it matches, in paint order, without the
+     * exactly-one rule, each with the selector that names it alone ({@link Selector#suggest}), so the next command can
+     * be copied from the line.
+     */
+    private String findAll(Selector selector) {
+        Selector.View v = view();
+        List<Long> found = selector.all(v);
+        if (found.isEmpty()) {
+            return "ok (nothing matches " + selector + ")";
+        }
+        StringBuilder sb = new StringBuilder("ok ").append(found.size());
+        for (long id : found) {
+            sb.append('\n').append(findLine(v.sem(), v.layout(), v.sem().node(id)))
+                    .append("  try: ").append(Selector.suggest(v, id));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * {@code text} as a selector when it is written as one, with a sigil ({@code "}, {@code ~}, {@code [}, {@code @},
+     * {@code #}, {@code :}, a parenthesis) — otherwise {@code null}, and {@code find} keeps its old meaning, a piece of
+     * text: {@code find Sign in} still looks for "sign in".
+     */
+    static Selector sigilled(String text) {
+        List<Selector.Token> tokens;
+        try {
+            tokens = Selector.tokens(text);
+        } catch (Selector.Refusal e) {
+            return null;
+        }
+        boolean sigil = false;
+        for (Selector.Token t : tokens) {
+            sigil |= t.kind() != Selector.TokenKind.WORD;
+        }
+        if (!sigil) {
+            return null;
+        }
+        try {
+            return Selector.parse(text);
+        } catch (Selector.Refusal e) {
+            return null;
+        }
+    }
+
+    /** This window's frame, as a selector resolves against it. */
+    private Selector.View view() {
+        return new Selector.View(gui.semanticSnapshot(), gui.layoutSnapshot(), this::here);
+    }
+
     // --- acting ------------------------------------------------------------
 
-    /** A target: either {@code x,y} or a ref, resolved against the layout snapshot at the moment of acting. */
+    /**
+     * The whole of {@code spec} as one target ({@link #selector}), resolved at the moment of acting.
+     */
     private int[] target(String spec) {
         String s = spec.trim();
         if (s.isEmpty()) {
             throw new IllegalArgumentException("needs a ref or x,y");
         }
-        if (s.indexOf(',') >= 0) {
-            String[] xy = s.split(",", 2);
-            return new int[]{Integer.parseInt(xy[0].trim()), Integer.parseInt(xy[1].trim())};
+        return target(selector(s));
+    }
+
+    /**
+     * {@code spec} as one target. A line written before selectors existed means what it meant: one that does not
+     * parse as a selector and has no sigil in it is the landmark it always named, spaces and all
+     * ({@code click my panel}), so a landmark whose name happens to read as two words is still reachable.
+     */
+    private static Selector selector(String spec) {
+        try {
+            return Selector.parse(spec);
+        } catch (Selector.Refusal e) {
+            if (spec.chars().anyMatch(c -> "\"~[]()@#".indexOf(c) >= 0)) {
+                throw e;
+            }
+            return Selector.landmarkNamed(spec.trim());
         }
-        long id = s.chars().allMatch(Character::isDigit) ? Long.parseLong(s) : landmarkId(here(s));
+    }
+
+    /**
+     * A target: a point, or a node resolved against the frame current at the moment of acting, then reached: the
+     * centre of what of it is on screen, revealed through its landmark first when it is concealed.
+     */
+    private int[] target(Selector sel) {
+        if (sel.isPoint()) {
+            return sel.point();
+        }
+        long id;
+        try {
+            id = sel.resolve(view());
+        } catch (Selector.Refusal e) {
+            if (sel.legacy()) {
+                // A bare ref or landmark refuses in the words it always did (the guide quotes them).
+                throw new IllegalArgumentException(e.getMessage());
+            }
+            throw e;
+        }
         SemanticNode what = gui.semanticSnapshot().node(id);
         if (!what.present()) {
-            throw new IllegalArgumentException("no node " + s);
+            throw new IllegalArgumentException("no node " + sel);
         }
         String why = unreachable(id);
         if (why != null) {
@@ -648,6 +745,27 @@ public final class Automation implements Commands {
         if (spec.isEmpty()) {
             return "err go needs an address";
         }
+        Selector named = sigilled(spec);
+        if (named == null && spec.indexOf(' ') > 0) {
+            try {
+                named = Selector.parse(spec);     // a query of words alone, like textfield in dialog
+            } catch (Selector.Refusal e) {
+                named = null;                     // not one: the address as written, as it always was
+            }
+        }
+        if (named != null) {
+            // Navigation is to a landmark: a selector says which node, and the node's landmark is where to go.
+            String landmark = named.landmark();
+            if (landmark == null) {
+                SemanticNode n = gui.semanticSnapshot().node(named.resolve(view()));
+                if (n.landmark().isEmpty()) {
+                    return "err go navigates to a landmark, and node " + n.id() + " (" + named
+                            + ") has none; click or move reach it if it is on screen";
+                }
+                landmark = n.landmark();
+            }
+            spec = landmark;
+        }
         var navigation = gui.navigate(dev.vexelray.gui.core.nav.Address.parse(spec));
         try {
             navigation.arrival().get(SETTLE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -669,13 +787,24 @@ public final class Automation implements Commands {
         return "ok " + cursor.x() + "," + cursor.y();
     }
 
+    /**
+     * {@code drag <from> <to>}, {@code drag <from> to <to>} (drop on a node's centre: drag and drop), or
+     * {@code drag <from> by <dx>,<dy>} (a distance from where it started, with no node at the far end: a column or a
+     * splitter resized). An offset is in em unless it says {@code px}, so a script resizes the same at any zoom.
+     */
     private String drag(String rest) {
-        String[] args = rest.trim().split("\\s+");
-        if (args.length != 2) {
-            return "err drag needs a source and a target";
+        Drag d = Drag.parse(rest);
+        if (d.refusal() != null) {
+            return d.refusal();
         }
-        int[] from = target(args[0]);
-        int[] to = target(args[1]);
+        int[] from = target(d.from());
+        int[] to;
+        if (d.by() != null) {
+            float em = Seams.of(gui).rootEmPx() * Seams.of(gui).zoom().value() * Seams.of(gui).dpi().value();
+            to = new int[]{from[0] + offset(d.by()[0], em), from[1] + offset(d.by()[1], em)};
+        } else {
+            to = target(d.to());
+        }
         cursor.moveTo(from[0], from[1]);
         cursor.drag(to[0], to[1], MouseButton.LEFT);
         String down = putDown();
@@ -721,14 +850,108 @@ public final class Automation implements Commands {
         return "ok " + cursor.x() + "," + cursor.y();
     }
 
+    /** A {@code drag} line read: where it starts, and either the node it ends on or the offset it ends at; or why not. */
+    record Drag(Selector from, Selector to, String[] by, String refusal) {
+
+        static Drag refused(String why) {
+            return new Drag(null, null, null, why);
+        }
+
+        static Drag parse(String rest) {
+            List<Selector.Token> t = Selector.tokens(rest);
+            if (t.size() < 2) {
+                return refused("err drag needs a source and a target");
+            }
+            Selector.Parsed source = Selector.prefix(t, 0);
+            int i = source.next();
+            if (i >= t.size()) {
+                return refused("err drag needs a source and a target");
+            }
+            if (t.get(i).isWord("by") && i + 2 == t.size()) {
+                String[] d = t.get(i + 1).text().split(",", -1);
+                return d.length == 2 ? new Drag(source.selector(), null, d, null)
+                        : refused("err drag by needs dx,dy: -12em,0 (em unless it says px)");
+            }
+            int at = t.get(i).isWord("to") && i + 1 < t.size() ? i + 1 : i;
+            Selector.Parsed end = Selector.prefix(t, at);
+            if (end.next() != t.size()) {
+                return refused("err drag needs a source and a target, and '" + t.get(end.next()).source()
+                        + "' is left over");
+            }
+            return new Drag(source.selector(), end.selector(), null, null);
+        }
+    }
+
+    /**
+     * The targets {@code verb} reads out of {@code rest}, as it reads them when it runs: what the replay of every
+     * documented example checks a line written before selectors still means (docs/plans/otter.md §3.2).
+     */
+    static List<Selector> targetsOf(String verb, String rest) {
+        return switch (verb) {
+            case "move", "click", "rightclick", "down" -> List.of(selector(rest.trim()));
+            case "up" -> rest.isBlank() ? List.of() : List.of(selector(rest.trim()));
+            case "scroll" -> targetOrNone(targeted(rest, 2, 2));
+            case "touch" -> targetOrNone(targeted(rest, 3, 6));
+            case "tap" -> targetOrNone(targeted(rest, 1, 2));
+            case "drag" -> {
+                Drag d = Drag.parse(rest);
+                yield d.refusal() != null ? List.of() : d.to() == null ? List.of(d.from()) : List.of(d.from(), d.to());
+            }
+            default -> List.of();
+        };
+    }
+
+    private static List<Selector> targetOrNone(Targeted t) {
+        return t == null ? List.of() : List.of(t.target());
+    }
+
+    /** {@code -12em}, {@code 30px} or {@code 3} (em) as whole pixels, an em being {@code emPx} of them. */
+    private static int offset(String text, float emPx) {
+        String s = text.trim().toLowerCase(Locale.ROOT);
+        boolean px = s.endsWith("px");
+        String digits = px || s.endsWith("em") ? s.substring(0, s.length() - 2) : s;
+        try {
+            float v = Float.parseFloat(digits);
+            return Math.round(px ? v : v * emPx);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("not an offset: '" + text + "' (write -12em, 30px, or 3 for 3em)");
+        }
+    }
+
+    /**
+     * A target followed by {@code min} to {@code max} arguments of the verb's own: the target as a selector, then the
+     * arguments as written; {@code null} when the count is wrong. The target ends where the grammar says it does, so {@code scroll row:2 in @list 0 -3}
+     * and {@code scroll @list 0 -3} split the same way.
+     */
+    private static Targeted targeted(String rest, int min, int max) {
+        List<Selector.Token> t = Selector.tokens(rest);
+        if (t.isEmpty()) {
+            return null;
+        }
+        Selector.Parsed p = Selector.prefix(t, 0);
+        int n = t.size() - p.next();
+        if (n < min || n > max) {
+            return null;
+        }
+        String[] args = new String[n];
+        for (int i = 0; i < n; i++) {
+            args[i] = t.get(p.next() + i).text();
+        }
+        return new Targeted(p.selector(), args);
+    }
+
+    /** A verb's target and the arguments after it. */
+    private record Targeted(Selector target, String[] args) {
+    }
+
     private String scroll(String rest) {
-        String[] args = rest.trim().split("\\s+");
-        if (args.length != 3) {
+        Targeted a = targeted(rest, 2, 2);
+        if (a == null) {
             return "err scroll needs a target and dx dy";
         }
-        int[] at = target(args[0]);
+        int[] at = target(a.target());
         cursor.moveTo(at[0], at[1]);
-        cursor.scroll(Double.parseDouble(args[1]), Double.parseDouble(args[2]));
+        cursor.scroll(Double.parseDouble(a.args()[0]), Double.parseDouble(a.args()[1]));
         return "ok";
     }
 
@@ -750,17 +973,18 @@ public final class Automation implements Commands {
      * time, a report every few milliseconds, so the velocities they lift with are real ones.
      */
     private String touch(String rest) {
-        String[] a = rest.trim().split("\\s+");
-        if (a.length < 4) {
+        Targeted parsed = targeted(rest, 3, 6);
+        if (parsed == null) {
             return "err touch needs a target, fingers, and dx dy in mm";
         }
-        int[] at = target(a[0]);
-        int n = Integer.parseInt(a[1]);
-        double dx = Double.parseDouble(a[2]);
-        double dy = Double.parseDouble(a[3]);
-        double scale = a.length > 4 ? Double.parseDouble(a[4]) : 1;
-        double turn = a.length > 5 ? Math.toRadians(Double.parseDouble(a[5])) : 0;
-        long ms = a.length > 6 ? Long.parseLong(a[6]) : 200;
+        String[] a = parsed.args();
+        int[] at = target(parsed.target());
+        int n = Integer.parseInt(a[0]);
+        double dx = Double.parseDouble(a[1]);
+        double dy = Double.parseDouble(a[2]);
+        double scale = a.length > 3 ? Double.parseDouble(a[3]) : 1;
+        double turn = a.length > 4 ? Math.toRadians(Double.parseDouble(a[4])) : 0;
+        long ms = a.length > 5 ? Long.parseLong(a[5]) : 200;
         if (n < 1 || n > 10 || !(scale > 0) || ms < 0) {
             return "err touch needs 1 to 10 fingers, a positive scale and a time";
         }
@@ -780,13 +1004,14 @@ public final class Automation implements Commands {
      * a target: {@code tap <ref|x,y> <fingers> [times]}. Two times is a double tap.
      */
     private String tap(String rest) {
-        String[] a = rest.trim().split("\\s+");
-        if (a.length < 2) {
+        Targeted t = targeted(rest, 1, 2);
+        if (t == null) {
             return "err tap needs a target and fingers";
         }
-        int[] at = target(a[0]);
-        int n = Integer.parseInt(a[1]);
-        int times = a.length > 2 ? Integer.parseInt(a[2]) : 1;
+        String[] a = t.args();
+        int[] at = target(t.target());
+        int n = Integer.parseInt(a[0]);
+        int times = a.length > 1 ? Integer.parseInt(a[1]) : 1;
         if (n < 1 || n > 10 || times < 1) {
             return "err tap needs 1 to 10 fingers, at least once";
         }
@@ -1658,19 +1883,23 @@ public final class Automation implements Commands {
             "ok",
             "tree                     the addressable tree: ref, role, name, box",
             "find <text>              refs whose role, name or landmark matches",
-            "go <landmark>           navigate: reveal, scroll into view, focus",
+            "find <selector>          every node a selector matches, each with the selector that names it alone",
+            "go <landmark>           navigate: reveal, scroll into view, focus (a selector: its node's landmark)",
+            "<target>                 x,y  #ref  @landmark  or a selector: role \"name\" ~\"part\" [state] :n in <scope>",
+            "                         (a bare 41 is a ref, a bare word a landmark; docs/plans/otter.md section 3.2)",
             "where                    where the pointer is",
-            "move <ref|x,y>           travel there (hover happens on the way)",
-            "click <ref|x,y>          travel there, then press and release",
-            "rightclick <ref|x,y>     the same, with the right button",
-            "drag <ref|x,y> <ref|x,y> press, travel, release, and put down",
-            "down <ref|x,y>           travel there and press, and hold: move and shot keep it held",
-            "up [ref|x,y]             let go, where the pointer is or after travelling there",
-            "scroll <ref|x,y> dx dy   wheel notches there",
-            "touch <ref|x,y> <n> dx dy [scale] [turn] [ms]",
+            "move <target>            travel there (hover happens on the way)",
+            "click <target>           travel there, then press and release",
+            "rightclick <target>      the same, with the right button",
+            "drag <target> [to] <target>  press, travel, release, and put down",
+            "drag <target> by <dx>,<dy>  the same, ending that far from the start: em unless it says px (by -12em,0)",
+            "down <target>            travel there and press, and hold: move and shot keep it held",
+            "up [target]              let go, where the pointer is or after travelling there",
+            "scroll <target> dx dy    wheel notches there",
+            "touch <target> <n> dx dy [scale] [turn] [ms]",
             "                         n fingers on the touchpad, the pointer there: their centre moves dx dy mm,",
             "                         their spread grows by scale and they turn degrees, over ms (200), and lift",
-            "tap <ref|x,y> <n> [times]  n fingers touch and lift, times over (2: a double tap)",
+            "tap <target> <n> [times]  n fingers touch and lift, times over (2: a double tap)",
             "type <text>              one code point at a time, as typing",
             "key <NAME>               press and release a named key (key ENTER)",
             "key <MOD+...+NAME>       a chord: modifiers held around the key (key CTRL+SHIFT+W);",

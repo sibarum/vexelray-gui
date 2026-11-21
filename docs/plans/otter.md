@@ -24,6 +24,14 @@ discovery (`hello`, the protocol's `major.minor`, at 1.8 when Phase 1 began), th
   that ancestor (it is the ancestor's label), or every `"Save"` would be ambiguous between a button and its word.
   Inside a selector of more than one token a bare word is a role, so §3.7's `in menu` reads as the role `menu`; a
   bare word alone is still a landmark. `SelectorTest`.
+- **§4 item 2, selectors in every target slot: done (2026-11-20), protocol 1.9.** `move`, `click`, `rightclick`,
+  `down`, `up`, `scroll`, `touch`, `tap` and `drag` read a target with the grammar, ending where it ends (`scroll
+  row:2 in @list 0 -3`); `drag <from> to <to>` and `drag <from> by <dx>,<dy>` (em unless `px`); `go` given a
+  selector goes to its node's landmark or says it has none; `find` given a sigilled selector lists every match with
+  the selector that names it alone, and `find` of plain text is the substring search it was. A line that does not
+  parse and has no sigil is the landmark it always named, spaces and all. `DocumentedExamplesTest` replays every
+  command in the guide and automation.md §5 against the reading of protocol 1.8 and finds none changed; it found one
+  that only works now, the guide's `click @save`, which used to look for a landmark called `@save`. `OtterVerbsTest`.
 
 The design is tuned for its main user so far, an agent that cannot see the screen, and §2 says what that
 means. It is also meant to be pleasant for a person at a prompt, and wherever the two conflict the plan

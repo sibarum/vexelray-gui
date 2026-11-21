@@ -383,18 +383,21 @@ public final class Windows implements Commands {
      */
     private WindowView addressed(List<WindowView> open, String verb, String rest) {
         int targets = switch (verb) {
-            case "move", "click", "rightclick", "down", "up", "scroll", "touch", "tap", "go", "await" -> 1;
+            case "move", "click", "rightclick", "down", "up", "scroll", "touch", "tap", "go", "await", "get", "expect",
+                 "look" -> 1;
             case "drag" -> 2;
             default -> 0;
         };
         String[] args = rest.isEmpty() ? new String[0] : rest.split("\\s+");
         WindowView found = null;
         for (int i = 0; i < Math.min(targets, args.length); i++) {
-            int slash = args[i].indexOf(Address.SEPARATOR);
+            // @viewport/view.canvas is the same address as viewport/view.canvas: the sigil only says "landmark".
+            String arg = args[i].startsWith("@") ? args[i].substring(1) : args[i];
+            int slash = arg.indexOf(Address.SEPARATOR);
             if (slash <= 0) {
                 continue;
             }
-            String window = args[i].substring(0, slash);
+            String window = arg.substring(0, slash);
             WindowView named = open.stream().filter(v -> window.equals(v.name())).findFirst().orElse(null);
             if (named == null) {
                 continue;

@@ -114,6 +114,11 @@ public final class Selector {
         return new Parsed(new Selector(join(tokens, from, at[0]), null, c, false), at[0]);
     }
 
+    /** The legacy landmark {@code spec}, taken whole, spaces and all: a line from before selectors, read as it was. */
+    static Selector landmarkNamed(String spec) {
+        return new Selector(spec, null, new Landmark(spec), true);
+    }
+
     /** A target and the index of the first token after it. */
     record Parsed(Selector selector, int next) {
     }
@@ -375,6 +380,11 @@ public final class Selector {
     /** Whether this was one bare token, read as it always was: a ref, a point, or a landmark. */
     public boolean legacy() {
         return legacy;
+    }
+
+    /** The ref this names directly, or {@code -1} for any other form. */
+    public long ref() {
+        return chooser instanceof Ref r ? r.id : -1L;
     }
 
     /** The landmark (or {@code window/landmark} address) this names directly, or {@code null} for any other form. */

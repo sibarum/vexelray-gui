@@ -618,6 +618,23 @@ public abstract class Seams {
     public abstract dev.vexelray.gui.core.style.Theme drawnThemeBefore();
 
     /**
+     * The host's half of a theme whose code differs ({@code ThemeCode}, runtime-themes.md R4): a swap lands in the tree
+     * only once {@code ready} says the theme can be drawn, which for a new composition is once its pipeline is built.
+     * Until then the asked-for theme is <em>held</em> ({@link #heldTheme}): nothing changes on screen, and a later ask
+     * replaces it. Null lets every swap land at once, which is what a tree with no host does. Main thread.
+     */
+    public abstract Seams themeGate(java.util.function.Predicate<dev.vexelray.gui.core.style.Theme> ready);
+
+    /** The theme asked for and held by the {@link #themeGate}, waiting for its code; null for none. */
+    public abstract dev.vexelray.gui.core.style.Theme heldTheme();
+
+    /**
+     * The host's word that the {@link #heldTheme} can now be drawn: it lands with the next frame's edits, as a swap
+     * does. Nothing when none is held. Main thread.
+     */
+    public abstract void admitTheme();
+
+    /**
      * {@link Gui#resizeBorder} in pixels, as of the last {@link #frame}: resolved there so it answers for the same zoom
      * and density that frame was laid out at. {@code 0} means "the platform's own". The host's, for the window's hit
      * test.

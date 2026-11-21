@@ -1,7 +1,7 @@
 # Runtime themes: a theme is part of the ubershader
 
-**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2 and R3 landed 2026-11-20 (the paint
-table; every stale site gone, the gate at zero); R4–R6 below, each with its own status.** See §0 for what changed under
+**Status: R0 and R1 landed 2026-10-19 (measurements and node paints, below); R2–R4 landed 2026-11-20 (the paint
+table; every stale site gone; a theme's code recomposed live); R5–R6 below, each with its own status.** See §0 for what changed under
 this plan between its writing and R2. The measurement that makes this checkable is a capture diff:
 build a tree in `Theme.DARK`, swap to `Theme.LIGHT`, settle and capture;
 build it fresh in `Theme.LIGHT` and capture; diff the two. The plan is done when that diff is empty, and stays empty
@@ -219,6 +219,46 @@ Composite values (marks, icon tints, effect styles, spans) cannot hold a `Paint`
   lowers each into the jar, and a swap between shipped themes is a resource read plus a pipeline build. Lowering at
   runtime is the fallback for a theme the jar did not know, said once through `Diagnostics`, as a stale canvas shader
   already is.
+
+**Landed 2026-11-20**, in vexelray (`d0e3474`, `WindowPresenter.pipeline(next)`) and here.
+
+- *The contribution* is `ThemeCode` (core, `style`): a final class with value equality, like `Shape`, holding the
+  shadelets a theme adds or replaces by name. `Theme.code()` is a default (`ThemeCode.NONE`, which `DARK` and `LIGHT`
+  have), `Theme.code(c)` derives (`CodedTheme`, kept through every later `map`, `shape`, `focusRing`, … since
+  `DerivedTheme` forwards it). `ThemeCode.over(composition)` puts a replacement in the replaced one's place, so its id
+  — what every look names — is unchanged, and appends the rest; a replacement of another role is refused.
+- *The gate*: `Seams.themeGate(ready)`, `heldTheme()`, `admitTheme()` (seams.md). The reconciler applies a swap only
+  if the gate says its theme can be drawn; otherwise it holds it, and a later ask replaces the held one. `GuiApp`
+  installs `ThemeCompositions.drawable` as every tree's gate: a theme whose code is the shader's in force passes (so
+  a values-only swap is untouched), and any other starts its lowering and waits.
+- *The lowering*: `ThemeCompositions` composes and lowers on one daemon thread (`CanvasShader.fragment`, pure Java),
+  cancels or drops a lowering a later ask overtook, and keeps every lowered code by `ThemeCode`, so a return is a hit.
+  Each pass of the loop (`stepThemes`) takes a finished lowering, waits the device idle, recomposes `DeviceImages`
+  (new fragment, new `LookTable`, and so a new `PaintSlots`), and has every window build its pipeline from it on the
+  main thread (`GuiWindow.recompose`: `presenter.pipeline(next)`, the capture's and the group passes' pipelines let go
+  and built again when next asked for, the canvas pointed at the new table, `ShadeletTables` uploading a new table
+  whole). Then it admits the held swap in every tree. A lowering that fails is said once and lets the swap in without
+  its code.
+- *A tree born in a coded theme* is drawn with its code from the first frame: `GuiApp.run` lowers it there, with
+  nothing on screen yet to cover.
+- *Found by building it*: a manifest names shadelets and layouts, not their code, so a theme replacing `nodeFill`
+  with its own of the same style has the application's manifest — and `CanvasShader.fragment` loaded the
+  application's pre-compiled SPIR-V under that name. A theme's shader is named by its manifest and its contribution
+  (each shadelet's name and class). The same blind spot holds for any pre-compiled shader whose shadelet code changed
+  without its layout; `Composition.CODE_REVISION` (R2) covers only the code the composition generates around them.
+- *Proved* by `RethemeCaptureTest.aSwapToAThemeWithItsOwnCodeDrawsWhatATreeBornInItDraws`: `DARK` swapped to
+  `LIGHT.code(ThemeCode.of(HALF_FILL))` (the node fill at half its alpha) diffs empty against a tree born in it, and
+  that tree differs from plain `LIGHT` by thousands of pixels, so the code is what is on screen. Looked at:
+  `target/retheme/code-swapped.png` shows every filled box, the page included, at half alpha over the clear colour.
+  `ThemeCodeTest` (core) pins the composition, the derivations and the gate.
+- **Not done: the precompiled path.** A theme's composition is always lowered at runtime and said once through
+  `Diagnostics` as a stale canvas shader is; there is no way yet for an application to name its themes'
+  compositions for the maven plugin. The name it would have to match is `ThemeCompositions.Themed.name()`.
+- **Question for the author: whose code, with several trees.** The device has one canvas shader, so a theme's code
+  is the whole application's. As built, the last swap that changed code wins for every window, and a scoped theme's
+  (`Node.theme`) code is ignored — a subtree cannot have a pipeline of its own. Two windows asking for different
+  code, or a scope with code, needs a rule: the union of every contribution in force (which works for additions and
+  conflicts for replacements), the main window's alone, or code refused on a scope. Not decided here.
 
 ### R5 — the UX of a swap that takes time
 

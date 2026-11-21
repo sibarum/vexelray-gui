@@ -2481,6 +2481,25 @@ public final class Gui implements AutoCloseable {
         }
 
         @Override
+        public dev.vexelray.gui.core.spi.Seams themeGate(java.util.function.Predicate<Theme> ready) {
+            reconciler.themeGate(ready);
+            return this;
+        }
+
+        @Override
+        public Theme heldTheme() {
+            return reconciler.heldTheme();
+        }
+
+        @Override
+        public void admitTheme() {
+            Theme held = reconciler.heldTheme();
+            if (held != null) {
+                sink.post(new Mutation.Retheme(held));
+            }
+        }
+
+        @Override
         public int resizeBorderPx() {
             return metrics.resizeBorderPx();
         }

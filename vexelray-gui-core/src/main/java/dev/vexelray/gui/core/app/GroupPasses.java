@@ -127,6 +127,17 @@ final class GroupPasses implements AutoCloseable {
         return pipeline;
     }
 
+    /**
+     * The device's canvas shader was composed again (runtime-themes.md R4): the pipeline is let go, and the next group
+     * pass builds one from the new shader. After the device is idle, so no pass in flight records with it.
+     */
+    void recomposed() {
+        if (pipeline != null) {
+            pipeline.close();
+            pipeline = null;
+        }
+    }
+
     @Override
     public void close() {
         if (pipeline != null) {

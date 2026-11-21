@@ -204,6 +204,21 @@ public interface Theme {
         return new DerivedTheme(this, null, null, null, null, null, java.util.Objects.requireNonNull(type, "type"));
     }
 
+    /**
+     * What this look adds to the canvas shader, beyond the application's composition: {@link ThemeCode#NONE} for a
+     * look that is all values, as {@link #DARK} and {@link #LIGHT} are. A default, so a theme written before it still
+     * compiles and draws with the shader it always had. See {@link ThemeCode} for what a swap to a theme whose code
+     * differs costs, and how it is shown.
+     */
+    default ThemeCode code() {
+        return ThemeCode.NONE;
+    }
+
+    /** This theme with {@code code} contributed to the shader, and every other decision unchanged. */
+    default Theme code(ThemeCode code) {
+        return new CodedTheme(this, java.util.Objects.requireNonNull(code, "code"));
+    }
+
     /** A palette-driven theme, with the framework's focus ring. */
     static Theme of(Palette palette, Shading shading, Relief relief, boolean lit, boolean letterpress) {
         return of(palette, shading, relief, lit, letterpress, FocusRing.STANDARD);
@@ -328,6 +343,11 @@ final class DerivedTheme implements Theme {
     }
 
     @Override
+    public ThemeCode code() {
+        return base.code();
+    }
+
+    @Override
     public Theme focusRing(FocusRing chosen) {
         return new DerivedTheme(base, chosen == null ? FocusRing.STANDARD : chosen, icons, roles, shape, density, type);
     }
@@ -363,5 +383,101 @@ final class DerivedTheme implements Theme {
     public Theme type(Type chosen) {
         return new DerivedTheme(base, ring, icons, roles, shape, density,
                 java.util.Objects.requireNonNull(chosen, "type"));
+    }
+}
+
+/**
+ * A theme with code of its own ({@link Theme#code(ThemeCode)}): every decision the base's, and the code this one's. Its
+ * further derivations are {@link DerivedTheme}s over it, which ask it for the code, so a coded theme mapped or
+ * reshaped keeps its code.
+ */
+final class CodedTheme implements Theme {
+
+    private final Theme base;
+    private final ThemeCode code;
+
+    CodedTheme(Theme base, ThemeCode code) {
+        this.base = base;
+        this.code = code;
+    }
+
+    @Override
+    public ThemeCode code() {
+        return code;
+    }
+
+    @Override
+    public Theme code(ThemeCode chosen) {
+        return new CodedTheme(base, java.util.Objects.requireNonNull(chosen, "code"));
+    }
+
+    @Override
+    public Palette palette() {
+        return base.palette();
+    }
+
+    @Override
+    public Shading shading() {
+        return base.shading();
+    }
+
+    @Override
+    public Relief relief() {
+        return base.relief();
+    }
+
+    @Override
+    public boolean lit() {
+        return base.lit();
+    }
+
+    @Override
+    public boolean letterpress() {
+        return base.letterpress();
+    }
+
+    @Override
+    public Color color(Role role) {
+        return base.color(role);
+    }
+
+    @Override
+    public Color color(Role role, InteractionState state) {
+        return base.color(role, state);
+    }
+
+    @Override
+    public Length elevation(int rung) {
+        return base.elevation(rung);
+    }
+
+    @Override
+    public Length elevation(int rung, InteractionState state) {
+        return base.elevation(rung, state);
+    }
+
+    @Override
+    public FocusRing focusRing() {
+        return base.focusRing();
+    }
+
+    @Override
+    public IconEffects icons() {
+        return base.icons();
+    }
+
+    @Override
+    public Shape shape() {
+        return base.shape();
+    }
+
+    @Override
+    public Density density() {
+        return base.density();
+    }
+
+    @Override
+    public Type type() {
+        return base.type();
     }
 }

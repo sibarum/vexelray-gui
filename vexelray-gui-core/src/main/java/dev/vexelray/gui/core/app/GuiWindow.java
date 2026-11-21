@@ -124,7 +124,7 @@ final class GuiWindow implements AutoCloseable {
     private VertexBuffer vertexBuffer;
     /** Set 2: the device's look table and this window's element records, rewritten beside the vertices. */
     private final ShadeletTables tables;
-    private final GraphicsPipeline pipeline;
+    private GraphicsPipeline pipeline;
     private final WindowPresenter presenter;
     /** The passes for SDG groups drawn apart, recorded before each frame's own (and each capture's). */
     private final GroupPasses groupPasses;
@@ -609,6 +609,29 @@ final class GuiWindow implements AutoCloseable {
         // disagreeing is the kind of state that is only ever fine until something else is added here.
         presenter.setRuns(captured);
         return rgba;
+    }
+
+    /**
+     * The device's canvas shader was composed again (runtime-themes.md R4): the window draws from its next frame with a
+     * pipeline built from the new shader, on the same render pass and layout, its canvas naming the new look table.
+     * The capture's and the group passes' pipelines are let go and built again when next asked for. The caller has
+     * waited the device idle, so no frame in flight records with what is closed here. Main thread.
+     */
+    void recompose() {
+        ComposedShader vs = CanvasShader.vertex();
+        ComposedShader fs = images.fragment();
+        GraphicsPipeline next = new GraphicsPipeline(device, renderPass.handle(), Math.max(1, presenter.width()),
+                Math.max(1, presenter.height()), vs.spirv(), "main", fs.spirv(), "main",
+                GuiApp.canvasConfig(fonts.first(), images.placeholder(), tables.buffer(), true));
+        presenter.pipeline(next);
+        pipeline.close();
+        pipeline = next;
+        closeCapture();
+        groupPasses.recomposed();
+        canvas.looks(images.looks());
+        if (gui != null) {
+            gui.requestFrame();
+        }
     }
 
     /** Release the offscreen pass and pipeline, if this window ever built them. */

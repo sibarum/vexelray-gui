@@ -1064,8 +1064,15 @@ public final class Reconciler implements Mutation.Sink {
      */
     @Override
     public void retheme(Theme next) {
+        Theme asked = next == null ? Theme.DARK : next;
+        if (themeGate != null && !asked.equals(theme) && !themeGate.test(asked)) {
+            // Its code is not built yet: held, and nothing else changes until the host admits it (Seams.themeGate).
+            heldTheme = asked;
+            return;
+        }
+        heldTheme = null;
         Theme was = theme;
-        theme = next == null ? Theme.DARK : next;
+        theme = asked;
         if (was.equals(theme)) {
             return;
         }
@@ -1086,6 +1093,21 @@ public final class Reconciler implements Mutation.Sink {
         for (Runnable listener : themeListeners) {
             listener.run();
         }
+    }
+
+    /** What decides whether a swap lands now or is held for its code; null lands every swap ({@code Seams.themeGate}). */
+    private java.util.function.Predicate<Theme> themeGate;
+    /** The swap held for its code, or null. */
+    private Theme heldTheme;
+
+    /** See {@code Seams.themeGate}. */
+    public void themeGate(java.util.function.Predicate<Theme> ready) {
+        this.themeGate = ready;
+    }
+
+    /** The swap asked for and held for its code; null for none. */
+    public Theme heldTheme() {
+        return heldTheme;
     }
 
     /** The theme the tree is drawn in: the last one {@link #retheme} applied, {@link Theme#DARK} before any. */

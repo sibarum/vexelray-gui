@@ -22,6 +22,8 @@ final class ShadeletTables implements AutoCloseable {
     private final StorageBuffer buffer;
     /** The {@link LookTable#version} last copied in, or -1 before the first. */
     private int uploadedLooks = -1;
+    /** The table that version is of: a recomposed shader (runtime-themes.md R4) brings a new one, from version 0 again. */
+    private LookTable uploadedTable;
     /** Said once, not once a frame, as {@code GuiWindow} says a vertex overflow. */
     private boolean warnedOverCapacity;
 
@@ -38,10 +40,11 @@ final class ShadeletTables implements AutoCloseable {
      * look for the first time grows it), and the frame's records. Records past the capacity are left out, and said.
      */
     void upload(LookTable looks, Canvas canvas) {
-        if (looks.version() != uploadedLooks) {
+        if (looks != uploadedTable || looks.version() != uploadedLooks) {
             float[] table = looks.floats();
             buffer.update(0, table, table.length);
             uploadedLooks = looks.version();
+            uploadedTable = looks;
         }
         int records = canvas.recordCount();
         if (records > Composition.RECORDS_CAPACITY) {

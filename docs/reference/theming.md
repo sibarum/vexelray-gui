@@ -24,6 +24,7 @@ FN-14 to FN-17 of the October retheme): every colour landed through the palette,
 | **Shape** | `Shape.SMALL`, `Shape.HAIRLINE`, … | **by the layout, where the node is laid out** |
 | **Density** | `Density.MEDIUM`, `Density.ROW`, … | **by the layout** |
 | **Type** | `Type.BODY`, `Type.BODY.times(0.875f)`, … | **by the layout** |
+| Code | `ThemeCode` (`theme.code(ThemeCode.of(shadelet))`): shadelets added to or replacing the canvas shader's | by the device: lowered on a worker, built and swapped in before the swap lands ([runtime-themes.md](../plans/runtime-themes.md) R4) |
 
 A theme that says nothing about shape, density or type has `Shape.STANDARD`, `Density.STANDARD` and `Type.STANDARD`
 — `Theme`'s default methods — and those are the literals the widgets had, so it draws exactly what it drew.

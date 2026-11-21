@@ -114,6 +114,8 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     /** Every face's glyph atlas, uploaded at startup, and the faces that measure them. Shared by every window. */
     private final FontAtlases fonts;
     private final DeviceImages images;
+    /** The canvas shader the themes the trees ask for make of the application's composition (runtime-themes.md R4). */
+    private final ThemeCompositions codes;
     /** Render targets minted by {@link #viewport}, closed with the application. */
     private final List<SampledColorTarget> viewports = new ArrayList<>();
     /** Uploaded images minted by {@link #texture}, closed with the application. */
@@ -490,6 +492,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // table too, so every window draws a look alike.
         // A feed handed a slot from any thread asks for a frame through the loop, which owns the windows.
         this.images = new DeviceImages(device, canvasShader, () -> post(this::requestFrames));
+        this.codes = new ThemeCompositions(canvasShader, images.fragment());
         this.retirement = new dev.vexelray.gui.core.Retirement(device);
         this.feeds = new dev.vexelray.gui.core.Feeds(device, retirement);
 
@@ -1443,6 +1446,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // OS settles a window's standing from the owner it was created with. A satellite that goes away with
         // its owner arrives back here as its own pump reporting closed, the same path as its close button.
         wireWake(spec.gui());
+        Seams.of(spec.gui()).themeGate(codes::drawable);
         // From the same factory the main window came from: this is the path every popup, named window and
         // dialog takes, and a window that skipped it is one the host was never given a say over.
         GuiWindow w = new GuiWindow(platform, instance, device, fonts, images, spec.gui(),
@@ -1902,6 +1906,46 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     }
 
     /**
+     * A theme whose code differs, lowered on the worker since a tree asked for it: built and swapped in here, between
+     * frames, and the swap it held let into every tree (runtime-themes.md R4). A lowering that failed lets the swap in
+     * with the shader in force, said once by {@link ThemeCompositions}.
+     */
+    private void stepThemes() {
+        ThemeCompositions.Lowered landed = codes.landed();
+        if (landed == null) {
+            return;
+        }
+        if (landed.fragment() != null) {
+            install(landed);
+        }
+        if (mainGui != null) {
+            Seams.of(mainGui).admitTheme();
+        }
+        for (OpenWindow w : open) {
+            Seams.of(w.spec.gui()).admitTheme();
+        }
+    }
+
+    /**
+     * Draw every window with {@code lowered} from its next frame: the device's shader and look table replaced, and
+     * each window's pipeline built from it on the main thread, where Vulkan stays. The device is waited idle first,
+     * so no frame in flight records with a pipeline that is closed here; the stall is the pipeline build's own, which
+     * R0 measured at about half a second for a new shader and a millisecond for one the driver has seen.
+     */
+    private void install(ThemeCompositions.Lowered lowered) {
+        try (Zone z = Probe.zone(Lane.FRAME, "theme recompose")) {
+            device.waitIdle();
+            images.recompose(lowered.shader(), lowered.fragment());
+            main.recompose();
+            for (OpenWindow w : open) {
+                w.window.recompose();
+            }
+            codes.inForce(lowered.code());
+        }
+        LOG.info("canvas shader recomposed for the theme's code {}", lowered.code());
+    }
+
+    /**
      * What every loop iteration does before any window pumps: {@link #post}'s queue to exhaustion, then the wakes,
      * then the released textures that are due. The host loop runs it, and so does every frame Windows pulls while it
      * runs a move or resize ({@link GuiWindow#liveStep}), because that loop has suspended the host's for as long as
@@ -1942,6 +1986,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // After the tasks, because opening a window is one of them: a tree that arrived this
         // iteration is presented this iteration, so it must be able to ask for the next one.
         wireAllWakes();
+        stepThemes();
         iteration++;
         // Before any window records: a mark asked for last iteration is taken behind its frames, and device feeds'
         // given-up slots come free as the marks before them pass.
@@ -1978,6 +2023,13 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     public void run(Gui gui, int maxFrames, Runnable beforeFrame) {
         main.gui = gui;
         this.mainGui = gui;
+        // A tree born in a theme with code of its own is drawn with it from its first frame: lowered here, with nothing yet
+        // on the screen to cover the wait, and every later swap that changes the code held until its pipeline is built.
+        dev.vexelray.gui.core.style.ThemeCode born = gui.theme().code();
+        if (!born.equals(codes.inForce())) {
+            install(codes.lowerNow(born));
+        }
+        Seams.of(gui).themeGate(codes::drawable);
         gui.windowKey(mainKey);
         // Navigation requests reach the loop here, on the main thread, because the only thing this half of
         // navigation does is open windows — and creating a window belongs to the main thread on every platform.

@@ -40,8 +40,8 @@ final class DeviceImages implements AutoCloseable {
 
     private final VulkanDevice device;
     private final AtlasTexture placeholder;
-    private final ComposedShader fragment;
-    private final LookTable looks;
+    private ComposedShader fragment;
+    private LookTable looks;
     private final Map<Pixels, AtlasTexture> uploaded = new HashMap<>();
     private final Map<Feed, Fed> feeds = new HashMap<>();
     private final Runnable wake;
@@ -103,6 +103,19 @@ final class DeviceImages implements AutoCloseable {
      */
     LookTable looks() {
         return looks;
+    }
+
+    /**
+     * Draw from now on with {@code shader}, lowered as {@code fragment}: a theme whose code differs (runtime-themes.md
+     * R4). The look table is made again for it, since a new manifest renumbers the shadelets; looks are keyed by value,
+     * so every look a canvas draws next is written into it again as it is first drawn, and the slots of the paint table
+     * with them. Each window then builds its pipeline from {@link #fragment()} and points its canvas at
+     * {@link #looks()}. Main thread.
+     */
+    void recompose(CanvasShader.Composed shader, ComposedShader fragment) {
+        LookTable table = CoreLooks.table(shader.composition());
+        this.fragment = fragment;
+        this.looks = table;
     }
 
     /**

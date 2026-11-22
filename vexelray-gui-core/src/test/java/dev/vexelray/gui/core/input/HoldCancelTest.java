@@ -234,6 +234,7 @@ class HoldCancelTest {
         down(Key.SPACE, 0);
         now = 15;
         d.cancelHold(TALK);
+        d.dispatch(root);   // it lands before the next frame's input
         assertEquals(Hold.End.CANCELLED, d.hold(TALK).end());
         assertEquals(15, d.hold(TALK).heldNanos());
 
@@ -251,6 +252,7 @@ class HoldCancelTest {
         List<Hold> heard = new ArrayList<>();
         bus.subscribe(Hold.HELD, heard::add);
         d.cancelHold(TALK);
+        d.dispatch(root);   // it lands before the next frame's input
         assertEquals(Hold.idle(TALK), d.hold(TALK));
         assertEquals(List.of(), heard);
     }

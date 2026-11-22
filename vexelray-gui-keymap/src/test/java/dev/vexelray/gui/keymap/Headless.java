@@ -128,6 +128,25 @@ final class Headless implements AutoCloseable {
         return n == null ? null : n.textString();
     }
 
+    /** The text of every node in the last frame whose role is {@code role}, in tree order. */
+    List<String> textsWithRole(String role) {
+        List<String> out = new java.util.ArrayList<>();
+        collect(last, role, out);
+        return out;
+    }
+
+    private static void collect(RetainedNode n, String role, List<String> out) {
+        if (n == null) {
+            return;
+        }
+        if (role.equals(n.role())) {
+            out.add(n.textString());
+        }
+        for (RetainedNode c : n.children) {
+            collect(c, role, out);
+        }
+    }
+
     private static RetainedNode find(RetainedNode n, long id) {
         if (n == null || n.id == id) {
             return n;

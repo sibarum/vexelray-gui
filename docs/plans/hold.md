@@ -1,13 +1,14 @@
 # Hold: a command that lasts as long as something is held down
 
-Status: **Proposed 2026-11-21; steps 0 to 5 done the same day** (tactroller `a997c02`: a key release says why it
+Status: **Proposed 2026-11-21; steps 0 to 6 done the same day** (tactroller `a997c02`: a key release says why it
 happened, §2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does. Step 1: `Hold`
 and `Holds` in `core.input`, held by `HoldsTest`. Step 2: `Seams.claimHold`, the key latch and `HELD` published, held
 by `HoldClaimTest`; an `UNWOUND` release already cancels, as it is the release route. Step 3: Escape, the focus edge,
 the holding node disabled, hidden or removed, the window closing, and `Seams.cancelHold` for a paused keymap, held by
 `HoldCancelTest`. Step 4: `Seams.holdOnPress`, a node that holds exactly while it looks pressed, held by
 `HoldPointerTest`. Step 5: `Button.holds(name)`, held by `ButtonHoldTest`; `HELD` is heard by key, not by address.
-No application uses it yet). The keymap (`-keymap`) and the read model are what is left.
+Step 6: `Keymap.hold`, held by `KeymapHoldTest`. No application uses it yet). The read model and a demo chapter are
+what is left.
 
 ## 1. The problem
 
@@ -209,16 +210,18 @@ It sends nothing on its own: its state is published on `Hold.HELD` keyed by `gui
 reads it like any other state, by key (`gui.mailbox(Hold.HELD, h -> ..., 1, Set.of(address))`), and a view reads it in
 `@Draw`. A hold is heard by key rather than by address because many parts hear it and none owns it, as
 `History.STATUS` is: an address answers to one mailbox, and a button and a view hearing one hold would be two (found
-in step 5). No function
-of an application's is handed to the GUI, which keeps the application boundary (seams.md) where it is.
+in step 5). No function of an application's is handed to the GUI, which keeps the application boundary (seams.md)
+where it is. `keys.action("view.pan-left").within(...)` narrows it as any action, and `new Button(gui, "◀").holds(pan)`
+makes a button a holder of the same hold.
 
 - **Places, the invariant and taking chords are unchanged.** A hold claims its chords as a command does, ranked by
   scope, and within one place a chord belongs to one action of either kind.
 - **Only keys hold.** A touchpad swipe or tap is over the moment it is recognised, so a hold refuses a `Gesture` as a
   default when declared, the editor records none for it, and one read from a file is dropped as a file's unknown
   entries are, kept for writing back.
-- **The palette offers no holds**, and a menu line cannot be one: neither has a release. `Ref.tap()` gives code that
-  needs it one start and an immediate release, which is what a test or an `ottermate` script without `keydown` uses.
+- **The palette offers no holds**, and a menu line cannot be one: neither has a release. `Ref.tap()` was to give code
+  that needs it one start and an immediate release; it is not built (step 6), since `ottermate` has `keydown`/`keyup`
+  and a test presses the key, and a `Ref` is a name with no tree to tap in.
 - The editor shows a hold's chips as it shows any action's, with a small held mark on the row so a person knows the
   key is meant to be kept down.
 
@@ -288,6 +291,15 @@ is driven with no new verb. The semantic read model adds `held` to a holding nod
    **Found:** `Hold` was `Addressed`, and an address answers to one mailbox, so the button and a view hearing one hold
    were refused. `HELD` is now keyed and heard with a key filter, as `History.STATUS` is (§6.1).
 6. **`Keymap.hold`.** Declaration, storage (no format change), gesture refusal, palette exclusion, the editor's held
-   mark.
+   mark. **Done:** `KeymapHoldTest`. A hold is an `Action` of its own kind (`Action.holds()`), so listing, storing,
+   binding and the one-chord-per-place invariant are the commands' code, unchanged; the action itself decides how its
+   chord is claimed (a command, or `claimHold` at `gui.address(id)` in each tree) and whether a trigger reaches it.
+   `keys.hold(...)` returns a `Hold.Ref` (core, a name), which `Button.holds(Hold.Ref)` takes, since the widget library
+   cannot see the keymap; `keys.action(id).within(...)` narrows a hold as any action. The defaults are typed
+   `Shortcut...`, so a gesture default is refused at compile time; a gesture in a file or a bind is kept and filtered
+   where the chords are derived, and the editor's recorder refuses one for a hold and stays armed. Pausing cancels
+   every hold through `Seams.cancelHold`, which now queues from any thread and lands before the next frame's input,
+   because `paused` is called from anywhere. The editor's mark is a word, "hold", in a column every row reserves once
+   any action is a hold. `Ref.tap()` is not built (§6.1).
 7. **Read model and a demo chapter.** `held` in the semantic snapshot; a chapter with a jog button bound to a key, a
    push-to-talk chip and a stepping spinner, so all three consumer shapes are seen side by side.

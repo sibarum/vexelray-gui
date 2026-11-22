@@ -136,7 +136,7 @@ this repo's own modules.
 | --- | --- | --- | --- | --- |
 | `Gui` (and the type) | 44 | 45 | 21 | 1 |
 | `TitleBar` (and the type) | 9 | 11 | 0 | 0 |
-| `Keymap` (and the type) | 6 | 17 | 0 | 0 |
+| `Keymap` (and the type) | 6 | 18 | 0 | 0 |
 | `Settings` (and the type) | 17 | 1 | 0 | 0 |
 
 ### Gui
@@ -270,6 +270,7 @@ this repo's own modules.
 | `Keymap(Gui)` | FROZEN | vex-suite-common · framework: shell |
 | `action(String, String, Trigger...)` | FROZEN | template, Pix, calculator-vexel-demo, mainframe, phasearray, text-editor-vexel-demo, vex-4mat, vex-suite-common, vexelray-inspector, vexelray-maistro, vexplore · framework: shell; vexelray-codec |
 | `action(String)` | FROZEN | template (tests), mainframe (tests), vex-4mat (tests) |
+| `hold(String, String, Shortcut...)` | EXPERIMENTAL | nothing yet (hold.md step 6) |
 | `actions()` | EXPERIMENTAL | no application · framework: shell (`KeyBindings`); vexelray-gui: keymap |
 | `attach(Gui)` | EXPERIMENTAL | no application · vexelray-gui: keymap |
 | `paused(boolean)` | FROZEN | mainframe |

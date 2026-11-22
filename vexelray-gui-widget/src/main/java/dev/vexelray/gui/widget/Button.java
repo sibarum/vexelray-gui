@@ -269,7 +269,8 @@ public final class Button {
     }
 
     /**
-     * Make this a holding button, a holder of the hold this tree calls {@code name} ({@link Gui#address}): it holds
+     * Make this a holding button, a holder of {@code hold}, which a keymap declared with its chords, so the button and
+     * the chords hold one hold, at this tree's {@code gui.address(hold.name())} ({@link Gui#address}): it holds
      * while the left button is down on it and it looks pressed, and while Space or Enter is down with it focused, each
      * from its press with no delay (docs/plans/hold.md §6.2). Its state is on {@link Hold#HELD} at that address, which a
      * view reads by key ({@code gui.mailbox(Hold.HELD, h -> ..., 1, Set.of(gui.address("talk")))}) or draws from.
@@ -286,6 +287,11 @@ public final class Button {
      *
      * Call again to hold another; a button that holds stays one. On the GUI thread, where the button was built.
      */
+    public Button holds(Hold.Ref hold) {
+        return holds(hold.name());
+    }
+
+    /** As {@link #holds(Hold.Ref)}, for a hold with no keymap action: the hold this tree calls {@code name}. */
     public Button holds(String name) {
         String address = gui.address(java.util.Objects.requireNonNull(name, "name"));
         if (address.equals(holds)) {

@@ -371,7 +371,8 @@ public abstract class Seams {
      * End the hold at {@code address} now, cancelled, every holder at once: for a widget that knows the hold must stop
      * although nobody let go, such as a key map paused so that its chords reach whatever has the keyboard. Unlike
      * {@link Gui#releaseClaim}, which lets a latched key finish its hold, the keys holding it are let go of here, and
-     * their releases end nothing. Nothing if it is not held (hold.md §5).
+     * their releases end nothing. Nothing if it is not held (hold.md §5). From any thread: it lands before the next
+     * frame's input.
      */
     public abstract Seams cancelHold(String address);
 

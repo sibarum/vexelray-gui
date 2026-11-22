@@ -423,7 +423,7 @@ public final class CommandPalette implements AutoCloseable {
         SemanticSnapshot snapshot = gui.semanticSnapshot();
         List<Entry> out = new ArrayList<>();
         for (Action a : keymap.actions()) {
-            if (a == opener || !a.handled() || !reaches(a.context(), snapshot)) {
+            if (a == opener || !a.handled() || a.holds() || !reaches(a.context(), snapshot)) {   // a hold has no release here
                 continue;
             }
             List<Trigger> chords = a.chords();

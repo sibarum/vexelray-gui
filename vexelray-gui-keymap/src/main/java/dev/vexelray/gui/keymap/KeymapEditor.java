@@ -239,9 +239,11 @@ public final class KeymapEditor implements AutoCloseable {
         chips.clear();
         capture = null;
         cancel.enabled(!keymap.overrides().value().equals(opened));
+        // A column for the held mark on every row once any action is a hold, so the chips line up either way.
+        boolean anyHold = keymap.actions().stream().anyMatch(Action::holds);
         for (Action a : keymap.actions()) {
             if (matches(a)) {
-                rows.add(row(a));
+                rows.add(row(a, anyHold));
             }
         }
         if (rows.isEmpty()) {
@@ -288,7 +290,7 @@ public final class KeymapEditor implements AutoCloseable {
         return false;
     }
 
-    private Node row(Action a) {
+    private Node row(Action a, boolean markColumn) {
         // The column is fixed so the chips line up; a name wider than it is cut at the column's edge and shown
         // whole while the pointer is on it, over the chips, which stay where they are and stay hittable.
         Node label = gui.text(a.label()).role("keymap-label").wordWrap(false)
@@ -315,7 +317,18 @@ public final class KeymapEditor implements AutoCloseable {
         }));
         return gui.row().role("keymap-row").width(Length.FILL).alignItems(AlignItems.CENTER)
                 .gap(Length.rem(0.5f)).padding(Density.SMALL, ROW_PAD_X)
-                .children(name, chords, reset.node());
+                .children(markColumn ? new Node[] {name, heldMark(a), chords, reset.node()}
+                        : new Node[] {name, chords, reset.node()});
+    }
+
+    /**
+     * The held mark: on a hold's row, a small word saying its key is meant to be kept down; on any other row, the same
+     * room left empty, so the chips of every row start in one column.
+     */
+    private Node heldMark(Action a) {
+        Node mark = gui.text(a.holds() ? "hold" : "").role("keymap-held").wordWrap(false)
+                .textSize(Type.BODY.times(0.6875f)).textColor(Role.DIM).width(Length.rem(2.5f));
+        return mark;
     }
 
     private Node slot(Slot s, Trigger chord) {
@@ -382,6 +395,13 @@ public final class KeymapEditor implements AutoCloseable {
             return;
         }
         Action a = s.action();
+        if (!a.reachedBy(chord)) {
+            // A gesture on a hold: over the moment it is recognised, so it has no release to end the hold with. The
+            // recorder stays armed for a key.
+            record(s);
+            say(a.label() + " is held, and a gesture cannot be held: press a key for it. Esc cancels.");
+            return;
+        }
         List<Trigger> next = new ArrayList<>(a.chords());
         if (s.index() >= 0 && s.index() < next.size()) {
             next.set(s.index(), chord);

@@ -3,7 +3,9 @@ package dev.vexelray.gui.keymap;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.input.ClaimScope;
+import dev.vexelray.gui.core.input.Shortcut;
 import dev.vexelray.gui.core.input.Trigger;
+import dev.vexelray.gui.core.spi.Seams;
 
 import java.util.List;
 
@@ -20,6 +22,10 @@ import java.util.List;
  * on the node at the scope given, so it outranks and is outranked exactly as the node's own claims are. Two
  * actions in one place never share a chord ({@link Keymap#bind}); in different places they may, and the narrower
  * one wins while it applies, as every claim does.
+ *
+ * <p><b>A hold is an action of its own kind</b> ({@link Keymap#hold}): its chords hold a hold from their press to their
+ * own release, and it sends nothing; its state is on {@code Hold.HELD} (docs/plans/hold.md §6.1). It shares places,
+ * the invariant and the stored file with every other action; only keys reach it, and the palette does not offer it.
  */
 public final class Action {
 
@@ -27,14 +33,17 @@ public final class Action {
     private final String id;
     private final String label;
     private final List<Trigger> defaults;
+    /** Whether this is a hold: its chords hold a hold rather than run a command. */
+    private final boolean hold;
     private volatile Runnable handler;
     private volatile Keymap.Context context = Keymap.Context.APPLICATION;
 
-    Action(Keymap keymap, String id, String label, List<Trigger> defaults) {
+    Action(Keymap keymap, String id, String label, List<Trigger> defaults, boolean hold) {
         this.keymap = keymap;
         this.id = id;
         this.label = label;
         this.defaults = defaults;
+        this.hold = hold;
     }
 
     /** The stable name, the one a settings file stores. */
@@ -63,10 +72,20 @@ public final class Action {
     }
 
     /**
+     * Whether this is a hold ({@link Keymap#hold}): its chords are meant to be kept down, and it sends nothing. An editor
+     * marks its row so; the palette, which has no release, leaves it out.
+     */
+    public boolean holds() {
+        return hold;
+    }
+
+    /**
      * What it does, as a message: pressing one of its chords sends {@code message} through {@code to}. The form for an
      * application's actions (vexelray-framework's {@code docs/threading.md}, T7.5): the chords are declared, the
      * dispatcher decides who a chord reaches, and what leaves is the message. Until an action says what it does its
      * chords are not claimed at all, so a declared but unimplemented action never swallows a key.
+     *
+     * @throws IllegalStateException on a hold, which sends nothing: its state is on {@code Hold.HELD}
      */
     public <T> Action sends(sibarum.atchung.Sender<T> to, T message) {
         java.util.Objects.requireNonNull(to, "to");
@@ -80,6 +99,10 @@ public final class Action {
      * chords are not claimed at all, so a declared but unimplemented action never swallows a key.
      */
     Action on(Runnable handler) {
+        if (hold) {
+            throw new IllegalStateException("'" + id + "' is a hold: it sends nothing, and its state is heard on "
+                    + "Hold.HELD at gui.address(\"" + id + "\")");
+        }
         this.handler = handler;
         keymap.sync();
         return this;
@@ -98,7 +121,10 @@ public final class Action {
         return this;
     }
 
-    /** Run the handler now, as its chord would — for the menu item or button that does the same thing. */
+    /**
+     * Run the handler now, as its chord would — for the menu item or button that does the same thing. A hold has none,
+     * and this does nothing for one: a hold is held, and a button holds it with {@code Button.holds}.
+     */
     public void run() {
         Runnable h = handler;
         if (h != null) {
@@ -106,8 +132,33 @@ public final class Action {
         }
     }
 
+    /** Whether its chords are claimed: a command once it has a handler, a hold from the start, as it needs none. */
     boolean handled() {
-        return handler != null;
+        return hold || handler != null;
+    }
+
+    /**
+     * Whether {@code chord} can reach this action: any trigger reaches a command, and only a key reaches a hold. A
+     * touchpad gesture is over the moment it is recognised, so it has no release to end a hold with.
+     */
+    boolean reachedBy(Trigger chord) {
+        return !hold || chord instanceof Shortcut;
+    }
+
+    /** Claim {@code chord} for this action on {@code node} in {@code gui}: a command, or a holder of its hold. */
+    void claim(Gui gui, Node node, ClaimScope scope, Trigger chord) {
+        if (hold) {
+            Seams.of(gui).claimHold(node, (Shortcut) chord, scope, gui.address(id));   // reachedBy kept it a key
+        } else {
+            Seams.of(gui).claim(node, chord, scope, this::run);
+        }
+    }
+
+    /** End this hold for the person in {@code gui}, wherever it is held there: the keymap was paused. */
+    void cancel(Gui gui) {
+        if (hold) {
+            Seams.of(gui).cancelHold(gui.address(id));
+        }
     }
 
     Keymap.Context context() {

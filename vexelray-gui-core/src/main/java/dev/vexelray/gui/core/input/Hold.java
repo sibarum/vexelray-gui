@@ -76,6 +76,18 @@ public record Hold(String address, long starts, long heldNanos, boolean down, lo
     }
 
     /**
+     * A hold by name, as a keymap declares one ({@code keys.hold("view.pan-left", ...)}): what a button that holds the
+     * same hold is handed, so the chord and the button are holders of one hold. The name is a tree's widget name; in
+     * each tree the hold is at that tree's {@code gui.address(name)}, as a keymap's actions apply in every window it is
+     * attached to.
+     */
+    public record Ref(String name) {
+        public Ref {
+            Objects.requireNonNull(name, "name");
+        }
+    }
+
+    /**
      * What is holding a hold: the pointer on a node, or a key. One hold may have several at once, and is {@link #down}
      * while any does. Compared by identity of what holds, never switched over.
      */

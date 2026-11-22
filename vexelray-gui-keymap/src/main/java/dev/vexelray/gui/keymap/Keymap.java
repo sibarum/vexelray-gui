@@ -8,6 +8,7 @@ import dev.vexelray.gui.core.app.Settings;
 import dev.vexelray.gui.core.input.ClaimScope;
 import dev.vexelray.gui.core.input.Commands;
 import dev.vexelray.gui.core.input.Gesture;
+import dev.vexelray.gui.core.input.Hold;
 import dev.vexelray.gui.core.input.Shortcut;
 import dev.vexelray.gui.core.input.Trigger;
 import sibarum.atchung.Committer;
@@ -148,6 +149,31 @@ public final class Keymap {
      */
     @Stability(FROZEN)
     public synchronized Action action(String id, String label, Trigger... defaults) {
+        return declare(id, label, List.of(defaults), false);
+    }
+
+    /**
+     * Declare a hold: an action whose chords hold a hold from their press to their own release, rather than run a
+     * command (docs/plans/hold.md §6.1). It sends nothing; its state is published on {@code Hold.HELD} at each attached
+     * tree's {@code gui.address(id)}, which logic hears by key and a view reads in {@code @Draw}, so no function of an
+     * application's is handed to the GUI. A button holds the same hold with {@code Button.holds(ref)}.
+     *
+     * <p>Everything else is an action's: it is listed, stored and rebound as one, takes and gives up chords in its place
+     * by the same invariant, and {@code action(id).within(...)} narrows where it applies. Only keys reach it, which is why
+     * its defaults are {@link Shortcut}s: a touchpad gesture has no release. One read from a file, or recorded, is kept
+     * for writing back and reaches nothing. Pausing the keymap cancels every hold it holds, as well as letting go of its
+     * chords.
+     *
+     * @throws IllegalArgumentException if the id is taken or is not dotted words ({@code [A-Za-z0-9._-]})
+     * @throws IllegalStateException    if an application-wide action already defaults to one of these chords
+     */
+    @Stability(EXPERIMENTAL)
+    public synchronized Hold.Ref hold(String id, String label, Shortcut... defaults) {
+        declare(id, label, List.of(defaults), true);
+        return new Hold.Ref(id);
+    }
+
+    private Action declare(String id, String label, List<? extends Trigger> defaults, boolean hold) {
         if (!validId(id)) {
             throw new IllegalArgumentException("an action id is dotted words ([A-Za-z0-9._-]+); got '" + id + "'");
         }
@@ -155,7 +181,7 @@ public final class Keymap {
             throw new IllegalArgumentException("action '" + id + "' is already declared");
         }
         Action a = new Action(this, id, label == null || label.isBlank() ? id : label,
-                List.copyOf(new LinkedHashSet<>(List.of(defaults))));
+                List.copyOf(new LinkedHashSet<Trigger>(defaults)), hold);
         refuseSharedDefaults(a, Context.APPLICATION);
         actions.add(a);
         byId.put(id, a);
@@ -198,12 +224,25 @@ public final class Keymap {
      * Let go of every chord while {@code on}, so each reaches whatever has the keyboard as if no action held it — a
      * terminal passing every key to its shell, say. Nothing is unbound: the chords are the same when it resumes,
      * and nothing is saved. A key map starts resumed.
+     *
+     * <p>Pausing also cancels every {@link #hold} in progress: letting go of a hold's chord alone leaves a key already
+     * down to finish its hold, as a rebind does, and a pause means "stop", not "this chord means something else now".
      */
     @Stability(FROZEN)
     public synchronized Keymap paused(boolean on) {
         if (paused != on) {
             paused = on;
             sync();
+            if (on) {
+                for (Action a : actions) {
+                    Context c = a.context();
+                    if (c.equals(Context.APPLICATION)) {
+                        anchors.keySet().forEach(a::cancel);
+                    } else {
+                        a.cancel(c.gui());
+                    }
+                }
+            }
         }
         return this;
     }
@@ -274,8 +313,9 @@ public final class Keymap {
         Map<Action, List<Trigger>> out = new IdentityHashMap<>();
         for (Action a : actions) {
             if (o.has(a.id())) {
+                // What cannot reach it (a gesture on a hold) is stored, for writing back, and takes nothing here.
                 Set<Trigger> place = taken.computeIfAbsent(a.context(), c -> new HashSet<>());
-                out.put(a, o.get(a.id()).stream().filter(place::add).toList());
+                out.put(a, o.get(a.id()).stream().filter(a::reachedBy).filter(place::add).toList());
             }
         }
         for (Action a : actions) {
@@ -451,7 +491,7 @@ public final class Keymap {
         }
         for (Claimed w : want) {
             if (!claimed.contains(w)) {
-                Seams.of(w.gui()).claim(w.node(), w.chord(), w.scope(), w.action()::run);
+                w.action().claim(w.gui(), w.node(), w.scope(), w.chord());
             }
         }
         claimed = want;

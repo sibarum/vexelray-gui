@@ -283,6 +283,8 @@ public final class InputDispatcher {
     }
 
     private final Map<Long, PointerHold> pointerHolds = new ConcurrentHashMap<>();
+    /** Holds asked to be cancelled from any thread ({@link #cancelHold(String)}), landed at the next dispatch. */
+    private final java.util.Queue<String> cancelsAsked = new java.util.concurrent.ConcurrentLinkedQueue<>();
     /** The time of the input edge being handled, while {@link #inEdge}: what a pointer holder begins and ends at. */
     private long edgeNanos;
     private boolean inEdge;
@@ -1135,9 +1137,19 @@ public final class InputDispatcher {
      * End the hold at {@code address} now, {@link Hold.End#CANCELLED}, every holder at once (hold.md §5): for what knows
      * the hold must stop although nobody let go, such as a key map paused so its chords reach whatever has the keyboard.
      * The keys that held it are unlatched, so their releases, when they come, are nobody's. Nothing if it is not held.
+     *
+     * <p>From any thread: it lands at the start of the next dispatch, before that frame's input, so a key released in
+     * the same frame ends nothing more.
      */
     public void cancelHold(String address) {
-        cancelHold(address, holdNanos.getAsLong());
+        cancelsAsked.add(Objects.requireNonNull(address, "address"));
+    }
+
+    /** What {@link #cancelHold(String)} was asked, from any thread, landed before the frame's input. */
+    private void cancelAskedHolds() {
+        for (String address; (address = cancelsAsked.poll()) != null; ) {
+            cancelHold(address, holdNanos.getAsLong());
+        }
     }
 
     private void cancelHold(String address, long nanos) {
@@ -1562,6 +1574,7 @@ public final class InputDispatcher {
         dropDisabledFocus();
         handOnHiddenFocus();
         cancelClosedHolds();
+        cancelAskedHolds();
         // What the last frame held back behind a chord's message goes first, in the order it arrived, and ahead of
         // anything newer: by now whoever heard the message has acted on it (see holdRest).
         keysThisFrame = 0;

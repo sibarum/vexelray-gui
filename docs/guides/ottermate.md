@@ -765,6 +765,11 @@ lets them end the run. When they do, the run prints `vexelray: STOPPED BY USER: 
 from the session that started it is refused until they write to it. That is not a crash to retry around: stop and
 talk to them.
 
+A run with **no automation command for three minutes** ends itself, warning from the icon 30 s before. It prints
+`vexelray: IDLE EXIT: ...` and exits 0, and nothing is refused afterwards: nobody stopped it, it was forgotten. Relaunch
+it to go on. A command still running (an `await`) or an attached Inspector keeps it going; `-Dvexelray.background.idle=10m`
+(or `0`) changes the limit for a run meant to sit. See [background-runs.md](../plans/background-runs.md#a-run-nobody-drives-ends-itself-2026-11-21).
+
 The same menu's first entry is **Check-in** ([check-in.md](../plans/check-in.md)). It does not end anything: the
 person takes the hand, the window appears for them, and the agent's driving commands and `settle` wait, answering
 `pending the person holds the hand (since +41.0s)`. `ottermate` asks a `pending` reply again until its `--timeout`,

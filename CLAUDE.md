@@ -63,7 +63,8 @@ the engine's `Surface`, and renders as enclosure boxes for the reasons in
   [docs/plans/background-runs.md](docs/plans/background-runs.md)). Verbs and `shot` work as in a visible run. Never
   set `VEXELRAY_FOREGROUND` or clear those variables unless the person asked to watch; a hook will ask them. The run's
   notification-area icon has **Exit Program**; `STOPPED BY USER` in a log or a refused tool call means the person
-  ended it on purpose: stop and talk to them, never relaunch around it.
+  ended it on purpose: stop and talk to them, never relaunch around it. `IDLE EXIT` is different: the run had no
+  automation command for three minutes and ended itself (nobody stopped it); relaunch it if you still need it.
 - **Vulkan, the window and present stay on the main thread.** Startup latency is fixed cosmetically, never by
   moving them.
 - **All input arrives through tactroller, on the bus.** Adding a device-event path that bypasses it is a bug

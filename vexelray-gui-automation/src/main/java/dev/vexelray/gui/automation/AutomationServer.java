@@ -663,8 +663,20 @@ public final class AutomationServer implements AutoCloseable {
         }
     }
 
-    /** Answer one command line, inside its cause. False when the connection is done: its reader went away mid-stream. */
+    /**
+     * Answer one command line, inside its cause. False when the connection is done: its reader went away mid-stream.
+     *
+     * <p>A command is what tells a background run someone is driving it, and one still running (an {@code await}, a
+     * stream) holds it awake, so a run is never ended for being idle in the middle of answering (vexelray-os's
+     * {@code BackgroundRun.IDLE_LIMIT}). Nothing, in a run that is not a background one.
+     */
     private boolean command(Connection c, String line, BufferedReader in, PrintWriter out) throws IOException {
+        try (dev.vexelray.os.BackgroundRun.Held awake = dev.vexelray.os.BackgroundRun.hold()) {
+            return answerCommand(c, line, in, out);
+        }
+    }
+
+    private boolean answerCommand(Connection c, String line, BufferedReader in, PrintWriter out) throws IOException {
         // The agent's own commands, in the same file and the same order as their effects — which is what
         // lets a run be read back without the conversation that produced it. The number says whose.
         mark("agent.command", c, line);

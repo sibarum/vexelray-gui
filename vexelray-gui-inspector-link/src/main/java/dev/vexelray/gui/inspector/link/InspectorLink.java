@@ -227,11 +227,26 @@ public final class InspectorLink implements AutoCloseable {
         }
     }
 
+    /**
+     * Each Inspector attached, holding a background run awake: someone is watching it, so it is not a run nobody drives
+     * (vexelray-os's {@code BackgroundRun.IDLE_LIMIT}). Released when the Inspector goes. Guarded by {@code this}.
+     */
+    private final java.util.Map<PeerId, dev.vexelray.os.BackgroundRun.Held> watching = new java.util.HashMap<>();
+
     private void peer(PeerId peer, boolean connected) {
         AutomationServer server;
+        dev.vexelray.os.BackgroundRun.Held released = null;
         synchronized (this) {
             boolean changed = connected ? peers.add(peer) : peers.remove(peer);
             server = changed ? countedIn : null;
+            if (changed && connected) {
+                watching.put(peer, dev.vexelray.os.BackgroundRun.hold());
+            } else if (changed) {
+                released = watching.remove(peer);
+            }
+        }
+        if (released != null) {
+            released.close();
         }
         if (server != null) {
             server.linked(Capability.DIAGNOSTICS, connected);

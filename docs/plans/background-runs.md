@@ -86,6 +86,29 @@ The icon is put back if Explorer restarts (`TaskbarCreated`). A run that is kill
 icon until the pointer passes over it, which is the shell's behaviour for every program and not one this can
 change.
 
+### A run nobody drives ends itself (2026-11-21)
+
+An agent that starts a run with `mvn exec:exec` and then stops (its shell ends, its turn is over, it forgets) leaves
+the process going: Windows does not end a child when its parent shell goes, and `ottermate --launch` is the only way
+of starting a run that also stops it. On 2026-11-21 two such runs were in the taskbar, one three days old and still
+drawing. So a background run now ends itself after **three minutes** with nothing happening (`BackgroundRun.IDLE_LIMIT`,
+vexelray-os, started by the platform when it shows the icon, so no application wires it):
+
+- **What counts as something happening:** an automation command (each one, and one still running such as an `await`
+  holds the run awake until it answers), an Inspector attached (held for as long as it is), a window opening, and the
+  person opening the icon's menu. A run the person has checked in to is theirs and never ends for being idle.
+- **Warned first:** 30 s before the end, the icon says so in a notification. Clicking it, or the menu's **Keep running
+  while idle**, keeps the run; from then on only **Exit Program** ends it.
+- **Said plainly:** stderr gets `vexelray: IDLE EXIT: <app> (pid …) ended itself after 3 min 0 s with no automation
+  command … Not a crash, and not the user`, and the run exits 0. It leaves **no** stopped-by-user note: nobody asked
+  for this end, so nothing pauses the agent. Relaunch the run to go on.
+- **Changed with** `-Dvexelray.background.idle=` (`5m`, `90s`, `0` or `off` for never), for a run meant to sit (a
+  soak). A value that does not parse keeps three minutes, so a typo cannot keep a run alive for ever.
+
+Witnessed 2026-11-21: the calculator under `mvn exec:exec` with a 20 s limit, one `settle` at 14 s, ended itself at
+35 s with the line above. Not witnessed: the warning's notification on screen, and the Linux tray, whose menu is built
+once, so **Keep running while idle** stays listed there after it is chosen (choosing it again does nothing).
+
 ## The problem
 
 An agent verifying a change runs `ottermate --launch <app>`. The application opens a real window on the user's

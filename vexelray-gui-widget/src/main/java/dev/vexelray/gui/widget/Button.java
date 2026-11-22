@@ -8,6 +8,7 @@ import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.input.ClaimScope;
 import dev.vexelray.gui.core.input.ClickEvent;
 import dev.vexelray.gui.core.input.CursorShape;
+import dev.vexelray.gui.core.input.Hold;
 import dev.vexelray.gui.core.input.InteractionState;
 import dev.vexelray.gui.core.input.Menu;
 import dev.vexelray.gui.core.input.Shortcut;
@@ -58,6 +59,11 @@ import java.util.function.Consumer;
  *
  * <p><b>A menu button</b> ({@link #menu}) drops a declared menu instead: <em>Open with</em>, <em>Sort by</em>, an
  * overflow. Each line sends what it was declared with, as a context menu's does.
+ *
+ * <p><b>A holding button</b> ({@link #holds}) does its thing for as long as it is held instead of once: jog, pan,
+ * push to talk. It publishes no {@link #PRESSED}; its hold is the message, on {@link Hold#HELD}, and the button looks
+ * held while any holder holds it, so a chord bound to the same hold lights the button on screen (docs/plans/hold.md
+ * §6.2).
  */
 public final class Button {
 
@@ -119,6 +125,13 @@ public final class Button {
     private volatile Role inkRole = Role.INK;
     /** How much of the label's colour a ripple starts at: enough to see, little enough to read the label through. */
     private static final float RIPPLE_STRENGTH = 0.22f;
+    /** How strong the ring a cancelled hold plays is: it is read once, as "that ended without you", not as a fault. */
+    private static final float CANCEL_STRENGTH = 0.6f;
+    /** The hold this button is a holder of, or null for a button that presses once. GUI thread. */
+    private volatile String holds;
+    /** Its state as last heard, which a new one is told apart from: a start, an end, how it ended. */
+    private volatile Hold heardHold;
+    private sibarum.atchung.Subscription holdSub;
 
     // What is the button's own rather than the theme's (docs/reference/theming.md, "what stays a literal"): its sides,
     // wider than any padding step, so the words sit in a chip and not a box; and the count badge, which is a pill (its
@@ -153,6 +166,9 @@ public final class Button {
         gui.focusable(node, true);
         gui.cursor(node, CursorShape.POINTER);
         Seams.of(gui).onClick(node, (ClickEvent e) -> {
+            if (holds != null) {
+                return;   // a holding button's press is its hold, which has already begun and ended by now
+            }
             NodeLayout at = node.layout();
             if (at.present()) {
                 inkFrom(e.x() - at.rect().x(), e.y() - at.rect().y());
@@ -252,6 +268,80 @@ public final class Button {
         return this;
     }
 
+    /**
+     * Make this a holding button, a holder of the hold this tree calls {@code name} ({@link Gui#address}): it holds
+     * while the left button is down on it and it looks pressed, and while Space or Enter is down with it focused, each
+     * from its press with no delay (docs/plans/hold.md §6.2). Its state is on {@link Hold#HELD} at that address, which a
+     * view reads by key ({@code gui.mailbox(Hold.HELD, h -> ..., 1, Set.of(gui.address("talk")))}) or draws from.
+     *
+     * <ul>
+     *   <li>It publishes no {@link #PRESSED}: a button does a thing once or does it while held, and a press that also
+     *       clicked would run the command twice. A holding button is not a chip or a menu button either.</li>
+     *   <li>It looks held while the hold is down from <em>any</em> holder, so a chord bound to the same hold lights it:
+     *       the look follows the command, which is how a person learns the key from the button.</li>
+     *   <li>With {@link #ripple}, it ripples once at each start and nothing during, and plays a ring of its own when a
+     *       hold ends cancelled (Escape, focus lost, the button disabled), so a hold the person did not end is seen to
+     *       have ended. A released one just comes back to rest: the person's own hand already said so.</li>
+     * </ul>
+     *
+     * Call again to hold another; a button that holds stays one. On the GUI thread, where the button was built.
+     */
+    public Button holds(String name) {
+        String address = gui.address(java.util.Objects.requireNonNull(name, "name"));
+        if (address.equals(holds)) {
+            return this;
+        }
+        Seams seams = Seams.of(gui);
+        seams.holdOnPress(node, address);
+        seams.claimHold(node, ENTER, ClaimScope.FOCUSED, address);
+        seams.claimHold(node, SPACE, ClaimScope.FOCUSED, address);
+        sibarum.atchung.Subscription next = gui.mailbox(Hold.HELD, this::heard, 1, java.util.Set.of(address));
+        if (holdSub != null) {
+            holdSub.close();
+        }
+        holdSub = next;
+        heardHold = Hold.idle(address);
+        holds = address;
+        paint();
+        return this;
+    }
+
+    /** The address of the hold this button holds, or null for a button that presses once. */
+    public String holdAddress() {
+        return holds;
+    }
+
+    /** Whether this button's hold is down now, from any holder: what it looks like. */
+    public boolean held() {
+        Hold h = heardHold;
+        return h != null && h.down();
+    }
+
+    /** A new state of the hold, in the frame: the look follows it, a start ripples, a cancel rings. */
+    private void heard(Hold h) {
+        Hold was = heardHold;
+        if (was == null || !h.address().equals(was.address())) {
+            return;   // a message for a hold this button has since stopped holding
+        }
+        heardHold = h;
+        boolean began = h.starts() > was.starts();
+        // A whole hold between two frames (a tap) is a start and an end in one message: both are shown.
+        boolean ended = !h.down() && (was.down() || began);
+        if (began) {
+            NodeLayout at = node.layout();
+            if (at.present()) {
+                inkFrom(at.rect().w() * 0.5f, at.rect().h() * 0.5f);
+            }
+        }
+        if (ended && h.end() == Hold.End.CANCELLED) {
+            Cues cues = ripples;
+            if (cues != null) {
+                cues.play(node, Cue.ring(inkRole.alpha(CANCEL_STRENGTH), 1));   // supersedes the start's ripple
+            }
+        }
+        paint();
+    }
+
     /** Make this a chip: a button that stays pressed, and says so on {@link #TOGGLED}. */
     public Button toggle(boolean toggle) {
         this.toggle = toggle;
@@ -341,7 +431,7 @@ public final class Button {
 
     /** A press: {@code at} is the click, or null for a key. */
     private void activate(ClickEvent at) {
-        if (!enabled) {
+        if (!enabled || holds != null) {
             return;
         }
         Menu drops = menu;
@@ -369,7 +459,8 @@ public final class Button {
     }
 
     private void paint() {
-        InteractionState s = enabled ? state : InteractionState.NORMAL;
+        // Held from any holder is the pressed look, whatever the pointer is doing: a key held across the room shows.
+        InteractionState s = !enabled ? InteractionState.NORMAL : held() ? InteractionState.PRESSED : state;
         Role fill;
         Role ink;
         Role edge;

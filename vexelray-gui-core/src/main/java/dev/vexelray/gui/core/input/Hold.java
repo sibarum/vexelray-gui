@@ -20,18 +20,29 @@ import java.util.Objects;
  * <p>Time is {@link System#nanoTime()}, from tactroller's capture stamps. It may be negative, so whether a hold is
  * open is {@link #down}, never a sentinel time.
  *
- * @param address   which hold: a keymap action's id, or a button's address
+ * @param address   which hold, as {@code Gui.address} writes it, tree and all: a keymap action's, or a button's name
  * @param starts    how many holds have begun, ever
  * @param heldNanos how long every <em>finished</em> hold lasted, in total
  * @param down      whether a hold is open now
  * @param downSince when the open hold began; meaningless while not {@code down}
  * @param end       how the last hold finished, or {@link End#NONE} before any has
  */
-public record Hold(String address, long starts, long heldNanos, boolean down, long downSince, End end)
-        implements Addressed {
+public record Hold(String address, long starts, long heldNanos, boolean down, long downSince, End end) {
 
-    /** Every hold's state, folded by address: a reader hears the last version of a frame, which loses nothing (above). */
-    public static final Topic<Hold> HELD = Addressed.state(Hold.class, Hold::address);
+    /**
+     * Every hold's state, folded by address and scoped by the address's tree: a reader hears the last version of a
+     * frame, which loses nothing (above).
+     *
+     * <p><b>Heard by key, by as many as like.</b> A hold is heard by the button that holds it, the view that acts on it
+     * and anything else that shows it, and none of them owns it, so a {@code Hold} is not {@link Addressed}: a widget's
+     * address answers to one mailbox, and the second hearer would be refused. It is heard with a key filter, as
+     * {@code History.STATUS} is:
+     * {@snippet :
+     * gui.mailbox(Hold.HELD, h -> talking = h.down(), 1, Set.of(gui.address("talk")));
+     * }
+     */
+    public static final Topic<Hold> HELD =
+            Topic.state(Hold.class, Hold::address).scoped(h -> Addressed.tree(h.address()));
 
     public Hold {
         Objects.requireNonNull(address, "address");

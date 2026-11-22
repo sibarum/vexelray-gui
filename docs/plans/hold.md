@@ -1,13 +1,13 @@
 # Hold: a command that lasts as long as something is held down
 
-Status: **Proposed 2026-11-21; steps 0 to 4 done the same day** (tactroller `a997c02`: a key release says why it
+Status: **Proposed 2026-11-21; steps 0 to 5 done the same day** (tactroller `a997c02`: a key release says why it
 happened, §2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does. Step 1: `Hold`
 and `Holds` in `core.input`, held by `HoldsTest`. Step 2: `Seams.claimHold`, the key latch and `HELD` published, held
 by `HoldClaimTest`; an `UNWOUND` release already cancels, as it is the release route. Step 3: Escape, the focus edge,
 the holding node disabled, hidden or removed, the window closing, and `Seams.cancelHold` for a paused keymap, held by
 `HoldCancelTest`. Step 4: `Seams.holdOnPress`, a node that holds exactly while it looks pressed, held by
-`HoldPointerTest`. Nothing uses it yet). The rest is in the dispatcher (`-core`), `Button` (`-widget`) and the keymap
-(`-keymap`).
+`HoldPointerTest`. Step 5: `Button.holds(name)`, held by `ButtonHoldTest`; `HELD` is heard by key, not by address.
+No application uses it yet). The keymap (`-keymap`) and the read model are what is left.
 
 ## 1. The problem
 
@@ -205,8 +205,11 @@ A hold is an action of its own kind, declared beside commands and stored in the 
 Hold.Ref pan = keys.hold("view.pan-left", "Pan left", Shortcut.of(Key.A), Shortcut.of(Key.LEFT));
 ```
 
-It sends nothing on its own: its state is published on `Hold.HELD` at the address `view.pan-left`, so logic reads it
-like any other state (`gui.mailbox(Hold.HELD, "view.pan-left", ...)`), and a view reads it in `@Draw`. No function
+It sends nothing on its own: its state is published on `Hold.HELD` keyed by `gui.address("view.pan-left")`, so logic
+reads it like any other state, by key (`gui.mailbox(Hold.HELD, h -> ..., 1, Set.of(address))`), and a view reads it in
+`@Draw`. A hold is heard by key rather than by address because many parts hear it and none owns it, as
+`History.STATUS` is: an address answers to one mailbox, and a button and a view hearing one hold would be two (found
+in step 5). No function
 of an application's is handed to the GUI, which keeps the application boundary (seams.md) where it is.
 
 - **Places, the invariant and taking chords are unchanged.** A hold claims its chords as a command does, ranked by
@@ -277,7 +280,13 @@ is driven with no new verb. The semantic read model adds `held` to a holding nod
    hover chains, so it cannot disagree with the look; each change is stamped with its edge's capture time. A press
    cancelled for the person (Escape, the node disabled or hidden) is spent: sliding off and back holds nothing more
    until the button comes up, because "not this one" outlasts a wobble of the hand.
-5. **`Button.holds`.** Space/Enter as hold claims, the held look from any holder, no `PRESSED`.
+5. **`Button.holds`.** Space/Enter as hold claims, the held look from any holder, no `PRESSED`. **Done:**
+   `Button.holds(name)` holds the tree's `gui.address(name)`; `Button.holds(Hold.Ref)` comes with step 6, which makes
+   the `Ref`. The button hears the hold in its mailbox like any other state, so the look follows `HELD` a frame on, and
+   a start or a cancel is told from the clock (`starts` grew, `down` fell), so a tap inside one frame still ripples. The
+   cancel cue is one ring pulse in the label's ink: "that ended without you", not the two pulses of a refusal.
+   **Found:** `Hold` was `Addressed`, and an address answers to one mailbox, so the button and a view hearing one hold
+   were refused. `HELD` is now keyed and heard with a key filter, as `History.STATUS` is (§6.1).
 6. **`Keymap.hold`.** Declaration, storage (no format change), gesture refusal, palette exclusion, the editor's held
    mark.
 7. **Read model and a demo chapter.** `held` in the semantic snapshot; a chapter with a jog button bound to a key, a

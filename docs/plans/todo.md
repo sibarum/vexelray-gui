@@ -1556,6 +1556,15 @@ header row made a horizontal scroller. That's step 1 of [tab-overflow.md](tab-ov
 it doesn't need the `Overflow` seam, wrap or the menu. A test walks Right past the edge and checks the selected
 header's rect lies inside the bar. Reaching the clipped tabs by pointer is the rest of that plan, which is paused.
 
+### 8.2 A holding button does not look held while a key holds it
+
+Found driving vexelray-sim-physics' coupled demo (2026-11-23), whose shoves are each a `Keymap.hold` given to a
+`Button.holds`. With `keydown UP` holding `physics.toss`, `get shove.toss` says `held yes`, but `shot` shows the Toss
+button exactly as its neighbours: hold.md §6.2 says it "shows held while the hold is `down()` from **any** holder". Held
+by the pointer (`down @shove.dunk`), the button shows its focus ring and little else, so the held look may be too faint
+to read rather than missing. To check: the held look's paint in a shot of the gallery's Hold chapter with F7 held and
+with the pointer down on Back, side by side.
+
 ## 9. Found building `Board` / `Deck`
 
 ### 9.1 ~~`padding(Length)` does not undo `padding(vertical, horizontal)`~~ — **Done** (2026-10-18): the one-argument form clears the axis pair, so the last call wins

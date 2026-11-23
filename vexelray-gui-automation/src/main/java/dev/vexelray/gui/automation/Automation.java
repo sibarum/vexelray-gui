@@ -367,6 +367,11 @@ public final class Automation implements Commands {
                 // nothing in its rect says that a click on it does nothing.
                 sb.append(" disabled");
             }
+            if (n.held()) {
+                // A hold is down on it, from any holder: pressing a key bound to the same hold lights the button, and
+                // this is how an agent sees that it did (docs/plans/hold.md §7).
+                sb.append(" held");
+            }
             if (n.focused()) {
                 sb.append(" focused");
                 if (n.ringShown()) {
@@ -1289,13 +1294,16 @@ public final class Automation implements Commands {
         }
     }
 
+    // Stamped from the capture clock, as a person's keys are and as this driver's pointer is (Cursor): a hold measures
+    // time held from its edges' stamps against that clock, and a press stamped zero read as the whole uptime held
+    // (docs/plans/hold.md §7).
     private void press(Key k) {
-        gui.bus().publish(gui.input(), new InputEvent.KeyPressed(k, 0));
+        gui.bus().publish(gui.input(), new InputEvent.KeyPressed(k, System.nanoTime()));
         gui.wakeForInput();
     }
 
     private void release(Key k) {
-        gui.bus().publish(gui.input(), new InputEvent.KeyReleased(k, 0));
+        gui.bus().publish(gui.input(), new InputEvent.KeyReleased(k, System.nanoTime()));
         gui.wakeForInput();
     }
 

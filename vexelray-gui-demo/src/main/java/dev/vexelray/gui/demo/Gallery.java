@@ -6,6 +6,7 @@ import dev.vexelray.gui.demo.chapter.ColorChapter;
 import dev.vexelray.gui.demo.chapter.DragChapter;
 import dev.vexelray.gui.demo.chapter.DrawChapter;
 import dev.vexelray.gui.demo.chapter.FocusChapter;
+import dev.vexelray.gui.demo.chapter.HoldChapter;
 import dev.vexelray.gui.demo.chapter.ImageChapter;
 import dev.vexelray.gui.demo.chapter.LayoutChapter;
 import dev.vexelray.gui.demo.chapter.MenuChapter;
@@ -53,6 +54,7 @@ public final class Gallery {
                 new ProgressChapter(),
                 new StatusChapter(),
                 new FocusChapter(),
+                new HoldChapter(),
                 new UndoChapter(),
                 new DrawChapter(),
                 new ColorChapter(),

@@ -1,14 +1,15 @@
 # Hold: a command that lasts as long as something is held down
 
-Status: **Proposed 2026-11-21; steps 0 to 6 done the same day** (tactroller `a997c02`: a key release says why it
+Status: **Landed: proposed 2026-11-21, steps 0 to 6 done that day, step 7 on 2026-11-23** (tactroller `a997c02`: a key release says why it
 happened, §2.1; and the listener loop, which never unwound, now unwinds as the bus publisher does. Step 1: `Hold`
 and `Holds` in `core.input`, held by `HoldsTest`. Step 2: `Seams.claimHold`, the key latch and `HELD` published, held
 by `HoldClaimTest`; an `UNWOUND` release already cancels, as it is the release route. Step 3: Escape, the focus edge,
 the holding node disabled, hidden or removed, the window closing, and `Seams.cancelHold` for a paused keymap, held by
 `HoldCancelTest`. Step 4: `Seams.holdOnPress`, a node that holds exactly while it looks pressed, held by
 `HoldPointerTest`. Step 5: `Button.holds(name)`, held by `ButtonHoldTest`; `HELD` is heard by key, not by address.
-Step 6: `Keymap.hold`, held by `KeymapHoldTest`. No application uses it yet). The read model and a demo chapter are
-what is left.
+Step 6: `Keymap.hold`, held by `KeymapHoldTest`. Step 7: `held` in the semantic snapshot and `ottermate`, and the
+demo's Hold chapter. No application outside the demo uses it yet). Open: the stepped count across releases (§3), and
+`Ref.tap()` (§6.1).
 
 ## 1. The problem
 
@@ -251,7 +252,11 @@ A disabled holding button leaves the focus order and cancels a hold in progress 
 
 `ottermate` already has `keydown`/`keyup` and `down`/`up`, which go through tactroller as a person's would, so a hold
 is driven with no new verb. The semantic read model adds `held` to a holding node while its hold is `down()`, and
-`ottermate tree` prints it, so an agent can see that pressing A lit the button.
+`ottermate tree` prints it, so an agent can see that pressing A lit the button. `get <target> held` answers it and
+`[held]` filters by it, as every other state. A holding node is one registered by `Seams.holdOnPress` (a holding
+button); a keymap's own claims are on a node of the keymap's, never in the tree, so they have nothing to light but the
+button that holds the same hold. The snapshot is republished when a hold changes, as when focus moves, since neither
+edits the tree.
 
 ## 8. Not in this
 
@@ -302,4 +307,17 @@ is driven with no new verb. The semantic read model adds `held` to a holding nod
    because `paused` is called from anywhere. The editor's mark is a word, "hold", in a column every row reserves once
    any action is a hold. `Ref.tap()` is not built (§6.1).
 7. **Read model and a demo chapter.** `held` in the semantic snapshot; a chapter with a jog button bound to a key, a
-   push-to-talk chip and a stepping spinner, so all three consumer shapes are seen side by side.
+   push-to-talk chip and a stepping spinner, so all three consumer shapes are seen side by side. **Done:**
+   `SemanticNode.held`, from the dispatcher (`InputDispatcher.held`), republished when a hold moved (`takeHoldsMoved`, the dispatcher's state, since `Gui` is at its field cap);
+   `ottermate`'s `tree`, `get` and `[held]`; `ButtonHoldTest` holds the snapshot to it. The demo's **Hold** chapter
+   (`HoldChapter`) has a jog on F7/F8, push to talk on F9, and a spinner held by its buttons or Space, all declared on
+   the gallery's keymap and so rebindable there. Function keys, because they type nothing: a hold claimed
+   application-wide outranks the focused field, and a letter would have been taken from a text field on another
+   page. Each consumer is a few lines over the same `Hold`, and the page asks for frames only while one is down.
+   **Found:** a `VISIBLE` claim applies while its node is in the tree, hidden or not, so a hold narrowed to a gallery
+   page (pages are hidden, not removed) would have claimed its chord on every page; the function keys sidestep it, and
+   whether `VISIBLE` should mean shown is a question for the claim system, not this plan. **Found, and fixed:**
+   `ottermate`'s keys were stamped zero while its pointer was stamped from `System.nanoTime`, so a key hold read the
+   whole uptime as held while down and nothing once released; the jog leapt to the end and back to the start. A hold
+   is only monotone when its edges share the reader's clock, so the driver now stamps its keys as its pointer. Seen
+   in the running demo through `ottermate` (`await [held] exists`, `get button "Forward" held`, a shot each way).

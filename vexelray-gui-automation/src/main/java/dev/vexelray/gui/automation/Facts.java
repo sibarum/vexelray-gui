@@ -25,8 +25,8 @@ final class Facts {
 
     /** The keys, in the order {@code get} prints them. A key that does not apply to a node is left out of its listing. */
     static final List<String> KEYS = List.of("role", "name", "landmark", "text", "caret", "selection", "box",
-            "visible", "clipped", "content", "scroll", "focused", "editable", "disabled", "focusable", "count", "index",
-            "level", "in");
+            "visible", "clipped", "content", "scroll", "focused", "editable", "disabled", "held", "focusable", "count",
+            "index", "level", "in");
 
     /** Facts a script will ask for that no read-model publishes yet, and what would have to publish them. */
     private static final Map<String, String> UNPUBLISHED = Map.ofEntries(
@@ -77,6 +77,7 @@ final class Facts {
         f.put("focused", yes(n.focused()));
         f.put("editable", yes(n.editable()));
         f.put("disabled", yes(n.disabled()));
+        f.put("held", yes(n.held()));
         f.put("focusable", yes(n.focusable()));
         if (n.itemCount() >= 0) {
             f.put("count", String.valueOf(n.itemCount()));

@@ -283,6 +283,8 @@ public final class InputDispatcher {
     }
 
     private final Map<Long, PointerHold> pointerHolds = new ConcurrentHashMap<>();
+    /** Set by every hold change published, taken by {@link #takeHoldsMoved()}. */
+    private boolean holdsMoved;
     /** Holds asked to be cancelled from any thread ({@link #cancelHold(String)}), landed at the next dispatch. */
     private final java.util.Queue<String> cancelsAsked = new java.util.concurrent.ConcurrentLinkedQueue<>();
     /** The time of the input edge being handled, while {@link #inEdge}: what a pointer holder begins and ends at. */
@@ -1297,7 +1299,27 @@ public final class InputDispatcher {
 
     /** A hold's new state, on the bus: a state topic, folded by address, scoped by the address's tree. */
     private void publishHold(Hold hold) {
+        holdsMoved = true;
         bus.publish(Hold.HELD, hold);
+    }
+
+    /**
+     * Whether a hold has changed since this was last asked, and forget it: the read models republish when it has, since
+     * {@code held} is in the semantic snapshot and not in the tree. GUI thread.
+     */
+    public boolean takeHoldsMoved() {
+        boolean moved = holdsMoved;
+        holdsMoved = false;
+        return moved;
+    }
+
+    /**
+     * Whether {@code nodeId} holds a hold by the pointer ({@link #holdOnPress}) and that hold is down now, from any
+     * holder: what the semantic snapshot says as {@code held}. GUI thread.
+     */
+    public boolean held(long nodeId) {
+        PointerHold p = pointerHolds.get(nodeId);
+        return p != null && holds.current(p.address).down();
     }
 
     /** The hold at {@code address} as the dispatcher has it. GUI thread. */

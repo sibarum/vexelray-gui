@@ -509,6 +509,11 @@ public final class Gui implements AutoCloseable {
             public String landmarkName(long id) {
                 return navigator.landmarkName(id);
             }
+
+            @Override
+            public boolean held(long id) {
+                return input.held(id);
+            }
         });
         this.layoutReader = readModels.reader();
         // After the reader, because the events it sends carry node handles, and a handle reads its geometry there.
@@ -2110,6 +2115,9 @@ public final class Gui implements AutoCloseable {
             // The theme likewise: its focus ring decides ringShown.
             dev.vexelray.gui.core.input.FocusState focusNow = input.focusState();
             boolean focusMoved = !focusNow.equals(publishedFocus) || theme != publishedTheme;
+            // A hold is in the semantic snapshot and not in the tree, as focus is: a key held across the room changes
+            // what a holding node is (held) whether or not anything restyles for it. Taken, so it is owed once.
+            focusMoved |= input.takeHoldsMoved();
             // A role or an item's place in its collection written with nothing moved is still a different description.
             if (geometryChanged || moving || offsetMoved || focusMoved || departing || reconciler.semanticDirty()) {
                 // Last of the compute phase, because it is a fact about the rects everything above just

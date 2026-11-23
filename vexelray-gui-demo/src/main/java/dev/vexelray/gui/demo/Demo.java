@@ -116,6 +116,8 @@ public final class Demo {
         Shell shell = new Shell(gui, krono, chapters);
         Keymap keys = zoomKeys(gui);
         chapterKeys(gui, keys, shell, chapters);
+        // The Hold chapter's chords: holds, declared beside the commands and rebound in the same editor.
+        dev.vexelray.gui.demo.chapter.HoldChapter.declare(keys);
         // Ctrl+Shift+P: every action above, by name, with the chord it has now — so each chapter is a few letters
         // away though none of them has a chord, and the palette's own chord is rebindable from the key button.
         new CommandPalette(gui, keys);

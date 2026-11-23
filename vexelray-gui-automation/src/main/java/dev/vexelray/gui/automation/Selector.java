@@ -631,6 +631,12 @@ public final class Selector {
                 return n.editable();
             }
         },
+        HELD {
+            @Override
+            boolean holds(SemanticNode n, NodeLayout box) {
+                return n.held();
+            }
+        },
         DISABLED {
             @Override
             boolean holds(SemanticNode n, NodeLayout box) {

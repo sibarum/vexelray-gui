@@ -63,6 +63,11 @@ public final class ReadModels {
             return FocusCause.PROGRAM;
         }
 
+        /** Whether the node with this id holds a hold by the pointer, and that hold is down now from any holder. */
+        default boolean held(long id) {
+            return false;
+        }
+
         /** The theme's focus ring, which a node without its own shows. */
         default FocusRing focusRing() {
             return FocusRing.STANDARD;
@@ -366,7 +371,7 @@ public final class ReadModels {
                 n.id, parentId, childIds, n.kind(),
                 n.role(), accessibleName(n), meanings.landmarkName(n.id),
                 n.visible(), n.hitInert(), n.floating(),
-                meanings.focusable(n.id), focused, n.editable(), n.disabledInTree(),
+                meanings.focusable(n.id), focused, n.editable(), n.disabledInTree(), meanings.held(n.id),
                 text ? n.textString() : null,
                 text && n.editable() ? n.caret() : -1,
                 text ? n.selectStart() : -1,

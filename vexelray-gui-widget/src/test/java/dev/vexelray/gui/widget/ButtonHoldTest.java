@@ -162,4 +162,24 @@ class ButtonHoldTest {
             assertEquals(1, ramp.started);
         }
     }
+
+    /**
+     * The read model says it too (hold.md §7): a holding button is {@code held} while its hold is down from any holder,
+     * a chord elsewhere included, so an agent can see that pressing the key lit the button.
+     */
+    @Test
+    void theSemanticSnapshotSaysHeldFromAnyHolder() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Button b = holding(h);
+            Seams.of(h.gui).claimHold(h.gui.root(), Shortcut.of(Key.T), ClaimScope.GLOBAL, b.holdAddress());
+            long id = b.node().id();
+            assertFalse(h.gui.semanticSnapshot().node(id).held());
+
+            h.down(Key.T).frame();
+            assertTrue(h.gui.semanticSnapshot().node(id).held(), "republished though nothing restyled yet");
+
+            h.up(Key.T).frame();
+            assertFalse(h.gui.semanticSnapshot().node(id).held());
+        }
+    }
 }

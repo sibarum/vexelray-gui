@@ -39,6 +39,8 @@ import java.util.List;
  * @param editable     an editable text node
  * @param disabled     closed to the user, by its own {@code disabled} or an ancestor's — the effective answer,
  *                     since a control inside a disabled panel is exactly as unusable as a disabled control
+ * @param held         a holding node ({@code Seams.holdOnPress}, a holding button) whose hold is down now, from any
+ *                     holder: a key held across the room lights it as the pointer would (docs/plans/hold.md §7)
  * @param text        its own text, or {@code null} for a non-text node
  * @param caret        caret offset for an editable text node, else {@code -1}
  * @param selectStart  selection start offset, or {@code -1}
@@ -68,6 +70,7 @@ public record SemanticNode(
         boolean focused,
         boolean editable,
         boolean disabled,
+        boolean held,
         String text,
         int caret,
         int selectStart,
@@ -81,7 +84,7 @@ public record SemanticNode(
     /** The value returned for a node this snapshot does not describe. */
     public static final SemanticNode ABSENT = new SemanticNode(
             -1L, -1L, List.of(), NodeKind.BOX, "", "", "",
-            false, false, false, false, false, false, false, null, -1, -1, -1, null, false, -1, -1, -1);
+            false, false, false, false, false, false, false, false, null, -1, -1, -1, null, false, -1, -1, -1);
 
     public SemanticNode {
         children = List.copyOf(children);

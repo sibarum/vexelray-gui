@@ -257,6 +257,17 @@ final class DeviceImages implements AutoCloseable {
         FrameWaits reads = new FrameWaits();
         reads.addAll(waits);
         waits.clear();
+        // A slot handed over in a decoder's image is landed from it where it is, and this frame waits for its decode
+        // inside the GPU too (open question 5): reached on the host already, the wait makes its writes visible here.
+        dev.vexelray.vulkan.present.ImportedImage[] images = new dev.vexelray.vulkan.present.ImportedImage[slots.length];
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i].lent()) {
+                images[i] = of[i].lentImage(which[i]);
+                if (images[i] != null) {
+                    reads.add(images[i].semaphore(), of[i].signalled(which[i]));
+                }
+            }
+        }
         return new Recorder() {
             private boolean done;
 
@@ -273,7 +284,12 @@ final class DeviceImages implements AutoCloseable {
                     if (slots[i].lent()) {
                         // Straight from where the decoder put it: the slot holds its token until this frame finishes.
                         int s = which[i];
-                        slots[i].land(cmd, s, of[i].lentChunk(s), of[i].lentOffsets(s), of[i].lentStrides(s));
+                        if (images[i] != null) {
+                            slots[i].land(cmd, s, images[i]);
+                        } else {
+                            slots[i].land(cmd, s, of[i].lentChunk(s), of[i].lentOffsets(s), of[i].lentStrides(s),
+                                    of[i].lentLayout(s));
+                        }
                     } else {
                         slots[i].land(cmd, which[i]);
                     }

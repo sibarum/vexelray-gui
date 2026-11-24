@@ -3,6 +3,8 @@ package dev.vexelray.gui.core;
 import dev.vexelray.target.ImageHandle;
 import dev.vexelray.vulkan.present.FeedBuffers;
 import dev.vexelray.vulkan.present.FeedSlots;
+import dev.vexelray.vulkan.present.ImageImport;
+import dev.vexelray.vulkan.present.ImportedImage;
 import dev.vexelray.vulkan.present.MipChain;
 import dev.vexelray.vulkan.present.PlaneLayout;
 
@@ -132,6 +134,32 @@ public final class Feed implements ImageHandle {
     /** The producer has said its decoder is closed and nothing writes the lent chunks again ({@link #letGo}). */
     private volatile boolean letGo;
 
+    /**
+     * A lent feed's: the layout lent memory is decoded into now ({@link #stageLent}), and the layout each slot's frame
+     * was handed over in. A video whose decoding moved from the GPU to the CPU, or back, hands over both.
+     */
+    private volatile PlaneLayout lentLayout;
+    private final PlaneLayout[] slotLayout;
+    /**
+     * A lent feed's: the decoder's image each slot's frame is in ({@link #handOver(int, long, long, long, long)}), or
+     * null for a frame in lent memory; with its value in {@link #signals}.
+     */
+    private final java.util.concurrent.atomic.AtomicReferenceArray<Decoded> slotImage;
+    /** Images a decoder's frames are in, imported from it ({@link #importImage}), by the producer's key. */
+    private final java.util.concurrent.ConcurrentHashMap<Long, Decoded> images =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** An imported image, how many slots hold a frame of it, and whether its producer is done with it. */
+    private static final class Decoded {
+        final ImportedImage image;
+        final java.util.concurrent.atomic.AtomicInteger holders = new java.util.concurrent.atomic.AtomicInteger();
+        volatile boolean forgotten;
+
+        Decoded(ImportedImage image) {
+            this.image = image;
+        }
+    }
+
     /** At {@code monoNanos} on the machine's clock the feed's time was {@code stamp}, and ran on from there or not. */
     private record Timebase(long monoNanos, long stamp, boolean running) {
     }
@@ -178,6 +206,8 @@ public final class Feed implements ImageHandle {
         this.lentChunk = new int[slots];
         this.lentOffsets = new long[slots][4];
         this.lentStrides = new int[slots][4];
+        this.slotLayout = new PlaneLayout[slots];
+        this.slotImage = new java.util.concurrent.atomic.AtomicReferenceArray<>(slots);
     }
 
     /**
@@ -364,8 +394,10 @@ public final class Feed implements ImageHandle {
      * As {@link #stage}, for a producer that decodes straight into memory the feed lends it, so no byte is copied
      * between the decoder and the GPU: a decoder's {@code planes}, in chunks of host-visible memory of the device
      * ({@link #lend}), which a slot is landed from wherever its planes are ({@link #handOver(int, long, long, int,
-     * long[], int[])}). Once, before the first {@link #take}. The producer then owes the feed a {@link #letGo} once
-     * nothing writes the chunks again, and they are freed after that and the close, whichever is later.
+     * long[], int[])}). Before the first {@link #take} of a frame in lent memory, and again whenever the decoder's
+     * layout changes (a video whose decoding moved from the GPU to the CPU): frames handed over before are landed as
+     * they were laid out. The producer then owes the feed a {@link #letGo} once nothing writes the chunks again, and they
+     * are freed after that and the close, whichever is later.
      */
     public synchronized void stageLent(PlaneLayout planes) {
         if (planes == null) {
@@ -374,13 +406,130 @@ public final class Feed implements ImageHandle {
         if (buffers != null || maker == null) {
             throw new IllegalStateException("only a device feed lends memory to decode into; " + this);
         }
-        if (device != null) {
-            throw new IllegalStateException("a device feed is staged once, before its first slot is taken; " + this);
+        if (device != null && !device.lent()) {
+            throw new IllegalStateException("a device feed staged with staging of its own lends nothing; " + this);
         }
         if (closed) {
             throw new IllegalStateException("closed before it was staged: " + this);
         }
-        device = maker.slots(width, height, slots, picture, planes, true);
+        if (device == null) {
+            device = maker.slots(width, height, slots, picture, planes, true);
+        } else if (!device.prepared(planes)) {
+            device.prepare(planes);
+        }
+        lentLayout = planes;
+    }
+
+    /**
+     * As {@link #stageLent}, for a producer whose decoder is on the GPU (device-feed.md, open question 5): the slots are
+     * landed from the decoder's own images, imported once each ({@link #importImage}) and handed over by reference
+     * ({@link #handOver(int, long, long, long, long)}), with no byte copied. Lent memory may be staged as well, before or
+     * after, for frames decoded on the CPU. Before the first {@link #take}; a feed already lent needs nothing more.
+     */
+    public synchronized void stageImages() {
+        if (buffers != null || maker == null) {
+            throw new IllegalStateException("only a device feed lands a decoder's images; " + this);
+        }
+        if (device != null && !device.lent()) {
+            throw new IllegalStateException("a device feed staged with staging of its own lands nothing else; " + this);
+        }
+        if (closed) {
+            throw new IllegalStateException("closed before it was staged: " + this);
+        }
+        if (device == null) {
+            device = maker.slots(width, height, slots, picture, null, true);
+        }
+    }
+
+    /**
+     * Whether a decoder in another process may hand this feed its images on the GPU: a device feed whose device was
+     * made able to import them ({@code ImportedImage.extensions}), and not a device-written feed. False for a feed in
+     * the heap, and on a device that cannot (no video decoding or no sharing by handle: llvmpipe, lavapipe).
+     */
+    public boolean importsImages() {
+        return maker != null && buffers == null && maker.importsImages();
+    }
+
+    /**
+     * The device's device and driver UUIDs, 32 bytes: what names its GPU to a decoder in another process, which decodes
+     * on the very same one ({@link #importsImages}). A device feed's only.
+     */
+    public byte[] deviceUuids() {
+        if (maker == null) {
+            throw new IllegalStateException("a feed in the heap is on no device; " + this);
+        }
+        return maker.device().uuids();
+    }
+
+    /**
+     * The producer's, on a feed staged for images ({@link #stageImages}): import a decoder's image, which the decoder's
+     * frames are then handed over in by {@code key}, the producer's own name for it, once each. Every number of
+     * {@code spec} came from the decoder and is checked against the device ({@link FeedSlots#importImage}); what does not
+     * fit is refused with {@link IllegalArgumentException} and nothing is made. The handles in {@code spec} are the
+     * feed's from now, whatever this answers. Allocated on the caller's thread.
+     */
+    public void importImage(long key, ImageImport spec) {
+        FeedSlots d;
+        try {
+            d = lentSlots();
+            if (images.containsKey(key)) {
+                throw new IllegalArgumentException("an image is imported once: " + key + " already is; " + this);
+            }
+        } catch (RuntimeException e) {
+            closeHandles(spec);
+            throw e;
+        }
+        ImportedImage image = d.importImage(spec);
+        images.put(key, new Decoded(image));
+        maker.watch(this);
+    }
+
+    private static void closeHandles(ImageImport spec) {
+        if (spec.memoryHandle() != 0L) {
+            dev.vexelray.os.Handles.close(spec.memoryHandle());
+        }
+        if (spec.semaphoreHandle() != 0L) {
+            dev.vexelray.os.Handles.close(spec.semaphoreHandle());
+        }
+    }
+
+    /** Whether an image is imported under {@code key} and not forgotten. */
+    public boolean imported(long key) {
+        Decoded d = images.get(key);
+        return d != null && !d.forgotten;
+    }
+
+    /**
+     * The producer's: no frame will be handed over again in an image imported with a key below {@code below} (the
+     * decoder made new ones, or a decoder that died is replaced). Each is freed once no slot holds a frame of it and no
+     * frame samples it.
+     */
+    public void forgetImages(long below) {
+        for (java.util.Map.Entry<Long, Decoded> e : images.entrySet()) {
+            if (e.getKey() < below) {
+                e.getValue().forgotten = true;
+            }
+        }
+    }
+
+    /**
+     * The host's: every image forgotten ({@link #forgetImages}) that no slot holds a frame of any more, taken out of the
+     * feed and added to {@code out}, to be closed once no frame in flight samples it, as a released texture is.
+     */
+    void sweepImages(java.util.List<AutoCloseable> out) {
+        for (java.util.Iterator<Decoded> it = images.values().iterator(); it.hasNext(); ) {
+            Decoded d = it.next();
+            if (d.forgotten && d.holders.get() == 0) {
+                it.remove();
+                device.forget(d.image);
+                out.add(d.image);
+            }
+        }
+    }
+
+    /** Whether an image is imported here: the host polls such a feed's semaphores ({@link Feeds#poll}). */
+    boolean holdsImages() {
+        return !images.isEmpty();
     }
 
     /** Whether the feed lends memory its producer decodes into ({@link #stageLent}). */
@@ -427,10 +576,47 @@ public final class Feed implements ImageHandle {
             throw new IllegalArgumentException("no chunk " + chunk + " lent; " + this);
         }
         requireState(slot, TAKEN, "hand over");
-        checkPlanes(d, chunk, offsets, strides);
+        PlaneLayout layout = lentLayout;
+        if (layout == null) {
+            throw new IllegalStateException("no lent memory is staged to decode into (stageLent); " + this);
+        }
+        checkPlanes(layout, d, chunk, offsets, strides);
         lentChunk[slot] = chunk;
         System.arraycopy(offsets, 0, lentOffsets[slot], 0, Math.min(4, offsets.length));
         System.arraycopy(strides, 0, lentStrides[slot], 0, Math.min(4, strides.length));
+        slotLayout[slot] = layout;
+        slotImage.set(slot, null);
+        tokens.set(slot, token);
+        handOver(slot, stamp);
+    }
+
+    /**
+     * Hand over a slot of a feed staged for images ({@link #stageImages}), stamped, whose frame is in the decoder's image
+     * imported as {@code key} ({@link #importImage}), decoded once the image's semaphore reaches {@code value}. The slot
+     * is <i>landed</i>, shown and chosen like any other, once the host has seen that value reached ({@link #poll}), and
+     * landed from the image where it is by the frame that first shows it, which waits for the value inside the GPU too.
+     * {@code token} (not 0) is the producer's for the frame, as for a frame in lent memory: the feed gives it back through
+     * {@link #reclaim} once no frame can read the image for it any more, and the decoder must not decode into the image
+     * again before. Handed over at once, whether the decode is done or not: the producer never waits for its GPU.
+     */
+    public void handOver(int slot, long stamp, long token, long key, long value) {
+        lentSlots();
+        if (token == 0L) {
+            throw new IllegalArgumentException("a decoder's frame is handed over with a token, which 0 is not");
+        }
+        if (value <= 0L) {
+            throw new IllegalArgumentException("a decoder's frame is decoded at a value above 0, not " + value);
+        }
+        Decoded image = images.get(key);
+        if (image == null || image.forgotten) {
+            throw new IllegalArgumentException("no image imported as " + key + (image != null ? " any more" : "")
+                    + "; " + this);
+        }
+        requireState(slot, TAKEN, "hand over");
+        image.holders.incrementAndGet();
+        slotImage.set(slot, image);
+        slotLayout[slot] = image.image.planes();
+        signals.set(slot, value);
         tokens.set(slot, token);
         handOver(slot, stamp);
     }
@@ -442,8 +628,7 @@ public final class Feed implements ImageHandle {
      * worker; Rasterware's FN-47), since a copy recorded from a wrong offset or row length would be the GPU reading
      * outside the memory, and a lost device in this process for a fault in that one.
      */
-    private void checkPlanes(FeedSlots d, int chunk, long[] offsets, int[] strides) {
-        PlaneLayout planes = d.planes();
+    private void checkPlanes(PlaneLayout planes, FeedSlots d, int chunk, long[] offsets, int[] strides) {
         int n = planes.planes();
         if (offsets == null || strides == null || offsets.length < n || strides.length < n) {
             throw new IllegalArgumentException("a frame of " + planes.format() + " has " + n + " planes");
@@ -526,6 +711,12 @@ public final class Feed implements ImageHandle {
                 done = retireAt.get(i) <= passed;
             }
             if (done && tokens.compareAndSet(i, t, 0L)) {
+                // No frame reads the decoder's image for this slot any more: one holder fewer, so a forgotten image
+                // can go once none holds it (sweepImages).
+                Decoded image = slotImage.getAndSet(i, null);
+                if (image != null) {
+                    image.holders.decrementAndGet();
+                }
                 release.accept(t);
                 n++;
             }
@@ -582,6 +773,21 @@ public final class Feed implements ImageHandle {
     /** The renderer's: each plane's stride, for a handed-over slot of a lent feed. */
     public int[] lentStrides(int slot) {
         return lentStrides[slot];
+    }
+
+    /** The renderer's: how a handed-over slot of a lent feed is laid out, in lent memory or in a decoder's image. */
+    public PlaneLayout lentLayout(int slot) {
+        return slotLayout[slot];
+    }
+
+    /**
+     * The renderer's: the decoder's image a handed-over slot's frame is in ({@link #handOver(int, long, long, long,
+     * long)}), to land it from, or null for a frame in lent memory. A frame landing from it waits on its semaphore at
+     * {@link #signalled}.
+     */
+    public ImportedImage lentImage(int slot) {
+        Decoded image = slotImage.get(slot);
+        return image == null ? null : image.image;
     }
 
     /** How a device feed is staged: its planes, or null for RGBA8 (and for a feed in the heap, or one not staged yet). */
@@ -890,21 +1096,21 @@ public final class Feed implements ImageHandle {
     }
 
     /**
-     * Whether {@code slot}'s current writing may be shown: always on a feed not written on the device, and on one that
-     * is, once {@link #poll} has seen its value reached.
+     * Whether {@code slot}'s current writing may be shown: on a feed written on the device, or a slot handed over in a
+     * decoder's image, once {@link #poll} has seen its value reached; always otherwise.
      */
     private boolean landed(int slot) {
-        return buffers == null || reached.get(slot) == generations.get(slot);
+        return (buffers == null && slotImage.get(slot) == null) || reached.get(slot) == generations.get(slot);
     }
 
     /**
-     * The host's, on the thread that records frames, once per loop iteration and before any asked half runs: read a
-     * device-written feed's timeline, which never waits, and count every handed-over slot whose value it has reached as
-     * landed, from now shown and chosen like any other. Whether one landed, in which case the window that draws the feed
-     * is woken. Nothing on any other feed.
+     * The host's, on the thread that records frames, once per loop iteration and before any asked half runs: read the
+     * timeline of a device-written feed, or of each decoder's image a slot was handed over in, which never waits, and
+     * count every handed-over slot whose value is reached as landed, from now shown and chosen like any other. Whether
+     * one landed, in which case the window that draws the feed is woken. Nothing on any other feed.
      */
     public boolean poll() {
-        if (buffers == null || closed) {
+        if (closed || (buffers == null && images.isEmpty())) {
             return false;
         }
         long counter = -1L;
@@ -913,10 +1119,19 @@ public final class Feed implements ImageHandle {
             if (state.get(i) == HANDED) {
                 long g = generations.get(i);
                 if (reached.get(i) != g) {
-                    if (counter < 0L) {
-                        counter = buffers.counter();
+                    Decoded image = slotImage.get(i);
+                    long now;
+                    if (image != null) {
+                        now = image.image.counter();
+                    } else if (buffers != null) {
+                        if (counter < 0L) {
+                            counter = buffers.counter();
+                        }
+                        now = counter;
+                    } else {
+                        continue;   // in lent memory: landed as it was handed over
                     }
-                    if (counter >= signals.get(i)) {
+                    if (now >= signals.get(i)) {
                         reached.set(i, g);
                         landedOne = true;
                     }
@@ -933,15 +1148,15 @@ public final class Feed implements ImageHandle {
     }
 
     /**
-     * The host's: whether a device-written feed has a slot handed over whose value is not reached yet, so the loop must
-     * come round again to {@link #poll} it rather than park. False on every other feed, and once closed.
+     * The host's: whether a slot is handed over, written on the device or in a decoder's image, whose value is not
+     * reached yet, so the loop must come round again to {@link #poll} it rather than park. False once closed.
      */
     public boolean waiting() {
-        if (buffers == null || closed) {
+        if (closed || (buffers == null && images.isEmpty())) {
             return false;
         }
         for (int i = 0; i < slots; i++) {
-            if (state.get(i) == HANDED && reached.get(i) != generations.get(i)) {
+            if (state.get(i) == HANDED && !landed(i)) {
                 return true;
             }
         }
@@ -988,7 +1203,11 @@ public final class Feed implements ImageHandle {
         }
         requireState(slot, HANDED, "upload");
         if (device != null) {
-            PlaneLayout planes = device.planes();
+            if (slotImage.get(slot) != null) {
+                throw new IllegalStateException("slot " + slot + " is a decoder's image on the feed's own device, which "
+                        + "no other device reads; " + this);
+            }
+            PlaneLayout planes = device.lent() ? slotLayout[slot] : device.planes();
             byte[] level0 = planes == null
                     ? device.staging(slot).toArray(java.lang.foreign.ValueLayout.JAVA_BYTE)
                     : planes.toRgba(device.lent() ? packLent(slot, planes) : device.staging(slot), width, height);

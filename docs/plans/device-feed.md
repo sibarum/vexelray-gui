@@ -1,7 +1,8 @@
 # The device feed: pictures made on the GPU, shown without a copy
 
-Status: **Proposed 2026-11-12.** Step 0 measured; step 1 argued; every open question but 5 and 6 settled (B revised
-2026-11-14); steps 2 and 3 built, and 4a to 4d. **Scoped 2026-11-15:** v0.2 ends at 4c; device-written slots (4d, built early on the author's word), the
+Status: **Proposed 2026-11-12.** Step 0 measured; step 1 argued; every open question but 6 settled (B revised
+2026-11-14; 5 decided and built 2026-11-23, decoding on the GPU in the decoder worker, Windows run, Linux written);
+steps 2 and 3 built, and 4a to 4d. **Scoped 2026-11-15:** v0.2 ends at 4c; device-written slots (4d, built early on the author's word), the
 simulations (5, 6) and decoding on the GPU (open question 5) come after it (Decided). It takes up [frame-contract.md](frame-contract.md)'s step 6 (the fluid
 simulator through a feed) and widens it: no 0.2 application draws anything it made on the GPU yet, and two are waiting
 on it. The ask first, then what the code does today, the design, how each guarantee is held, what moves onto it, the
@@ -210,15 +211,47 @@ the wiring declares, since a queue is one thread's.
    both stamps and the frame's time, so the weight is its to compute; a technique that found the previous slot itself
    would need the feed's history and a clock, which is what a technique must not hold. Built with step 5, its first
    user, but named now because it is `Drawn`'s API and `Drawn` freezes at v1.
-5. **Decoding on the GPU.** Vulkan Video, or FFmpeg's hardware decoders handing over an image that is then copied on
-   the device. The feed's shape is the same; who writes the slot and on which queue is not. After B, measured against it.
-   **Wanted, after v0.2** (Decided, 2026-11-15), on two conditions:
-   - **Windows, Linux and macOS alike, or none.** Each has its own API to weigh: D3D11VA or Vulkan Video on Windows,
-     VA-API or Vulkan Video on Linux (NVDEC on NVIDIA), VideoToolbox on macOS, where MoltenVK has no Vulkan Video.
-   - **The CPU decoder whenever the GPU path fails**: no decoder for the codec or profile, a failed open, or an error
-     mid-stream. Playback goes on from the frame it was at, the application sees no error, and the log says why once.
-     Since either decoder writes the same feed, the asked half never learns which ran. The fallback is tested on every
-     platform with the hardware path made to fail.
+5. ~~**Decoding on the GPU.**~~ **Decided 2026-11-23 and built for Windows and Linux** (Linux written, not run):
+   Vulkan Video's fixed-function decoders, through FFmpeg 8.1.3's Vulkan hwaccels, for H.264, HEVC, AV1 and VP9, in
+   the decoder worker, each frame the decoder's own image handed over by reference with no copy on the CPU or the GPU.
+   *First drafted (2026-11-15):* Vulkan Video, or FFmpeg's hardware decoders handing over an image that is then copied on
+   the device; wanted after v0.2, Windows, Linux and macOS alike or none, and the CPU whenever the GPU path fails.
+   - **Where it runs: still in the worker**, for crash containment. The worker opens a Vulkan device of its own on the
+     application's GPU, which the application names in the playback's open message by its device and driver UUIDs
+     (`Feed.deviceUuids`), and offers only where its device can import (`Feed.importsImages`) and lend memory too.
+   - **No copy.** The decoder's pictures are made exportable (ffmpeg-wrapper's `vulkan-decode-export.patch`); the
+     application imports each image once (`Feed.importImage`: the same creation parameters on the same GPU, its memory
+     and timeline semaphore as handles taken out of the worker: `VK_KHR_external_memory_win32` / opaque fd), and each
+     frame is handed over as the image's key and the value its decode signals (`Feed.handOver(slot, stamp, token, key,
+     value)`). This is A's device-written hand-over for images: the slot is landed once the host has seen the value
+     reached (`Feed.poll`), and the frame that lands it waits for the value inside the GPU as well (`FrameWaits`). The
+     conversion to RGB and the mips stay in B's landing pass, which samples the image's two planes where they are.
+   - **Every picture in `VK_IMAGE_LAYOUT_GENERAL`.** NVIDIA's decoder writes its output into its DPB (decode and output
+     coincide, its only mode), so a frame handed out is a reference picture the decoder goes on reading. Its layout
+     cannot be changed under the decoder by a process that does not share FFmpeg's state, so the worker's device keeps
+     every picture in `GENERAL` (`VK_KHR_unified_image_layouts`, `unifiedImageLayoutsVideo`) and the application samples
+     it there, changing nothing. A GPU without unified layouts for video decodes on the CPU.
+   - **Every number from the worker checked** before anything is made (`FeedSlots.importImage`): format (NV12 or P010),
+     size against the feed's, usage and creation flags, queue families (the family that draws among them), memory size
+     and type against this device's own requirements, codec operation, and the handles taken from the worker's own
+     process. A refusal is answered, and the worker decodes on the CPU instead.
+   - **The CPU whenever the GPU path fails, automatically and per video**: no GPU offered, no video queue, a codec or
+     profile its decoder does not take, a failed open, an image refused, an error mid-stream. The CPU starts at once
+     (opening on the GPU takes most of a second: Vulkan device creation), and the decoder moves to the GPU at its next
+     frame once the GPU has decoded its first, so a refusal at the first frame never reaches the feed. Afterwards an
+     error goes back to the CPU from the frame it was at. The application sees no error, the log says why once, and the
+     asked half never learns which decoder ran: the feed is a lent feed that also lands images.
+   - **"CPU only" is the application's call**, through the codec: `Player.gpuDecoding(false)`, read when a video is
+     opened, so the next video follows a change and one playing goes on as it began.
+   - **macOS, decided, not built**: VideoToolbox (H.264, HEVC, ProRes, VP9, MPEG-1/2/4, H.263, and AV1 on M3 and later),
+     its frames' IOSurfaces sent to the application over a Mach port and imported with MoltenVK's
+     `VK_EXT_metal_objects`, without a copy. Built when there is a macOS build.
+   - **Rejected: a decoder process that presents its own window where the host says.** It would bypass the canvas, so
+     no transform, fade, overlay or filter would touch the video; it would drift from the interface during a zoom or a
+     resize; it cannot be embedded on Wayland, nor publicly on macOS; it would take input apart from tactroller; and
+     ottermate's `shot` would read it blank. Posters and thumbnails need frames shared with the application anyway.
+   - **Not in this step**: D3D11VA (Vulkan Video covers Windows), FFmpeg's compute-shader decoders (ProRes, FFV1, DPX),
+     and 4:2:2 or 4:4:4 profiles, MPEG-2, MPEG-4 Part 2, VC-1, VP8 and Theora, which stay on the CPU.
 6. **Several devices.** Not designed for. A feed is on the application's one device; a second device would need the
    feed to say which, and a copy between them.
 7. ~~**A device feed's mips.**~~ **Settled 2026-11-14: the GPU makes them**, a blit chain recorded with the landing
@@ -417,6 +450,22 @@ Each step lands on its own and leaves the suites green.
      *Not yet:* the run under the validation layer (the laptop has no Vulkan SDK); vastir-tools writing a buffer it did
      not allocate and signalling a timeline it did not make, which the simulations' port needs (step 5); `Drawn.blend`
      (open question 4), built with step 5 as planned.
+   - **4e, a decoder's images** (open question 5). *Built 2026-11-23:* a lent feed may also be staged for images
+     (`Feed.stageImages`), import a decoder's image once by key (`Feed.importImage`, over vexelray's
+     `FeedSlots.importImage`, which checks every number and makes an `ImportedImage`: the same image bound to the same
+     memory, its planes viewed apart, its timeline semaphore imported) and be handed a frame in it by reference
+     (`handOver(slot, stamp, token, key, value)`). `Feeds.poll` reads each image's semaphore as it reads a device-written
+     feed's timeline; `DeviceImages` lands the slot from the image's planes where they are and names the frame's wait;
+     the token goes back through `reclaim` as a lent block's does, and images the producer forgets
+     (`Feed.forgetImages`) are freed by `Feeds.sweep` once no slot holds a frame of them. A lent feed may be staged
+     again in another layout (`stageLent`), since a video whose decoding moves from the GPU to the CPU lands both.
+     `GuiApp` enables the import's extensions (`ImportedImage.extensions`: sharing by handle, the video decode
+     extensions an image's creation names) with timeline semaphores. The landing pass's shader samples only the part
+     of a plane the frame shows (`PlaneShader`'s two more constants), as a decoder's image is its coded size. Held by
+     vexelray-codec's `GpuDecodeWitnessTest` on the RTX 5070 Ti (each of H.264, HEVC 8 and 10-bit, AV1 and VP9 landed
+     from the decoder's image identical to the CPU's frame, and every fallback). *Not yet:* run on Linux (written:
+     opaque fds taken with `pidfd_getfd`); the validation layer (no Vulkan SDK here); a headless capture on a device not
+     the feed's of a slot in a decoder's image, which it refuses.
 5. *After v0.2, with 6.* **The rigid demo on it**, its physics a `@Source`, its view a technique; then the fluid's. They port to 0.2 here,
    and vexelray-sim-core loses `ShownRing`, `KeptSlots` and `AppCompute`. Measured against step 0: the frame stays at
    the display's rate whatever the physics costs, as it does now.
@@ -472,3 +521,17 @@ Each step lands on its own and leaves the suites green.
 - 2026-11-15, by the author: **v0.2 ends at step 4c.** The physics simulations (4d, 5, 6) and decoding on the GPU (open
   question 5) are out of its scope. Decoding on the GPU is wanted after it, on Windows, Linux and macOS alike, falling
   back to the CPU decoder whenever the GPU path fails (open question 5 has the conditions).
+- 2026-11-23, by the author: **decoding on the GPU, scoped** (open question 5 has the whole of it). Vulkan Video through
+  FFmpeg's hwaccels for H.264, HEVC, AV1 and VP9, still in the worker, with no copy, the CPU automatically and per video
+  whenever the GPU fails, and "CPU only" an explicit codec API the application calls. The rule of 2026-11-15, all three
+  platforms or none, is replaced: macOS is VideoToolbox, decided and built when there is a macOS build. A decoder that
+  presents its own window is rejected. Settled in the building:
+  - **Pictures in `GENERAL`, not handed between layouts.** The plan handed a frame over in the decoder's output layout
+    for the application to move it; NVIDIA decodes into its DPB only, so the frame is still the decoder's reference,
+    and FFmpeg is patched to keep every picture in `GENERAL` where the device has unified image layouts for video.
+    *Cost:* a GPU without them decodes on the CPU.
+  - **The CPU first, the GPU from its first frame.** Opening on the GPU takes most of a second (a Vulkan device of the
+    worker's own); the CPU plays meanwhile, into lent memory, and the GPU takes over at the next frame. A refusal at the
+    GPU's first frame (a profile its decoder does not take) never reaches the feed. *Cost:* the first frames are the
+    CPU's, and the feed lends memory as well as landing images, always, so the CPU can take over again.
+  - **A worker started after one died decodes on the CPU**: the GPU's decoder may be what killed it.

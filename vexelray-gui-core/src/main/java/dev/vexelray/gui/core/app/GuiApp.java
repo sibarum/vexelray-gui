@@ -456,6 +456,17 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
             LOG.info("{} imports no host memory: a decoder in another process cannot write its feeds",
                     selection.deviceName());
         }
+        // A decoder's images, decoded on this GPU in another process, imported where they are, so a video decoded on the
+        // GPU is drawn with no copy (device-feed.md, open question 5): sharing by handle and the video extensions whose
+        // structures an image's creation names. Without them, video is decoded on the CPU, as everywhere it cannot be.
+        java.util.List<String> decoded = dev.vexelray.vulkan.present.ImportedImage.extensions(instance,
+                selection.physicalDevice());
+        if (!decoded.isEmpty()) {
+            // and timelines, which a decoder's image's semaphore is
+            request = request.withExtensions(decoded).withTimelineSemaphore();
+        } else {
+            LOG.info("{} cannot import a decoder's images: video is decoded on the CPU", selection.deviceName());
+        }
         int ownFamily = compute == Compute.OWN_QUEUE
                 ? instance.computeOnlyQueueFamily(selection.physicalDevice()) : -1;
         if (ownFamily >= 0) {

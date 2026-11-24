@@ -61,13 +61,14 @@ public final class Feeds implements AutoCloseable {
     /**
      * A feed's slots, made when it is staged ({@link Feed#stage}): RGBA8, or {@code planes} converted on the GPU with
      * vexelray-canvas's {@code PlaneShader}, whose SPIR-V is lowered once for every feed; {@code lent}, landed from
-     * memory they lend the producer ({@link Feed#stageLent}).
+     * memory they lend the producer ({@link Feed#stageLent}) or a decoder's images ({@link Feed#stageImages}), with no
+     * layout of their own when {@code planes} is null.
      */
     FeedSlots slots(int width, int height, int slots, boolean picture, PlaneLayout planes, boolean lent) {
         if (closed) {
             throw new IllegalStateException("the device these feeds were on is closed");
         }
-        if (planes == null) {
+        if (planes == null && !lent) {
             return new FeedSlots(device, width, height, slots, picture);
         }
         return new FeedSlots(device, width, height, slots, picture, planes, Shaders.VERTEX, Shaders.FRAGMENT, lent);
@@ -125,6 +126,22 @@ public final class Feeds implements AutoCloseable {
     }
 
     /**
+     * Whether a feed made here may be handed a decoder's images, decoded on this device's GPU in another process
+     * ({@link Feed#importImage}): the device was made able to import them, and this system takes handles from another
+     * process.
+     */
+    public boolean importsImages() {
+        return dev.vexelray.vulkan.present.ImportedImage.importable(device) && dev.vexelray.os.Handles.supported();
+    }
+
+    /** The host polls {@code feed}'s semaphores from now: it holds a decoder's images ({@link Feed#importImage}). */
+    void watch(Feed feed) {
+        if (!written.contains(feed)) {
+            written.add(feed);
+        }
+    }
+
+    /**
      * The host's, at the top of a loop iteration, before any asked half runs: read each device-written feed's timeline
      * and land the slots whose values it has reached ({@link Feed#poll}), waking the windows that draw them. Never
      * waits; nothing to do, and nothing allocated, when no feed is written on the device.
@@ -177,6 +194,7 @@ public final class Feeds implements AutoCloseable {
                     continue;   // a decoder may still write the memory it was lent: kept until its producer lets go
                 }
                 made.remove(f);
+                written.remove(f);   // its decoder's images, if any, are freed with its slots
                 FeedSlots s;
                 synchronized (f) {   // a stage under way finishes first; one after the close is refused
                     s = f.deviceSlots();
@@ -184,6 +202,12 @@ public final class Feeds implements AutoCloseable {
                 if (s != null) {
                     out.add(s);
                 }
+            }
+        }
+        // A decoder's images its producer is done with, once no slot holds a frame of them.
+        for (Feed f : written) {
+            if (f.deviceBuffers() == null && !f.closed()) {
+                f.sweepImages(out);
             }
         }
     }

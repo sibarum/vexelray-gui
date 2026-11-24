@@ -56,12 +56,15 @@ final class Routes {
             this.topic = topic;
             // A widget topic is scoped by tree (Addressed.edge, Addressed.state): on a bus every window shares, this
             // tree is offered only its own widgets' messages, so while its window is closed and runs no frames it holds
-            // none of another window's.
-            if (topic.hasScope()) {
-                inbox.subscribeIn(topic, this::route, CAPACITY, tree);
-            } else {
-                inbox.subscribe(topic, this::route, CAPACITY);
+            // none of another window's. An unscoped one is refused rather than heard whole: every tree on the bus would
+            // take each of its messages into a mailbox drained only in that tree's own frames, which is the freeze
+            // ModalsSharedBusTest floods for, made impossible here rather than merely absent.
+            if (!topic.hasScope()) {
+                throw new IllegalArgumentException("topic '" + topic.name() + "' names no tree, so every window on "
+                        + "the bus would hold its messages until it next draws: declare a widget's topic with "
+                        + "Addressed.edge(type) or Addressed.state(type, key), which scope it by the address's tree");
             }
+            inbox.subscribeIn(topic, this::route, CAPACITY, tree);
         }
 
         private void route(T message) {

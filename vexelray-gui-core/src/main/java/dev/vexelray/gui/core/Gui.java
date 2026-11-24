@@ -1525,6 +1525,8 @@ public final class Gui implements AutoCloseable {
      * counted. GUI thread only, as building and closing a widget are.
      *
      * @throws IllegalStateException when another mailbox on {@code topic} already answers to {@code address}
+     * @throws IllegalArgumentException when {@code topic} is not scoped by tree: declare it with
+     *         {@link Addressed#edge} or {@link Addressed#state}
      */
     @Stability(FROZEN)
     public <T extends Addressed> Subscription mailbox(Topic<T> topic, Object address,
@@ -1578,12 +1580,15 @@ public final class Gui implements AutoCloseable {
     private <E> Topic<NodeEvent.Message<E>> nodeTopic(NodeEvent<E> kind) {
         return (Topic<NodeEvent.Message<E>>) nodeTopics.computeIfAbsent(kind, k -> {
             // Named per tree, because node ids are per tree: two trees on one bus would each hear the other's node 7
-            // (T4.6). The kind decides whether a node's events fold.
+            // (T4.6). The kind decides whether a node's events fold. Scoped by this tree as well, as every routed topic
+            // must be (Routes): only this tree publishes on it, so the scope is the tree's name, constant.
             String name = "vexelray.gui." + treeName + ".node." + k.name();
             Class<NodeEvent.Message<E>> type = (Class<NodeEvent.Message<E>>) (Class<?>) NodeEvent.Message.class;
-            return k.isState()
+            String tree = treeName;
+            Topic<NodeEvent.Message<E>> topic = k.isState()
                     ? Topic.state(name, type, NodeEvent.Message::node)
                     : Topic.edge(name, type);
+            return topic.scoped(m -> tree);
         });
     }
 

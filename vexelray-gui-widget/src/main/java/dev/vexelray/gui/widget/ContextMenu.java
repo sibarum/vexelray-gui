@@ -289,6 +289,7 @@ public final class ContextMenu implements MenuPresenter {
         if (!shown) {
             shown = true;
             closing = null;
+            Tooltip.menuOpen(gui, true);   // no help over a choice being made: every bubble closes, and none shows
             // Faded up rather than shown at once, and faded out rather than hidden at once (hide): the window's motion
             // fades an opacity as it fades a colour. The first opening is the panel arriving in the tree, which the
             // window's presence motion fades up and raises into its place. Never removed between openings, because
@@ -646,6 +647,7 @@ public final class ContextMenu implements MenuPresenter {
         for (Shortcut key : WALK) {
             gui.releaseClaim(menu, key);
         }
+        Tooltip.menuOpen(gui, false);
         hidden();
     }
 

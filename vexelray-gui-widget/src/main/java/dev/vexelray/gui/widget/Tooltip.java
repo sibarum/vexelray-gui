@@ -30,6 +30,11 @@ import java.util.TimerTask;
  * each other. HOVER arms a delay timer; NORMAL or PRESSED disarms it and hides the bubble. The delay rides a
  * shared daemon {@link Timer}; at {@code delayMillis(0)} the bubble shows synchronously in the state handler,
  * which is what makes the widget deterministic under a headless harness.
+ *
+ * <p><b>Quiet while a menu is open.</b> A context menu is the person choosing, and help about the page around it is
+ * noise over the choice: opening one closes every bubble on the window, and none shows until it closes
+ * ({@link #menuOpen}). Per window rather than per instance, since a window has many tooltips and one menu; and checked
+ * at the moment a bubble would show, so a delay armed before the right click lapses into nothing.
  */
 public final class Tooltip implements AutoCloseable {
 
@@ -61,9 +66,51 @@ public final class Tooltip implements AutoCloseable {
     private Timer timer;
     private TimerTask pending;
 
+    /**
+     * What one window's tooltips share: whether a menu is open on it, and the tooltips to close when one opens. Its
+     * lock is what keeps a delay firing on the timer's thread from showing a bubble past a menu that has just opened.
+     */
+    private static final class Quiet {
+        boolean menuOpen;
+        final java.util.Set<Tooltip> tips = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    }
+
+    /** Each window's {@link Quiet}, weakly, so a closed window's goes with it. Guarded by itself. */
+    private static final java.util.Map<Gui, Quiet> QUIET = new java.util.WeakHashMap<>();
+
+    private static Quiet quiet(Gui gui) {
+        synchronized (QUIET) {
+            return QUIET.computeIfAbsent(gui, g -> new Quiet());
+        }
+    }
+
+    /**
+     * A menu opened ({@code true}) or closed ({@code false}) on {@code gui}: opening closes every tooltip on it and
+     * holds them closed; closing lets them show again at the next hover. Told by {@link ContextMenu}.
+     */
+    static void menuOpen(Gui gui, boolean open) {
+        Quiet q = quiet(gui);
+        java.util.List<Tooltip> close;
+        synchronized (q) {
+            if (q.menuOpen == open) {
+                return;
+            }
+            q.menuOpen = open;
+            close = open ? java.util.List.copyOf(q.tips) : java.util.List.of();
+        }
+        for (Tooltip tip : close) {
+            tip.disarm();
+            tip.hide();
+        }
+    }
+
     /** Build a tooltip bubble on {@code gui}; wire it to controls with {@link #attach}. */
     public Tooltip(Gui gui) {
         this.gui = gui;
+        Quiet q = quiet(gui);
+        synchronized (q) {
+            q.tips.add(this);
+        }
         this.bubble = gui.text("")
                 .role("tooltip")
                 .visible(false)
@@ -156,6 +203,10 @@ public final class Tooltip implements AutoCloseable {
                 timer = null;
             }
         }
+        Quiet q = quiet(gui);
+        synchronized (q) {
+            q.tips.remove(this);
+        }
         gui.releaseNode(bubble);
         if (attachedToRoot) {
             bubble.remove();
@@ -198,6 +249,15 @@ public final class Tooltip implements AutoCloseable {
      *  pointer, so it appears once and stays put. The box is also the bubble's keep-clear rectangle: kept inside the
      *  window, it never slides back over the control it describes, but shows above it, or beside it, instead. */
     private void showFor(Node target, java.util.function.Supplier<String> source) {
+        Quiet q = quiet(gui);
+        synchronized (q) {
+            if (!q.menuOpen) {
+                place(target, source);
+            }
+        }
+    }
+
+    private void place(Node target, java.util.function.Supplier<String> source) {
         String text = source.get();
         if (text == null || text.isBlank()) {
             return;   // nothing to say about this target right now

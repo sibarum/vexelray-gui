@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -236,6 +237,49 @@ class TooltipTest {
             assertTrue(tip.isOpen(), "one observer still shows it");
             assertEquals("nothing to stage", h.retained(tip.node()).textString(), "and it says the latest text");
             tip.close();
+        }
+    }
+
+    /**
+     * A context menu quiets every tooltip on the window, whichever instance owns it: opening one closes the bubble
+     * that was up, none shows while it is open, and closing it lets them show again at the next hover.
+     */
+    @Test
+    void anOpenMenuClosesAndHoldsBackEveryTooltip() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Tooltip first = new Tooltip(h.gui).delayMillis(0);
+            Tooltip second = new Tooltip(h.gui).delayMillis(0);
+            Node a = h.gui.box().width(Length.vw(25)).height(Length.rem(6.25f));   // 0..200
+            Node b = h.gui.box().width(Length.vw(25)).height(Length.rem(6.25f));   // 200..400
+            first.attach(a, "a");
+            second.attach(b, "b");
+            Seams.of(h.gui).onContextMenu(a, m -> m.item("Do", () -> { }));
+            h.gui.root().children(h.gui.row().children(a, b));
+            h.frame();
+
+            h.hover(380f, 20f);
+            h.frame();
+            assertTrue(second.isOpen(), "hovering b shows its tip");
+
+            ContextMenu menu = assertInstanceOf(ContextMenu.class, Seams.of(h.gui).menus());
+            h.rightClick(100f, 60f);
+            h.frame();
+            assertTrue(menu.isOpen());
+            assertFalse(second.isOpen(), "the menu opening closed the other instance's bubble");
+
+            h.hover(100f, 20f);
+            h.frame();
+            h.hover(380f, 20f);
+            h.frame();
+            assertFalse(first.isOpen(), "no tooltip shows while the menu is open");
+            assertFalse(second.isOpen(), "on any instance");
+
+            menu.hide();
+            h.hover(100f, 20f);
+            h.frame();
+            assertTrue(first.isOpen(), "the menu closed: tooltips show again");
+            first.close();
+            second.close();
         }
     }
 }

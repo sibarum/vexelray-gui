@@ -242,7 +242,6 @@ public final class TextField implements AutoCloseable {
     private final State<Document> document;
     private final Committer<Document, Edit> commit;
 
-    private final Subscription focusSub;
     /** Watches the held-modifier state, which is what makes a link show itself (see {@link #links}). */
     private final Subscription modifierSub;
     private final CaretBlink.Registration blink;
@@ -382,7 +381,7 @@ public final class TextField implements AutoCloseable {
 
         this.modifierSub = Seams.of(gui).modifiers().onCommit(held -> armLinks(held.value()));
 
-        this.focusSub = gui.bus().subscribe(gui.focusEvents(), this::onFocus);
+        Seams.of(gui).onFocus(node, this::onFocus);
         // A press that focused the field grows it on release (see onFocus): the release is the state leaving PRESSED.
         Seams.of(gui).onState(node, state -> {
             if (state != InteractionState.PRESSED && growOnRelease) {
@@ -772,7 +771,6 @@ public final class TextField implements AutoCloseable {
     @Override
     public void close() {
         commandsSub.close();
-        focusSub.close();
         modifierSub.close();
         blink.close();
         FindBar bar = find;
@@ -2096,9 +2094,6 @@ public final class TextField implements AutoCloseable {
     }
 
     private void onFocus(FocusEvent e) {
-        if (e.nodeId() != node.id()) {
-            return;
-        }
         focused = e.gained();
         // While it is being worked in, a field whose text is cut off grows over its neighbours to show it whole, as
         // far as the room it is in, and gives the room back when it loses focus. One that fits does not change

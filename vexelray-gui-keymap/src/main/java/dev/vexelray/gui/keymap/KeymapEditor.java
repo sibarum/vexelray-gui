@@ -104,7 +104,6 @@ public final class KeymapEditor implements AutoCloseable {
     private final Map<Slot, Node> chips = new HashMap<>();
     private final Subscription mapSub;
     private final Subscription heldSub;
-    private final Subscription focusSub;
     /** The editor's mailboxes for its own controls, and for the rows' (replaced with the rows on every render). */
     private final List<Subscription> widgetSubs = new ArrayList<>();
     private final List<Subscription> rowSubs = new ArrayList<>();
@@ -155,7 +154,6 @@ public final class KeymapEditor implements AutoCloseable {
                 .children(header, actions, footer);
         this.mapSub = keymap.overrides().onCommitLatest(committed -> render());
         this.heldSub = Seams.of(gui).modifiers().onCommit(committed -> showHeld(committed.value()));
-        this.focusSub = gui.bus().subscribe(gui.focusEvents(), this::focusMoved);
         render();
     }
 
@@ -218,7 +216,6 @@ public final class KeymapEditor implements AutoCloseable {
     public void close() {
         mapSub.close();
         heldSub.close();
-        focusSub.close();
         widgetSubs.forEach(Subscription::close);
         rowSubs.forEach(Subscription::close);
         filter.close();
@@ -342,6 +339,7 @@ public final class KeymapEditor implements AutoCloseable {
                     .border(Shape.STROKE, Role.ACCENT).textColor(Role.INK);
             gui.focusable(capture, true);
             Seams.of(gui).claimAny(capture, ClaimScope.FOCUSED, this::recorded);
+            Seams.of(gui).onFocus(capture, this::focusMoved);
             return capture;
         }
         Node chip;

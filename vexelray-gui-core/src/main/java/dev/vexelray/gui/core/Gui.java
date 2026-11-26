@@ -1096,7 +1096,11 @@ public final class Gui implements AutoCloseable {
         return history(root, history, ClaimScope.GLOBAL);
     }
 
-    /** The focus-change topic: {@code gui.bus().subscribe(gui.focusEvents(), ...)}. */
+    /**
+     * Every focus change in this tree: for something that follows the keyboard wherever it goes. A node's own focus is
+     * {@link NodeEvent#FOCUS}, and focus inside a region {@link NodeEvent#FOCUS_WITHIN}, heard with {@link #hear} (a
+     * widget: {@code Seams.onFocus} and {@code onFocusWithin}), rather than this filtered for an id.
+     */
     @Stability(FROZEN)
     public Topic<FocusEvent> focusEvents() {
         return focusEventTopic;
@@ -1547,8 +1551,8 @@ public final class Gui implements AutoCloseable {
      * }
      *
      * <p><b>A message, not a call.</b> The event is queued with every other message for the widgets, under its kind:
-     * every click arrives, in order; for {@link NodeEvent#STATE}, {@link NodeEvent#POINTER} and {@link NodeEvent#RESIZE}
-     * only the last per node in a tick, so hovering across a row and off it again within a frame is heard as where the
+     * every click arrives, in order; for the state kinds ({@link NodeEvent#STATE}, {@link NodeEvent#POINTER},
+     * {@link NodeEvent#FOCUS}, {@link NodeEvent#FOCUS_WITHIN}, {@link NodeEvent#RESIZE}) only the last per node in a tick, so hovering across a row and off it again within a frame is heard as where the
      * pointer ended.
      * Hearing a node is what makes it a target, as registering a handler did: a click bubbles to the nearest node that
      * hears clicks, and hearing {@link NodeEvent#KEY} makes a node focusable.
@@ -2402,6 +2406,18 @@ public final class Gui implements AutoCloseable {
         @Override
         public dev.vexelray.gui.core.spi.Seams onState(Node node, java.util.function.Consumer<InteractionState> handler) {
             input.onState(node.id(), handler);
+            return this;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams onFocus(Node node, java.util.function.Consumer<FocusEvent> handler) {
+            input.onFocus(node.id(), handler);
+            return this;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams onFocusWithin(Node node, java.util.function.Consumer<FocusEvent> handler) {
+            input.onFocusWithin(node.id(), handler);
             return this;
         }
 

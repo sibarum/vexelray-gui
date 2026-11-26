@@ -3,7 +3,7 @@ package dev.vexelray.gui.widget;
 import dev.vexelray.gui.core.Addressed;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
-import sibarum.atchung.Subscription;
+import dev.vexelray.gui.core.spi.Seams;
 import sibarum.atchung.Topic;
 import sibarum.tactroller.api.Key;
 
@@ -112,7 +112,6 @@ public final class Field<T> {
     private final Gui gui;
     private final TextField field;
     private final Format<T> format;
-    private final Subscription focusSub;
     private final WidgetName name;
     /** What an agreed value is said as: {@link #CHANGED}, or the owning widget's own message. */
     private final Consumer<T> announce;
@@ -155,9 +154,8 @@ public final class Field<T> {
                 nudge(-1);
             }
         });
-        long id = field.node().id();
-        this.focusSub = gui.bus().subscribe(gui.focusEvents(), e -> {
-            if (!e.gained() && e.nodeId() == id) {
+        Seams.of(gui).onFocus(field.node(), e -> {
+            if (!e.gained()) {
                 commit();
             }
         });
@@ -207,9 +205,11 @@ public final class Field<T> {
         return this;
     }
 
-    /** Release the focus subscription. The underlying {@link TextField} is the caller's to close. */
+    /**
+     * Nothing of its own to release: its watch on the field's focus goes with the field's node. The underlying
+     * {@link TextField} is the caller's to close.
+     */
     public void close() {
-        focusSub.close();
     }
 
     /** The node to place in a layout. */

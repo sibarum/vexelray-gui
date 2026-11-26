@@ -85,6 +85,15 @@ keyboard has.
 - **Focus events** publish on the bus (`FocusEvent(nodeId, gained, cause)` per node) so workers can react.
   `cause` is `POINTER`, `KEYBOARD` (Tab, Shift+Tab) or `PROGRAM` (`Gui.focus`), stamped where the dispatcher
   moves focus. Honors the pointer-target rule: focus changes appearance, never geometry or hit-targets.
+- **A node hears its own focus, or focus inside it, without filtering that topic.** `NodeEvent.FOCUS` (a view,
+  `gui.hear`) and `Seams.onFocus` (a widget, in the dispatch) tell one node it took the keyboard or gave it up.
+  `NodeEvent.FOCUS_WITHIN` and `Seams.onFocusWithin` tell a region the keyboard came onto it or anything under it,
+  or left all of them; a move between two nodes inside says nothing, so a lit panel or a bar put away on leaving
+  needs no list of what it holds. Both are state: observers accumulate, a watch registered while focus is already
+  there is told at the next dispatch, and each is released with its node. The regions focus left are the ones last
+  told it was within them, not the old node's ancestors walked again, since removing that node may already have cut
+  its parents; a region removed with focus inside is told nothing. `gui.focusEvents()` stays for what follows the
+  keyboard everywhere. Tested in `FocusWatchTest`.
 - **The focus ring is the renderer's**, not a widget's. `TreeRenderer` draws one ring around whichever node
   holds focus, from `Theme.focusRing()` (a `FocusRing`: a `Role` colour, a width, a signed offset and a
   `Visibility` rule; `STANDARD` is accent, 0.125rem, 0.125rem clear, `ALWAYS`). A node overrides it with

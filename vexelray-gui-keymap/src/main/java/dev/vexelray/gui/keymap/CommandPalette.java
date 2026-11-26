@@ -193,7 +193,11 @@ public final class CommandPalette implements AutoCloseable {
             }
         }));
         // Out of the way when the person goes elsewhere: by the keyboard, or by a click outside.
-        subs.add(gui.bus().subscribe(gui.focusEvents(), e -> left()));
+        Seams.of(gui).onFocusWithin(panel, e -> {
+            if (!e.gained()) {
+                shut(false);
+            }
+        });
         subs.add(gui.bus().subscribe(gui.clicks(), this::clickedAnywhere));
         // A palette floats against the window, so a window that changes size or zoom moves where it belongs.
         subs.add(Seams.of(gui).viewport().onCommit(v -> place()));
@@ -321,14 +325,6 @@ public final class CommandPalette implements AutoCloseable {
             long to = before;
             boolean there = to >= 0 && gui.semanticSnapshot().node(to).id() == to;
             Seams.of(gui).focus(there ? to : -1L);
-        }
-    }
-
-    /** Focus moved: put the palette away if it went somewhere that is not the palette, leaving it there. */
-    private void left() {
-        long now = Seams.of(gui).focusState().nodeId();
-        if (open && now != field.node().id() && now != list.node().id()) {
-            shut(false);
         }
     }
 

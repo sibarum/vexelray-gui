@@ -13,7 +13,6 @@ import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.icons.IconView;
 import dev.vexelray.text.TextLayout;
 import sibarum.tactroller.api.Key;
-import sibarum.atchung.Subscription;
 import sibarum.tactroller.api.Modifier;
 
 import java.util.function.Supplier;
@@ -75,7 +74,6 @@ final class FindBar implements AutoCloseable {
 
     private final Gui gui;
     private final Node owner;
-    private final Subscription focusSub;
     private final Node bar;
     private final TextField field;
     private final Node statusLine;
@@ -149,7 +147,8 @@ final class FindBar implements AutoCloseable {
         Seams.of(gui).claim(field.node(), FIND, ClaimScope.FOCUSED, () -> field.select(0, field.text().length()));
         // A bar belongs to the conversation between its owner and its query: focus anywhere else is the user
         // having left both, and a bar left up over a field nobody is in is chrome covering text for no one.
-        this.focusSub = gui.bus().subscribe(gui.focusEvents(), e -> left());
+        Seams.of(gui).onFocus(owner, e -> left());
+        Seams.of(gui).onFocus(field.node(), e -> left());
     }
 
     /**
@@ -280,7 +279,6 @@ final class FindBar implements AutoCloseable {
     /** Release the query field (and with it every claim registered on it). The strip goes with its owner's tree. */
     @Override
     public void close() {
-        focusSub.close();
         field.close();
     }
 }

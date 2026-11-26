@@ -13,7 +13,6 @@ import dev.vexelray.gui.core.style.Density;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Shape;
 import dev.vexelray.gui.core.style.Type;
-import sibarum.atchung.Subscription;
 import sibarum.atchung.Topic;
 import sibarum.tactroller.api.Key;
 
@@ -87,7 +86,6 @@ public final class RadioGroup<T> {
     private final Map<T, Option> options = new LinkedHashMap<>();
     private final List<T> order = new ArrayList<>();
     private final WidgetName name;
-    private final Subscription focusSub;
     private volatile T selected;
     /** The option whose row holds the keyboard, or null when none does. */
     private volatile T focused;
@@ -107,12 +105,6 @@ public final class RadioGroup<T> {
             show(v);
             changed(v);
         }, true);
-        this.focusSub = gui.bus().subscribe(gui.focusEvents(), e -> {
-            T at = optionAt(e.nodeId());
-            if (at != null) {
-                focused = e.gained() ? at : (at.equals(focused) ? null : focused);
-            }
-        });
     }
 
     /** Add an option. The first one added is chosen unless {@link #select} or {@link #show} says otherwise. */
@@ -148,6 +140,7 @@ public final class RadioGroup<T> {
         });
         Seams.of(gui).onKey(row, e -> walk(value, e));
         Seams.of(gui).onState(row, s -> paintOne(value, s == InteractionState.HOVER));
+        Seams.of(gui).onFocus(row, e -> focused = e.gained() ? value : (value.equals(focused) ? null : focused));
         column.append(row);
         if (selected == null) {
             selected = value;
@@ -210,9 +203,8 @@ public final class RadioGroup<T> {
         return name.address();
     }
 
-    /** Release the focus subscription. The nodes go when they leave the tree. */
+    /** Nothing of its own to release: its nodes, and the watches on their focus, go when they leave the tree. */
     public void close() {
-        focusSub.close();
     }
 
     /**
@@ -261,15 +253,6 @@ public final class RadioGroup<T> {
     private void changed(T value) {
         onChange.accept(value);
         gui.bus().publish(CHANGED, new Changed(name.address(), value));
-    }
-
-    private T optionAt(long nodeId) {
-        for (Map.Entry<T, Option> e : options.entrySet()) {
-            if (e.getValue().row().id() == nodeId) {
-                return e.getKey();
-            }
-        }
-        return null;
     }
 
     // --- painting -------------------------------------------------------------------------------------------

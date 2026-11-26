@@ -205,6 +205,20 @@ public abstract class Seams {
     public abstract Seams onState(Node node, java.util.function.Consumer<InteractionState> handler);
 
     /**
+     * React to {@code node} taking the keyboard or giving it up. Observers accumulate, as {@link #onState}'s do, and
+     * run in the dispatch, in order with the input around them: focus a press brought is told before the press is.
+     * Released with the node. A view hears {@code NodeEvent.FOCUS} instead.
+     */
+    public abstract Seams onFocus(Node node, java.util.function.Consumer<dev.vexelray.gui.core.input.FocusEvent> handler);
+
+    /**
+     * React to the keyboard coming onto {@code node} or anything under it, or going out of all of them; moving inside
+     * says nothing. As {@link #onFocus} otherwise. A view hears {@code NodeEvent.FOCUS_WITHIN} instead.
+     */
+    public abstract Seams onFocusWithin(Node node,
+                                        java.util.function.Consumer<dev.vexelray.gui.core.input.FocusEvent> handler);
+
+    /**
      * Follow where the pointer is over {@code node}: told on every move while it or a descendant is under the
      * pointer, and once, not over, when it leaves. Observers accumulate, as {@link #onState}'s do, and run in the
      * dispatch, so they must be short. See {@link PointerEvent}.

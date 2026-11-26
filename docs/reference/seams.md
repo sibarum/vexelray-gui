@@ -30,6 +30,7 @@ input inside the frame, written once and reused, held by its own tests.
 | | An application's `@View` | A widget |
 | --- | --- | --- |
 | hear a click, a hover, a pointer, a resize | `gui.hear(node, NodeEvent.CLICK / STATE / POINTER / RESIZE, ...)` | `onClick`, `onState`, `onPointer`, `onResize` |
+| hear the keyboard come onto a node, or into a region | `gui.hear(node, NodeEvent.FOCUS / FOCUS_WITHIN, ...)` | `onFocus`, `onFocusWithin` |
 | take a key or chord | `keys.action(...).sends(sender, message)`, `gui.claim(node, chord, scope, sender, message)` | `onKey`, `onChar`, `claim`, `claimAny`, `shortcut` |
 | offer a context menu | `gui.menu(node, Menu)`, each item a message | `onContextMenu` (built per click) |
 | move something every frame | `@Draw`, checked by the processor | `ask` an `Asked` of its own (below) |
@@ -43,7 +44,7 @@ thread.
 
 | Group | Seams | |
 | --- | --- | --- |
-| **Input** | `onClick`, `onDoubleClick`, `onContextClick`, `onKey`, `onChar`, `shortcut`, `claim`, `claimAny`; `claimHold`, a chord whose key holds a hold from its press to its own release (hold.md), `holdOnPress`, a node that holds one exactly while it looks pressed, and `cancelHold`, which ends one for the person (a paused keymap); `focus(nodeId)`, the keyboard handed back by id to what had it before a transient widget took it (`CommandPalette`); `holdRest`, the input after a command held to the next frame, so keys typed straight after a chord reach what it put up (`CommandPalette`, `FindBar`) | W |
+| **Input** | `onClick`, `onDoubleClick`, `onContextClick`, `onKey`, `onChar`, `shortcut`, `claim`, `claimAny`; `onFocus`, a node taking the keyboard or giving it up, and `onFocusWithin`, the keyboard coming into a region or leaving it, moves inside saying nothing (`TextField`, `Field`, `CommandPalette`); `claimHold`, a chord whose key holds a hold from its press to its own release (hold.md), `holdOnPress`, a node that holds one exactly while it looks pressed, and `cancelHold`, which ends one for the person (a paused keymap); `focus(nodeId)`, the keyboard handed back by id to what had it before a transient widget took it (`CommandPalette`); `holdRest`, the input after a command held to the next frame, so keys typed straight after a chord reach what it put up (`CommandPalette`, `FindBar`) | W |
 | **Pointer and drag** | `onState`, `onPointer`, `onDrag`, `onWheel`, `onDragSource`, `onDrop`, `dropTargetsAt`, `watchDrag` | W |
 | **Geometry and navigation** | `onResize` ("my geometry is real now", first time included), `reveals`, `scrollSource`, `scrollAxes` | W |
 | **The look** | `onTheme`: each theme swap, after every node is reported. Only for what a widget worked out *from* the theme and keeps (a layered icon's variant, a colour baked into a shader style); anything that names a `Role` is drawn in the new theme with nothing run | W |

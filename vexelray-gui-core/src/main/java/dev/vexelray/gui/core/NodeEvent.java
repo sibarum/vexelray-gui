@@ -2,6 +2,7 @@ package dev.vexelray.gui.core;
 
 import dev.vexelray.gui.core.input.ClickEvent;
 import dev.vexelray.gui.core.input.DragEvent;
+import dev.vexelray.gui.core.input.FocusEvent;
 import dev.vexelray.gui.core.input.InputDispatcher;
 import dev.vexelray.gui.core.input.InteractionState;
 import dev.vexelray.gui.core.input.KeyEvent;
@@ -14,11 +15,12 @@ import java.util.function.Consumer;
 
 /**
  * Something that happens to one node, which a view hears as a message ({@link Gui#hear}): a click, the pointer's
- * hover and press, where the pointer is over it, a drag, the wheel, a key, typed text, a new size.
+ * hover and press, where the pointer is over it, a drag, the wheel, a key, typed text, the keyboard's focus on it or
+ * inside it, a new size.
  *
  * <p><b>Two kinds, as every topic has</b> (vexelray-framework's {@code docs/threading.md}, T1.6). Most are
- * <i>edges</i>, each delivered in order: two clicks in a frame are two clicks. {@link #STATE}, {@link #POINTER} and
- * {@link #RESIZE} are
+ * <i>edges</i>, each delivered in order: two clicks in a frame are two clicks. {@link #STATE}, {@link #POINTER},
+ * {@link #FOCUS}, {@link #FOCUS_WITHIN} and {@link #RESIZE} are
  * <i>state</i>, kept per node with the last write winning: a pointer that crossed a row and left within one frame
  * reaches the view as where it ended, not as two restyles that were never drawn.
  *
@@ -166,6 +168,41 @@ public abstract class NodeEvent<E> {
         @Override
         void listen(InputDispatcher input, Gui gui, long id, Consumer<Integer> publish) {
             input.onChar(id, publish::accept);
+        }
+    };
+
+    /**
+     * The node took the keyboard ({@code gained}) or gave it up, and how the move was asked for: state, so focus that
+     * left and came back within one frame is heard as where it ended. Any node can be heard, a widget's too, since
+     * focus is a fact about the node rather than a handler a widget owns. For focus anywhere inside a region (a panel,
+     * a group of fields), hear {@link #FOCUS_WITHIN} instead of each node in it.
+     */
+    public static final NodeEvent<FocusEvent> FOCUS = new NodeEvent<>("focus", true) {
+        @Override
+        boolean taken(InputDispatcher input, Gui gui, long id) {
+            return false;   // observers accumulate, as for STATE
+        }
+
+        @Override
+        void listen(InputDispatcher input, Gui gui, long id, Consumer<FocusEvent> publish) {
+            input.onFocus(id, publish);
+        }
+    };
+
+    /**
+     * The keyboard came onto the node or anything under it ({@code gained}), or went out of all of them. Moving between
+     * two nodes inside says nothing, so a panel lit while it is being worked in, or a bar put away when the person goes
+     * elsewhere, needs no list of what is inside it. State, as {@link #FOCUS}.
+     */
+    public static final NodeEvent<FocusEvent> FOCUS_WITHIN = new NodeEvent<>("focus-within", true) {
+        @Override
+        boolean taken(InputDispatcher input, Gui gui, long id) {
+            return false;   // observers accumulate, as for STATE
+        }
+
+        @Override
+        void listen(InputDispatcher input, Gui gui, long id, Consumer<FocusEvent> publish) {
+            input.onFocusWithin(id, publish);
         }
     };
 

@@ -163,6 +163,19 @@ public final class InputDispatcher {
     private final Map<Long, java.util.List<Consumer<InteractionState>>> stateHandlers = new ConcurrentHashMap<>();
     /** Where the pointer is over a node: observers accumulate, as for state, since it is the same fact made finer. */
     private final Map<Long, java.util.List<Consumer<PointerEvent>>> pointerHandlers = new ConcurrentHashMap<>();
+    /** Watches of one node's own focus: observers accumulate, as for state, since focus is a fact about the node. */
+    private final Map<Long, java.util.List<FocusWatch>> focusHandlers = new ConcurrentHashMap<>();
+    /** Watches of focus anywhere at or under a node. */
+    private final Map<Long, java.util.List<FocusWatch>> focusWithinHandlers = new ConcurrentHashMap<>();
+    /** Set when a focus watch is registered, so the next dispatch tells it what is already true. */
+    private volatile boolean focusWatchesAdded;
+    /**
+     * The nodes with a within-watch last told focus is within them, innermost first, and the spare the next move is
+     * found into. GUI thread. Grown only when focus goes deeper among watched nodes than ever before.
+     */
+    private long[] within = new long[8];
+    private long[] withinNext = new long[8];
+    private int withinCount;
     /** The nodes last told the pointer is over them, and what they were told: a leave is the same box. GUI thread. */
     private final Map<Long, PointerEvent> pointerOver = new java.util.HashMap<>();
     private final Map<Long, Consumer<DragEvent>> dragHandlers = new ConcurrentHashMap<>();
@@ -1545,6 +1558,10 @@ public final class InputDispatcher {
         menuSources.remove(nodeId);
         declaredMenus.remove(nodeId);
         stateHandlers.remove(nodeId);
+        focusHandlers.remove(nodeId);
+        if (focusWithinHandlers.remove(nodeId) != null) {
+            forgetWithin(nodeId);   // before focus is cleared below: a region leaving is not told it lost focus
+        }
         pointerHandlers.remove(nodeId);
         pointerOver.remove(nodeId);
         dragHandlers.remove(nodeId);
@@ -1595,6 +1612,7 @@ public final class InputDispatcher {
         this.currentRoot = root;
         dropDisabledFocus();
         handOnHiddenFocus();
+        catchUpFocusWatches();
         cancelClosedHolds();
         cancelAskedHolds();
         // What the last frame held back behind a chord's message goes first, in the order it arrived, and ahead of
@@ -2324,6 +2342,150 @@ public final class InputDispatcher {
             if (id != -1) {
                 bus.publish(focusTopic, new FocusEvent(id, true, cause));
             }
+        }
+        tellFocus(old, id, cause);
+    }
+
+    /**
+     * Tell the watchers of one node's focus and of focus within a node that focus moved from {@code old} to {@code id}:
+     * the node losing it, then the regions it left (innermost first), then the regions it entered (outermost first),
+     * then the node gaining it. A region it moved within hears nothing.
+     */
+    private void tellFocus(long old, long id, FocusCause cause) {
+        if (old != -1) {
+            tellFocusWatches(focusHandlers.get(old), old, false, cause);
+        }
+        tellWithin(id, cause);
+        if (id != -1) {
+            tellFocusWatches(focusHandlers.get(id), id, true, cause);
+        }
+    }
+
+    /**
+     * Bring the regions told focus is within them up to date with focus at {@code id}. The regions at or above it are
+     * found by walking up from where focus is now, which is live; the ones to tell it left are the ones last told it
+     * was within them, kept rather than found by walking up from where focus was, since a removal may already have cut
+     * that node from its parents. Each watch's own record of what it was told keeps a region focus moved within, and a
+     * watch told already, from hearing it again.
+     */
+    private void tellWithin(long id, FocusCause cause) {
+        if (withinCount == 0 && focusWithinHandlers.isEmpty()) {
+            return;
+        }
+        int n = 0;
+        RetainedNode at = id == -1 ? null : nodes.apply(id);
+        if (at == null && id != -1 && focusWithinHandlers.containsKey(id)) {
+            withinNext[n++] = id;   // a node the lookup does not know (no tree yet): it is at least within itself
+        }
+        for (RetainedNode p = at; p != null; p = p.parent) {
+            if (focusWithinHandlers.containsKey(p.id)) {
+                if (n == withinNext.length) {
+                    withinNext = java.util.Arrays.copyOf(withinNext, n * 2);
+                }
+                withinNext[n++] = p.id;
+            }
+        }
+        for (int i = 0; i < withinCount; i++) {
+            long was = within[i];
+            if (!holds(withinNext, n, was)) {
+                tellFocusWatches(focusWithinHandlers.get(was), was, false, cause);
+            }
+        }
+        for (int i = n - 1; i >= 0; i--) {
+            long now = withinNext[i];
+            tellFocusWatches(focusWithinHandlers.get(now), now, true, cause);
+        }
+        long[] swap = within;
+        within = withinNext;
+        withinNext = swap;
+        withinCount = n;
+    }
+
+    private static boolean holds(long[] ids, int count, long id) {
+        for (int i = 0; i < count; i++) {
+            if (ids[i] == id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Forget {@code id} among the regions last told focus is within them: it is leaving with its watches. */
+    private void forgetWithin(long id) {
+        for (int i = 0; i < withinCount; i++) {
+            if (within[i] == id) {
+                System.arraycopy(within, i + 1, within, i, withinCount - i - 1);
+                withinCount--;
+                return;
+            }
+        }
+    }
+
+    /**
+     * Tell each of {@code watches} that {@code nodeId} gained or lost focus, skipping any already told so: a watch hears
+     * each change once, and never a loss before it heard the gain.
+     */
+    private void tellFocusWatches(java.util.List<FocusWatch> watches, long nodeId, boolean gained, FocusCause cause) {
+        if (watches == null) {
+            return;
+        }
+        for (FocusWatch watch : watches) {
+            if (watch.told == gained) {
+                continue;
+            }
+            watch.told = gained;
+            FocusEvent e = new FocusEvent(nodeId, gained, cause);
+            handled(() -> watch.handler.accept(e));
+        }
+    }
+
+    /**
+     * Tell watches registered since the last frame what is already true of them: that their node holds focus, or that
+     * focus is within it. A watch registered while it is not is told nothing until it is, as a node that never has
+     * focus hears nothing. GUI thread, at the top of the dispatch.
+     */
+    private void catchUpFocusWatches() {
+        if (!focusWatchesAdded) {
+            return;
+        }
+        focusWatchesAdded = false;
+        if (focusedId != -1) {
+            tellFocusWatches(focusHandlers.get(focusedId), focusedId, true, focusCause);
+        }
+        tellWithin(focusedId, focusCause);
+    }
+
+    /**
+     * Watch {@code nodeId}'s own keyboard focus: told {@code gained} when it takes the keyboard and {@code !gained}
+     * when it gives it up, with how the move was asked for. Observers accumulate, as {@link #onState}'s do, since
+     * focus is a fact about the node and not a channel one widget owns, and are released with the node. Run in the
+     * dispatch, in order with the input around them: a press's focus is told before the press is. Registered while
+     * the node already holds focus, the watch is told so at the top of the next dispatch.
+     */
+    public void onFocus(long nodeId, Consumer<FocusEvent> handler) {
+        focusHandlers.computeIfAbsent(nodeId, id -> new java.util.concurrent.CopyOnWriteArrayList<>())
+                .add(new FocusWatch(handler));
+        focusWatchesAdded = true;
+    }
+
+    /**
+     * Watch whether keyboard focus is on {@code nodeId} or anywhere under it: told {@code gained} when it comes in and
+     * {@code !gained} when it goes out. Focus moving between two nodes under it tells it nothing. As {@link #onFocus}
+     * otherwise.
+     */
+    public void onFocusWithin(long nodeId, Consumer<FocusEvent> handler) {
+        focusWithinHandlers.computeIfAbsent(nodeId, id -> new java.util.concurrent.CopyOnWriteArrayList<>())
+                .add(new FocusWatch(handler));
+        focusWatchesAdded = true;
+    }
+
+    /** One focus observer, and what it was last told, so it hears each change once and in order. */
+    private static final class FocusWatch {
+        final Consumer<FocusEvent> handler;
+        boolean told;
+
+        FocusWatch(Consumer<FocusEvent> handler) {
+            this.handler = handler;
         }
     }
 

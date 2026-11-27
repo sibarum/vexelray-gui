@@ -79,7 +79,7 @@ public final class Demo {
     private static final float[] ZOOM_STEPS = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f};
 
     /** vexelray-text's own faces, each falling back to the other: what {@code GuiApp} draws in when given none. */
-    private static final FontSet FONTS = FontSet.standard().withFallback("sans", "mono");
+    private static final FontSet FONTS = FontSet.standard().withFallback("sans", "mono", "symbols2", "symbols", "math");
 
     public static void main(String[] args) throws Exception {
         args = java.util.Arrays.stream(args).filter(s -> !s.isBlank()).toArray(String[]::new);

@@ -39,7 +39,9 @@ public final class TextFaces implements TextMeasurer {
     /**
      * The fonts vexelray-text ships — {@code sans} and {@code mono} — each falling back to the other: mono borrows
      * what it lacks from sans, as the old single atlas's mono face did, and sans borrows mono's arrows and box
-     * drawing rather than drawing the missing-glyph box.
+     * drawing rather than drawing the missing-glyph box. Both then fall back to the symbol families
+     * ({@code symbols2}, {@code symbols}, {@code math}: Noto Sans Symbols 2, Symbols and Math), which hold the
+     * dingbats, Braille, media keys, arrows and operators neither text face maps.
      */
     public static TextFaces standard() {
         return Standard.INSTANCE;
@@ -47,7 +49,8 @@ public final class TextFaces implements TextMeasurer {
 
     /** Holder: parsed on first use, once. */
     private static final class Standard {
-        static final TextFaces INSTANCE = new TextFaces(FontSet.standard().withFallback("sans", "mono"));
+        static final TextFaces INSTANCE = new TextFaces(
+                FontSet.standard().withFallback("sans", "mono", "symbols2", "symbols", "math"));
     }
 
     public FontSet set() {

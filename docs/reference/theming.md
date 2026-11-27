@@ -248,10 +248,16 @@ of the arrows (U+2190–21FF); Noto Sans Mono maps 104 and 23. Fallback is per c
 `calculator-vexel-demo`'s FN-3 (`≤` spelled `<=`) no longer needs its workaround. `MathGlyphsDrawTest` in the
 harness captures them.
 
-What is still missing is everything neither face has: the rest of both blocks (most arrows, `⌫`, the check mark).
-A face that covers them (Noto Sans Math, Noto Sans Symbols 2) dropped into `vexelray-text/fonts` as a third family and
-added to the standard fallback is the rest of the ruling's "math and arrow ranges"; it is a font download and was not
-made here.
+What neither face has comes from three symbol families vexelray-text ships for the purpose (2026-11-27), named
+after `mono` in that order: `symbols2` (Noto Sans Symbols 2: Dingbats such as the check marks and `❯`, Misc
+Symbols such as `⚠`, all of Braille, the media keys `⏵ ⏸ ⏺`), `symbols` (Noto Sans Symbols: more of Misc Technical,
+such as `⎿`) and `math` (Noto Sans Math: the rest of the arrows and operators, `⌫`'s neighbours, Letterlike,
+Mathematical Alphanumerics). So the standard chain for `sans` is sans → mono → symbols2 → symbols → math, and for
+`mono` mono → sans → symbols2 → symbols → math; only a code point none of the five maps draws the box. That closes
+the ruling's "math and arrow ranges" and MainFrame's FN-33 (Claude Code's bullets, spinners, prompt and mode line).
+
+The symbol faces are proportional. A terminal cell that draws one centres it in the cell's advance rather than
+starting it at the cell's left edge; a label simply gives it the symbol face's own advance.
 
 ## 7. The gate
 

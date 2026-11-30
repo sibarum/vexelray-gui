@@ -19,6 +19,7 @@ import dev.vexelray.gui.icons.IconView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -40,6 +41,15 @@ import java.util.function.Function;
  * the movement the standing rule forbids. The item type is the caller's — a {@code Path}, a record, a string — and
  * comes back untouched in {@link #NAVIGATED}, which carries the bar's {@link #address() address}
  * (vexelray-framework's {@code docs/threading.md}, T3.8).
+ *
+ * <p>A bar whose owner offers another way to the hidden ancestors (a field to type the path in, say) can drop them
+ * with no ellipsis at all: {@link #ellipsis(boolean) ellipsis(false)}.
+ *
+ * <h2>Each segment has the menu its item has anywhere</h2>
+ * The {@link #action actions} declared on the bar are offered on every segment's menu, the current place's too, each
+ * about that segment's item, and {@link #hides} leaves out those that do not apply to one. Choosing one publishes
+ * {@link Chosen} on {@link #CHOSEN}, as a tree's or a list's row menu does, so an application that offers a folder's
+ * menu on its rows offers the same one here.
  */
 public final class Breadcrumb<T> {
 
@@ -54,9 +64,33 @@ public final class Breadcrumb<T> {
         }
     }
 
+    /** One of the bar's {@link #action actions} chosen from a segment's menu, with that segment's item. */
+    public static final Topic<Chosen> CHOSEN = Addressed.edge(Chosen.class);
+
+    /**
+     * The user chose the {@link MenuAction} {@code action} from the menu of the segment for {@code item} on the bar at
+     * {@code at}: what {@link #CHOSEN} carries, addressed to the bar.
+     */
+    public record Chosen(String at, String action, Object item) implements Addressed {
+        public Chosen {
+            java.util.Objects.requireNonNull(at, "at");
+            java.util.Objects.requireNonNull(action, "action");
+            java.util.Objects.requireNonNull(item, "item");
+        }
+
+        @Override
+        public Object address() {
+            return at;
+        }
+    }
 
     private final Gui gui;
     private final Function<T, String> label;
+    private final MenuActions actions = new MenuActions();
+    /** The actions a segment's item leaves off its menu, asked at each right click. */
+    private volatile Function<? super T, Set<String>> hides = item -> Set.of();
+    /** Whether hidden ancestors are stood for by an ellipsis, or dropped. */
+    private volatile boolean ellipsis = true;
     private final Node bar;
     private final List<Node> built = new ArrayList<>();
     private final List<Button> buttons = new ArrayList<>();
@@ -87,6 +121,34 @@ public final class Breadcrumb<T> {
     public synchronized Breadcrumb<T> maxSegments(int max) {
         this.maxSegments = Math.max(2, max);
         rebuild();
+        return this;
+    }
+
+    /**
+     * Whether the ancestors past {@link #maxSegments} are stood for by an ellipsis that goes to the nearest of them
+     * (the default), or dropped, for a bar beside which there is another way to them.
+     */
+    public synchronized Breadcrumb<T> ellipsis(boolean shown) {
+        this.ellipsis = shown;
+        rebuild();
+        return this;
+    }
+
+    /**
+     * Offer {@code action} on every segment's menu, about that segment's item. Choosing it publishes {@link Chosen}
+     * on {@link #CHOSEN}; nothing else happens.
+     *
+     * @throws IllegalArgumentException when another action already has its id
+     */
+    public Breadcrumb<T> action(MenuAction action) {
+        actions.add(action);
+        ContextMenu.presentOn(gui);   // installs a presenter on the tree if there is none, so the menu is shown
+        return this;
+    }
+
+    /** Which actions' ids the segment for an item leaves off its menu: asked at each right click, so it may change. */
+    public Breadcrumb<T> hides(Function<? super T, Set<String>> hidden) {
+        this.hides = java.util.Objects.requireNonNull(hidden, "hidden");
         return this;
     }
 
@@ -213,6 +275,11 @@ public final class Breadcrumb<T> {
         return List.copyOf(buttons);
     }
 
+    /** The current place's segment, the last, or null for an empty path: for a test or an agent to address. */
+    public synchronized Node current() {
+        return built.isEmpty() ? null : built.getLast();
+    }
+
     /** The overflow button standing for the hidden ancestors, or null while the whole path fits. */
     public synchronized IconButton overflow() {
         return overflow;
@@ -230,7 +297,7 @@ public final class Breadcrumb<T> {
             return;
         }
         int hidden = Math.max(0, n - maxSegments);
-        if (hidden > 0) {
+        if (hidden > 0 && ellipsis) {
             // The ellipsis stands for the hidden ancestors and goes to the nearest of them: the one whose
             // children are the first segment still on show.
             T nearest = chain.get(hidden - 1);
@@ -241,14 +308,20 @@ public final class Breadcrumb<T> {
         }
         for (int i = hidden; i < n; i++) {
             T item = chain.get(i);
+            Node segment;
             if (i == n - 1) {
-                add(gui.text(label.apply(item))
+                segment = gui.text(label.apply(item))
                         .textSize(Type.BODY.times(0.875f))
                         .textColor(Role.INK)
                         .padding(Density.MEDIUM, Density.LARGE)
-                        .wordWrap(false).role("current"));
+                        .wordWrap(false).role("current");
             } else {
-                add(button(label.apply(item), item));
+                segment = button(label.apply(item), item);
+            }
+            Seams.of(gui).onContextMenu(segment, menu -> actions.offer(menu, gui, CHOSEN, Chosen::new, name.address(),
+                    item, hides.apply(item), Set.of(), () -> { }));
+            add(segment);
+            if (i < n - 1) {
                 add(separator());
             }
         }

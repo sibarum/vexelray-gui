@@ -14,6 +14,54 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BreadcrumbTest {
 
     @Test
+    void withoutTheEllipsisTheHiddenAncestorsAreDropped() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Breadcrumb<String> crumbs = new Breadcrumb<String>(h.gui, s -> s).maxSegments(3).ellipsis(false);
+            h.gui.root().children(crumbs.node());
+            crumbs.path(List.of("a", "b", "c", "d", "e"));
+            h.frame();
+
+            assertEquals(null, crumbs.overflow(), "no ellipsis");
+            assertEquals(2, crumbs.ancestors().size(), "c and d, then the current place, e");
+        }
+    }
+
+    /** Every segment, the current place's too, offers the bar's actions about its own item, but those it hides. */
+    @Test
+    void eachSegmentsMenuIsAboutItsItem() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            List<Breadcrumb.Chosen> chosen = new ArrayList<>();
+            Breadcrumb<String> crumbs = new Breadcrumb<String>(h.gui, s -> s)
+                    .action(MenuAction.of("copy", "Copy"))
+                    .action(MenuAction.of("up", "Up"))
+                    .hides(s -> s.equals("Users") ? java.util.Set.of("up") : java.util.Set.of());
+            h.gui.mailbox(Breadcrumb.CHOSEN, crumbs.address(), chosen::add);
+            h.gui.root().children(crumbs.node());
+            crumbs.path(List.of("This PC", "Users", "james"));
+            h.frame();
+
+            ContextMenu menu = rightClick(h, crumbs.ancestors().get(1).node());
+            assertEquals(List.of("Copy"), menu.items().stream().map(dev.vexelray.gui.core.input.MenuItem::label).toList(),
+                    "Users hides Up");
+            menu.items().get(0).action().run();
+            h.frame();
+            assertEquals(List.of(new Breadcrumb.Chosen(crumbs.address(), "copy", "Users")), chosen);
+
+            menu = rightClick(h, crumbs.current());
+            assertEquals(List.of("Copy", "Up"),
+                    menu.items().stream().map(dev.vexelray.gui.core.input.MenuItem::label).toList(),
+                    "the current place has a menu too");
+        }
+    }
+
+    private static ContextMenu rightClick(HeadlessGui h, dev.vexelray.gui.core.Node node) {
+        var r = node.layout().rect();
+        h.rightClick(r.x() + r.w() / 2f, r.y() + r.h() / 2f);
+        h.frame();
+        return (ContextMenu) dev.vexelray.gui.core.spi.Seams.of(h.gui).menus();
+    }
+
+    @Test
     void everyAncestorIsReachableAndTheCurrentPlaceIsNot() {
         try (HeadlessGui h = new HeadlessGui()) {
             List<String> went = new ArrayList<>();

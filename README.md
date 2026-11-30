@@ -70,9 +70,10 @@ Three rules explain almost everything:
 1. **Handles are write-only and thread-safe.** A `Node` is a stable identity, not the node itself.
    Every setter posts a mutation onto the bus; the GUI thread applies it. You can hold a handle
    forever and mutate from any thread — that is the normal way, not the exception.
-2. **The GUI thread is the main thread; app logic is not.** Handlers (`onClick`, `onChange`, …)
-   run on the handler lane and talk back through handles; slow work goes to the offload lane (`gui.async`). Vulkan,
-   the window, and presentation stay on the main thread.
+2. **The GUI thread is the main thread; app logic is not.** Input is dispatched on the GUI thread, in the
+   frame, and an application hears it as messages (`gui.hear`, `gui.mailbox`) that it sends on to its logic. Slow
+   work is a vexelray-framework `@Job`, whose reply is a message. Vulkan, the window, and presentation stay on the
+   main thread.
 3. **Layout owns geometry.** Everything is a `Length` resolved by the flex pass; the renderer is a
    pure consumer of resolved pixels. Reads come from a published snapshot (`node.layout()`), one
    frame stale by design.
@@ -229,8 +230,10 @@ gui.mailbox(TreeView.CHOSEN, tree.address(), chosen -> outbox.send(new Delete((P
 registered as core's `MenuPresenter.Default`); `Seams.of(gui).menus(presenter)` replaces it with something
 else entirely (`MenuPresenter`), the same way `gui.clipboard(...)` replaces the clipboard.
 
-**Threading**: `gui.async(work)` runs app logic off the GUI thread; `gui.batch(edits)` groups
-mutations into one frame. Install the OS clipboard with `gui.clipboard(...)` (see the demo — the
+**Threading**: a `Gui` starts no threads of its own. What `hear` and `mailbox` deliver runs on the GUI
+thread, in the frame, so keep it short and send anything slow on to the application's logic, where blocking
+work is a vexelray-framework `@Job` whose reply is a message (its `docs/threading.md`, T5.8). `gui.batch(edits)`
+groups mutations into one frame. Install the OS clipboard with `gui.clipboard(...)` (see the demo — the
 in-memory default keeps headless runs working).
 
 ### Transfer: drag and drop, cut and paste

@@ -286,9 +286,12 @@ second messaging mechanism.
 - **Input — a pumped Atchung topic + a pointer `State`.** `tactroller-atchung` publishes
   `"tactroller.input"` edges and a `State<PointerState>`; the GUI's frame loop drains the input pump
   (dispatch, §8) before draining mutations, so this frame's input is reflected this frame.
-- **Application handlers — async by default.** `gui.on(topic, handler)` registers via
-  `subscribeAsync(...)` on the worker executor, so a slow handler can never stall rendering; a
-  `gui.onUi(...)` variant uses the GUI-thread pump for the rare handler that must run there.
+- **Handlers — in the frame, on the GUI thread.** Every input handler runs in the dispatch, on the GUI
+  thread, inside the frame and the cause of the input it answers, and the frame that ran one wakes the
+  loop. The handlers are the widget library's and the host's (`Seams`). An application registers none: it
+  hears a node's events (`gui.hear`) and a widget's (`gui.mailbox`) as messages, delivered in the widget
+  tick on the GUI thread, and sends what it decides on to its logic, which runs on vexelray-framework's
+  lanes (its `docs/threading.md`, T1.1). A `Gui` starts no threads of its own (`GuiThreadsTest`).
 - **Wake (E2).** When the GUI thread sleeps in `waitEvents`, a worker publishing a mutation — or
   tactroller publishing input — must wake it. This is a single **inline, coalescing** subscriber on the
   relevant topics that calls `window.postWake()`; a burst collapses to one OS wake (the mailbox
@@ -302,36 +305,26 @@ all meet on it.
 
 ### 5.1 "Worker" was one name for two lanes, and now it is two names
 
-*"Worker thread"* above meant both the lane input handlers run on and the lane `Gui.async` submits to —
-one name for two things with different rules, in the documentation applications read. A handler is short
-application code answering an input event. An offloaded task is a file read, a decode or a network call
-that may outlast any number of frames. They are now separate, named apart (`vexelray-gui-handler`,
-`vexelray-gui-offload`), and `Gui.offload()` exposes the second so a widget doing its own blocking work
-puts it beside the other blocking work rather than beside click dispatch.
+*"Worker thread"* once meant both the lane input handlers ran on and the lane `Gui.async` submitted to:
+one name for two things with different rules. A handler is short code answering an input event. An
+offloaded task is a file read, a decode or a network call that may outlast any number of frames. In 0.1
+they were split and named apart (`vexelray-gui-handler`, `vexelray-gui-offload`), `Gui.offload()` exposed
+the second, and `Gui(Atchung, Executor, Executor)` let an embedder hand in either lane, so that `close()`
+shut down only the pools a `Gui` had built.
 
-**The ownership is the substantive half.** The pool was a field initializer, so a `Gui` built a
-`newCachedThreadPool` whatever it was handed: `Gui(Atchung, Executor)` redirected handlers and left the
-pool standing, and an application's thread count was a property of how many trees it happened to hold
-rather than of anything it decided. `Gui(Atchung, Executor, Executor)` takes both, `null` means *build
-that one and close it*, and `close()` shuts down only what this `Gui` built — because a lane the embedder
-owns outlives the tree presented on it, and a dialog closing must not take the application's threads with
-it. `LanesTest` holds all three claims.
+**In 0.2 both lanes are gone, and a `Gui` owns no threads.** A handler is the GUI thread's work: it runs in
+the dispatch, in the frame, as above. Slow work is not the GUI's at all: it is a vexelray-framework `@Job`,
+run on the framework's job lane, whose reply is a message a view hears like any other (vexelray-framework's
+`docs/threading.md`, T5.8). The executor constructors, `Gui.async()`, `Gui.offload()` and
+`GuiApp.offload(...)` were removed together (commit `f99b906c`, 2026-10-27), and `GuiThreadsTest` replaced
+`LanesTest`: a tree, its input and its frames run on the thread that calls its frame, and start no other.
 
-This is what lets a container decide placement in the wiring: until the pool could be handed over, nothing
-above this repo could put work on a thread of its own choosing.
-
-**The offload default is bounded; the handler default is not, yet.** A pool that answers a full queue by
-growing has chosen the one policy the rest of the stack refuses — a wedged filesystem mount answered
-backpressure by spawning a thread per blocked call, so the lane meant to absorb a stall was what
-multiplied it. It is bounded in *threads* rather than in queue, because a full lane should make work wait
-rather than fail and a caller of `async` has nowhere to put a rejection. The handler lane keeps its
-unbounded default while blocking handlers still exist upstream of it — `text-editor-vexel-demo` reads and
-writes files straight from one — since bounding it first would stop click dispatch dead rather than
-reveal the defect. That bound arrives after the blocking handlers move.
-
-Platform threads, never virtual, and that is measured: an application following Kronometer's advice sets
-`jdk.virtualThreadScheduler.parallelism=1`, a global JVM property with no per-thread override, so a
-virtual lane would land on the one carrier the baton needs and deadlock rather than merely run slowly.
+What the 0.1 lanes taught is now kept by the lanes that replaced them, in vexelray-framework's
+`docs/threading.md`: placement is decided in the wiring (T1.3); lane threads are platform threads, never
+virtual, because an application following Kronometer's advice sets
+`jdk.virtualThreadScheduler.parallelism=1`, a global JVM property, and a virtual lane would deadlock on the
+one carrier (T1.4); and the job lane is bounded in threads rather than growing, so a full lane makes work
+wait instead of multiplying a stall (T1.5).
 
 ---
 
@@ -888,7 +881,8 @@ exists as siblings, so those steps are *integration*, not construction.
 8. **The layout read-model (§4)** and everything built on it: boxes → text metrics → click-to-caret → the
    compute phase → multiline, wrap and vertical navigation → line numbers → the unified label draw path.
    **[done — see docs/reference/layout-read-model.md, which is closed.]**
-9. Application event/state publishing (§4) + `gui.on/onUi` over Atchung (§5); the E2 wake subscriber.
+9. Application event/state publishing (§4) + an application hearing the GUI as messages over Atchung
+   (`gui.hear`, `gui.mailbox`, §5); the E2 wake subscriber.
 10. Lifecycle FSM + animation transform layer (§7).
 11. Overlay/popup layer (tooltips, menus, dialogs); then (later) semantic-transaction choreography; file
     dialog. Proving the architecture end-to-end — transports, bridge, a headless remote GUI — is its own
@@ -908,8 +902,9 @@ exists as siblings, so those steps are *integration*, not construction.
    cannot distinguish points from pixels and so cannot be made correct on a dense display from this side.
 4. **Retained-tree model (§4):** kept, justified from reqs (immediate-mode and locked-tree rejected).
    Only the *transport* changed (bespoke sink → Atchung).
-5. **Threading (§5):** GUI thread drains pumps (mutation + input) per frame; app handlers are
-   `subscribeAsync` on a worker executor; the E2 wake is a bus subscription, not a separate primitive.
+5. **Threading (§5):** GUI thread drains pumps (mutation + input) per frame; handlers run in the
+   dispatch on the GUI thread and an application hears them as messages, so a `Gui` owns no threads (0.1's
+   handler pool went in 0.2); the E2 wake is a bus subscription, not a separate primitive.
 6. **Integration boundary (§11):** `-core` depends on `atchung-core`; tactroller enters at the app edge
    over a topic contract, keeping the core decoupled from any concrete input source.
 7. **Computed state is a read-model, never a callback (§4):** the single-writer rule was always about

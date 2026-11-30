@@ -84,7 +84,7 @@ class SharedFeedTest {
             assertEquals(0, feed.lend(100_000));
             Section mine = feed.section(0);
             assertEquals(feed.chunk(0).address(), mine.memory().address(), "the chunk is the section's own pages");
-            try (Section theirs = Section.adopt(mine.shareWith(ProcessHandle.current()), mine.bytes())) {
+            try (Section theirs = Section.adopt(shareOrSkip(mine), mine.bytes())) {
                 writePlanes(theirs.memory(), 0, 1);     // the other process's frame
                 writePlanes(feed.chunk(0), 4096, 1);    // the same frame, written here
                 FeedSlots d = feed.deviceSlots();
@@ -106,7 +106,7 @@ class SharedFeedTest {
             int slot = feed.take();
             assertTrue(feed.shared());
             Section mine = feed.stagingSection();
-            try (Section theirs = Section.adopt(mine.shareWith(ProcessHandle.current()), mine.bytes())) {
+            try (Section theirs = Section.adopt(shareOrSkip(mine), mine.bytes())) {
                 byte[] px = new byte[W * H * 4];
                 for (int i = 0; i < px.length; i++) {
                     px[i] = (byte) (i * 9 + 1);
@@ -147,5 +147,11 @@ class SharedFeedTest {
             feed.close();
             feed.letGo(t -> { });
         }
+    }
+
+    /** {@code section} shared with this process, as a producer in another one would be; a skip where the OS cannot. */
+    private static long shareOrSkip(Section section) {
+        assumeTrue(Section.handedOn(), "sections are not handed to another process here");
+        return section.shareWith(ProcessHandle.current());
     }
 }

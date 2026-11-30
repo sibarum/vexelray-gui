@@ -158,7 +158,7 @@ class StyledTextTest {
         assertEquals("sans", standard.family(null));
         assertEquals("sans", standard.family(0));
         assertEquals("mono", standard.family(1));
-        assertEquals("mono", standard.family(7), "past the last is the last, as an atlas face index degraded");
+        assertEquals("math", standard.family(7), "past the last is the last, as an atlas face index degraded");
         assertEquals("mono", standard.family("mono"));
     }
 

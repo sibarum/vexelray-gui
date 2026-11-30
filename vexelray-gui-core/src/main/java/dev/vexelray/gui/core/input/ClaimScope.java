@@ -17,6 +17,14 @@ package dev.vexelray.gui.core.input;
  */
 public enum ClaimScope {
 
+    /**
+     * Whenever the claiming node is in the tree, above every other scope: an open popup (a context menu, a
+     * drop-down's list) taking Esc and its walking keys from whatever holds focus under it. While it is up a popup is
+     * the innermost thing the user is dealing with, though it need not hold focus, so a tree's focused Esc under an
+     * open menu must not run instead of the menu's. Released when the popup hides, since a hidden node keeps its claims.
+     */
+    POPUP,
+
     /** Only while the claiming node holds keyboard focus. A multiline editor taking Tab for indentation. */
     FOCUSED,
 

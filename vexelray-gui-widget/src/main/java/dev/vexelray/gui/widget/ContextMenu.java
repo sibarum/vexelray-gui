@@ -65,9 +65,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * beside it in the bar.
  *
  * <p><b>Dismissal is claims and observation, not modality.</b> While open, the menu claims Escape at
- * {@link ClaimScope#VISIBLE} — released on hide with the walking keys, because a hidden node keeps its claims. Click-away rides the
- * {@code clicks()} topic, which publishes every click on every node: a left click whose target is not one of the
- * menu's own nodes closes it. Right clicks are deliberately ignored there — the dispatch that re-anchors the menu
+ * {@link ClaimScope#POPUP}, above any focused claim under it — released on hide with the walking keys, because a
+ * hidden node keeps its claims. Click-away rides the {@code clicks()} topic, which publishes every click on every
+ * node: a left click whose target is not one of the menu's own nodes closes it. Right clicks are deliberately ignored there — the dispatch that re-anchors the menu
  * publishes one too, and racing it would close what it just opened. Nothing is blocked while the menu is up; the
  * click that lands elsewhere still does what it always did.
  *
@@ -302,15 +302,15 @@ public final class ContextMenu implements MenuPresenter {
             }
             // Claimed only while open (and released on hide): a hidden node keeps its claims, and a closed menu
             // owning Escape would shadow whatever the page wants it for.
-            Seams.of(gui).claim(menu, ESCAPE, ClaimScope.VISIBLE, this::hide);
-            Seams.of(gui).claim(menu, UP, ClaimScope.VISIBLE, () -> step(-1));
-            Seams.of(gui).claim(menu, DOWN, ClaimScope.VISIBLE, () -> step(1));
-            Seams.of(gui).claim(menu, HOME, ClaimScope.VISIBLE, () -> edge(true));
-            Seams.of(gui).claim(menu, END, ClaimScope.VISIBLE, () -> edge(false));
-            Seams.of(gui).claim(menu, ENTER, ClaimScope.VISIBLE, this::choose);
-            Seams.of(gui).claim(menu, NUMPAD_ENTER, ClaimScope.VISIBLE, this::choose);
-            Seams.of(gui).claim(menu, RIGHT, ClaimScope.VISIBLE, this::into);
-            Seams.of(gui).claim(menu, LEFT, ClaimScope.VISIBLE, this::outOf);
+            Seams.of(gui).claim(menu, ESCAPE, ClaimScope.POPUP, this::hide);
+            Seams.of(gui).claim(menu, UP, ClaimScope.POPUP, () -> step(-1));
+            Seams.of(gui).claim(menu, DOWN, ClaimScope.POPUP, () -> step(1));
+            Seams.of(gui).claim(menu, HOME, ClaimScope.POPUP, () -> edge(true));
+            Seams.of(gui).claim(menu, END, ClaimScope.POPUP, () -> edge(false));
+            Seams.of(gui).claim(menu, ENTER, ClaimScope.POPUP, this::choose);
+            Seams.of(gui).claim(menu, NUMPAD_ENTER, ClaimScope.POPUP, this::choose);
+            Seams.of(gui).claim(menu, RIGHT, ClaimScope.POPUP, this::into);
+            Seams.of(gui).claim(menu, LEFT, ClaimScope.POPUP, this::outOf);
         }
     }
 

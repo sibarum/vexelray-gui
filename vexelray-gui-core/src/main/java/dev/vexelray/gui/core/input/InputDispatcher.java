@@ -2171,7 +2171,7 @@ public final class InputDispatcher {
         }
         return switch (c.scope()) {
             case FOCUSED -> c.nodeId() == focusedId;
-            case VISIBLE -> present(currentRoot, c.nodeId());
+            case POPUP, VISIBLE -> present(currentRoot, c.nodeId());
             case GLOBAL -> true;
         };
     }

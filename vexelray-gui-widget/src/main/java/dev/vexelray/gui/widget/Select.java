@@ -84,9 +84,9 @@ import java.util.stream.Collectors;
  * "Medium" to "Extra large" grows nothing and moves nothing beside it.
  *
  * <p><b>Every key arrives as a claim.</b> While the popup is up it owns Up, Down, Enter and Escape at
- * {@link ClaimScope#VISIBLE} — the popup is on screen but need not hold focus, and a claim is preemption declared
- * in advance, so nothing downstream sees those keys and nothing had to be blocked to arrange it. The claims are
- * registered on opening and released on closing, because a hidden node keeps its claims and a shut drop-down
+ * {@link ClaimScope#POPUP}, above whatever holds focus under it — the popup is on screen but need not hold focus,
+ * and a claim is preemption declared in advance, so nothing downstream sees those keys and nothing had to be
+ * blocked to arrange it. The claims are registered on opening and released on closing, because a hidden node keeps its claims and a shut drop-down
  * owning Escape would shadow whatever the page wants it for.
  *
  * @param <T> the value type — anything with equality; the label is a function of it, never a parallel list
@@ -435,7 +435,8 @@ public final class Select<T> implements AutoCloseable {
     // ------------------------------------------------------------------ the keyboard
 
     /**
-     * While the popup is up it owns the arrows, Enter, Escape and Space at {@link ClaimScope#VISIBLE}.
+     * While the popup is up it owns the arrows, Enter, Escape and Space at {@link ClaimScope#POPUP}, above whatever
+     * holds focus under it.
      *
      * <p>Down and Up call {@link SelectionModel#lead}, which is the one call that is right in both modes: with one
      * choice permitted it degrades to {@link SelectionModel#at} and the arrow selects, with several it moves the
@@ -443,15 +444,15 @@ public final class Select<T> implements AutoCloseable {
      * model that degrades too. None of this is a branch on the mode.
      */
     private void armOpen() {
-        Seams.of(gui).claim(popup, DOWN, ClaimScope.VISIBLE, () -> step(1, false));
-        Seams.of(gui).claim(popup, UP, ClaimScope.VISIBLE, () -> step(-1, false));
-        Seams.of(gui).claim(popup, SHIFT_DOWN, ClaimScope.VISIBLE, () -> step(1, true));
-        Seams.of(gui).claim(popup, SHIFT_UP, ClaimScope.VISIBLE, () -> step(-1, true));
-        Seams.of(gui).claim(popup, HOME, ClaimScope.VISIBLE, () -> stepTo(0, false));
-        Seams.of(gui).claim(popup, END, ClaimScope.VISIBLE, () -> stepTo(Integer.MAX_VALUE, false));
-        Seams.of(gui).claim(popup, SPACE, ClaimScope.VISIBLE, this::toggleLead);
-        Seams.of(gui).claim(popup, ENTER, ClaimScope.VISIBLE, this::commit);
-        Seams.of(gui).claim(popup, ESCAPE, ClaimScope.VISIBLE, this::cancel);
+        Seams.of(gui).claim(popup, DOWN, ClaimScope.POPUP, () -> step(1, false));
+        Seams.of(gui).claim(popup, UP, ClaimScope.POPUP, () -> step(-1, false));
+        Seams.of(gui).claim(popup, SHIFT_DOWN, ClaimScope.POPUP, () -> step(1, true));
+        Seams.of(gui).claim(popup, SHIFT_UP, ClaimScope.POPUP, () -> step(-1, true));
+        Seams.of(gui).claim(popup, HOME, ClaimScope.POPUP, () -> stepTo(0, false));
+        Seams.of(gui).claim(popup, END, ClaimScope.POPUP, () -> stepTo(Integer.MAX_VALUE, false));
+        Seams.of(gui).claim(popup, SPACE, ClaimScope.POPUP, this::toggleLead);
+        Seams.of(gui).claim(popup, ENTER, ClaimScope.POPUP, this::commit);
+        Seams.of(gui).claim(popup, ESCAPE, ClaimScope.POPUP, this::cancel);
     }
 
     private void disarmOpen() {
@@ -463,9 +464,9 @@ public final class Select<T> implements AutoCloseable {
     /**
      * While the popup is shut, Down and Enter on the focused control open it.
      *
-     * <p>Registered and released rather than left standing, because {@link ClaimScope#FOCUSED} outranks
-     * {@link ClaimScope#VISIBLE}: a control that kept its Down claim while its own popup was up would reopen the
-     * popup instead of letting the list move, and the bug would look like an arrow key that does nothing.
+     * <p>Registered and released rather than left standing. The popup's own claims ({@link ClaimScope#POPUP})
+     * outrank these now, but a Down claim kept while the popup is up would still be one more thing to reason about
+     * when a key does nothing.
      */
     private void armClosed() {
         Seams.of(gui).claim(control, DOWN, ClaimScope.FOCUSED, this::open);

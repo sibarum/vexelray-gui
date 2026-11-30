@@ -139,6 +139,35 @@ class ContextMenuTest {
         }
     }
 
+    /**
+     * Escape on an open menu is the menu's even while something under it holds focus and claims Escape itself (a tree
+     * that leaves a mode on Escape): one press closes the menu and nothing more, and the next is the focused node's.
+     */
+    @Test
+    void escapeOnAnOpenMenuIsNotAlsoTheFocusedNodes() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            boolean[] leftMode = {false};
+            Node target = page(h);
+            ContextMenu menu = wire(h, target);
+            h.gui.focusable(target, true);
+            h.focus(target);
+            Seams.of(h.gui).claim(target, dev.vexelray.gui.core.input.Shortcut.of(Key.ESCAPE),
+                    dev.vexelray.gui.core.input.ClaimScope.FOCUSED, () -> leftMode[0] = true);
+
+            h.rightClick(200f, 150f);
+            h.frame();
+            assertTrue(menu.isOpen());
+            h.tap(Key.ESCAPE);
+            h.frame();
+            assertFalse(menu.isOpen(), "the menu closed");
+            assertFalse(leftMode[0], "and the focused node under it did not hear the same Escape");
+
+            h.tap(Key.ESCAPE);
+            assertTrue(leftMode[0], "the next Escape is the focused node's");
+            menu.close();
+        }
+    }
+
     /** The Escape claim is released on hide, so a closed menu shadows nothing. */
     @Test
     void aClosedMenuDoesNotOwnEscape() {

@@ -116,6 +116,31 @@ class KeyClaimTest {
         assertEquals(List.of("close"), log, "once it leaves the tree the claim stops applying");
     }
 
+    /**
+     * An open popup's claim outranks the focused node's under it: Escape on a menu over a tree that takes Escape itself
+     * closes the menu and nothing else. Gone from the tree, it applies no more, and the focused claim has the key again.
+     */
+    @Test
+    void aPopupClaimOutranksTheFocusedOneUnderIt() {
+        Atchung bus = Atchung.create();
+        InputDispatcher d = new InputDispatcher(bus, "test", CLICKS);
+        RetainedNode root = tree();
+        d.setFocusable(1, true);
+        d.focus(1);
+        List<String> log = new ArrayList<>();
+        d.claim(1, Shortcut.of(Key.ESCAPE), ClaimScope.FOCUSED, () -> log.add("leave"));
+        d.claim(2, Shortcut.of(Key.ESCAPE), ClaimScope.POPUP, () -> log.add("close menu"));
+
+        press(bus, Key.ESCAPE);
+        d.dispatch(root);
+        assertEquals(List.of("close menu"), log, "the popup's, and only the popup's");
+
+        root.children.removeIf(c -> c.id == 2);   // the menu goes away
+        press(bus, Key.ESCAPE);
+        d.dispatch(root);
+        assertEquals(List.of("close menu", "leave"), log, "then the focused claim has Escape again");
+    }
+
     @Test
     void aFocusedClaimOutranksAGlobalShortcut() {
         Atchung bus = Atchung.create();

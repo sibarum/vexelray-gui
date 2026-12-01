@@ -90,7 +90,7 @@ class EffectRampCaptureTest {
 
     @Test
     void aTransitionDrawsWhatItsValuesWrittenByHandDrawAndSleepsWhenItArrives() throws Exception {
-        Path dir = Path.of("target", "rich-text");
+        Path dir = Path.of(System.getProperty("build.dir", "target"), "rich-text");
         Files.createDirectories(dir);
         float[] points = {0.25f, 0.5f, 0.75f};
 

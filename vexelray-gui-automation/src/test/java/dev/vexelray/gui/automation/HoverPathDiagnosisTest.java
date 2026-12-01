@@ -44,7 +44,7 @@ class HoverPathDiagnosisTest {
     private static final float H = 600f;
 
     /** Where this test JVM's correlation log is written (see the pom's {@code correlation} execution). */
-    private static final Path LOG = Path.of("target", "a5-correlations.csv");
+    private static final Path LOG = Path.of(System.getProperty("build.dir", "target"), "a5-correlations.csv");
 
     private static final TextMeasurer NO_TEXT = new TextMeasurer() {
         @Override

@@ -88,7 +88,7 @@ class LookGateTest {
     private static final int H = 720;
 
     private static final Path BASELINE = Path.of("src", "test", "resources", "look-gate");
-    private static final Path OUT = Path.of("target", "look-gate");
+    private static final Path OUT = Path.of(System.getProperty("build.dir", "target"), "look-gate");
     private static final boolean RECORD = Boolean.getBoolean("look.gate.record");
 
     /** One scene: its name, and what it builds. */

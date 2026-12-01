@@ -45,7 +45,7 @@ class MathGlyphsDrawTest {
         Node missing = label(gui, "").font("sans");
         gui.root().children(gui.box().direction(Direction.COLUMN).children(sans, mono, missing));
 
-        Path dir = Path.of("target", "math-glyphs");
+        Path dir = Path.of(System.getProperty("build.dir", "target"), "math-glyphs");
         Files.createDirectories(dir);
         Path png = dir.resolve("symbols.png");
         GuiApp.capture(gui, W, H, 0f, 0f, 0f, png.toString());

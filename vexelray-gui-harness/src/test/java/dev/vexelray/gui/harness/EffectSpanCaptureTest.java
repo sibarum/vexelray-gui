@@ -111,7 +111,7 @@ class EffectSpanCaptureTest {
 
     @Test
     void effectsDrawOnlyInsideTheirQuadsAndMoveNothing() throws Exception {
-        Path dir = Path.of("target", "rich-text");
+        Path dir = Path.of(System.getProperty("build.dir", "target"), "rich-text");
         Files.createDirectories(dir);
         File with = dir.resolve("effects.png").toFile();
         File without = dir.resolve("plain.png").toFile();

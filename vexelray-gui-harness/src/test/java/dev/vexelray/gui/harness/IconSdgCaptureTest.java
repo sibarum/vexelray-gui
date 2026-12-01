@@ -93,7 +93,7 @@ class IconSdgCaptureTest {
         page.append(row);
         gui.root().append(page);
 
-        Path dir = Path.of("target", "icon-sdg");
+        Path dir = Path.of(System.getProperty("build.dir", "target"), "icon-sdg");
         Files.createDirectories(dir);
         File out = dir.resolve("icons.png").toFile();
         Files.deleteIfExists(out.toPath());

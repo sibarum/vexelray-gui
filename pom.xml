@@ -390,9 +390,13 @@
                     <configuration>
                         <!-- Every test run lays each frame out a second time, in full, and fails on any difference
                              from the incremental pass (LayoutShadow, docs/plans/incremental-layout.md §S6). A module's
-                             own systemPropertyVariables merge with this one. -->
+                             own systemPropertyVariables merge with this one.
+                             build.dir is where a test writes what it produces (captures, diffs): target/ on Windows,
+                             target-linux/ on Linux, so a Windows clean of target/ cannot pull a folder out from under
+                             a Linux test running on the same checkout. Tests fall back to target/ outside Maven. -->
                         <systemPropertyVariables>
                             <vexelray.layout.shadow>true</vexelray.layout.shadow>
+                            <build.dir>${project.build.directory}</build.dir>
                         </systemPropertyVariables>
                     </configuration>
                 </plugin>

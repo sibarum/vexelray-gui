@@ -76,6 +76,9 @@ class RethemeCaptureTest {
      */
     private static final long CEILING = 0L;
 
+    /** Where the captures go: the build directory Maven names (target-linux/ on Linux), or target/ outside it. */
+    private static final Path OUT = Path.of(System.getProperty("build.dir", "target"), "retheme");
+
     @Test
     void aSwappedTreeDrawsWhatATreeBornInThatThemeDraws() throws Exception {
         String report = gate("values", Theme.DARK, Theme.LIGHT);
@@ -93,9 +96,9 @@ class RethemeCaptureTest {
     void aSwapToAThemeWithItsOwnCodeDrawsWhatATreeBornInItDraws() throws Exception {
         Theme coded = Theme.LIGHT.code(ThemeCode.of(HALF_FILL));
         gate("code", Theme.DARK, coded);
-        BufferedImage plain = capture(Theme.LIGHT, Theme.LIGHT, Path.of("target", "retheme", "plain-light.png").toFile(),
+        BufferedImage plain = capture(Theme.LIGHT, Theme.LIGHT, OUT.resolve("plain-light.png").toFile(),
                 new LinkedHashMap<>());
-        BufferedImage born = ImageIO.read(Path.of("target", "retheme", "code-born.png").toFile());
+        BufferedImage born = ImageIO.read(OUT.resolve("code-born.png").toFile());
         assertTrue(CaptureDiff.compare(plain, born, TOLERANCE).differing() > 1000L,
                 "the theme's code drew nothing of its own: the half-alpha fill should show on every filled box");
     }
@@ -130,7 +133,7 @@ class RethemeCaptureTest {
      * and {@code <name>-born.png}, diffs them, prints the diff by region and asserts it under {@link #CEILING}.
      */
     private static String gate(String name, Theme from, Theme to) throws Exception {
-        Path dir = Path.of("target", "retheme");
+        Path dir = OUT;
         Files.createDirectories(dir);
 
         Map<String, Rect> regions = new LinkedHashMap<>();

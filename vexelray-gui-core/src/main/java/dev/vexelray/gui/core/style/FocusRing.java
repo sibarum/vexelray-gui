@@ -13,10 +13,11 @@ import dev.vexelray.gui.core.layout.Length;
  *
  * @param color  a {@link Role}, not a colour, so a palette swap reaches the ring
  * @param width  how thick the ring is
- * @param offset how far the ring stands clear of the border box. Signed: positive is outside, zero sits just on
+ * @param offset how far the ring stands clear of the node's edge. Signed: positive is outside, zero sits just on
  *               the outer edge, and {@code -width} lies just inside. One axis covers outline, border overlay and
- *               inset ring. The corner radius follows the node's own radius plus the offset, so the ring runs
- *               parallel to the shape it surrounds
+ *               inset ring. A distance from the node's own shape, not a bigger rectangle: the ring is that shape
+ *               drawn again as a band over its distance, so it runs parallel to whatever the node is (a rounded
+ *               box's corners, a field's glyph), turned with it if it is turned
  * @param when   which arrivals of focus show the ring
  */
 public record FocusRing(Role color, Length width, Length offset, Visibility when) {

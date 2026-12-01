@@ -204,8 +204,26 @@ public final class FocusChapter implements Chapter {
         list.node().width(Length.FILL).height(Length.rem(7)).focusRing(FocusRing.NONE)
                 .border(Length.rem(0.1f), Role.LINE).corner(Length.rem(0.5f));
 
+        // Three shapes, one ring: each is the node's own shape outlined by a function of its distance, so none of them
+        // needed a line of ring code. A pill is a box whose corners are half its height; a card turned 8 degrees; a
+        // star that is nothing but a distance field, with no box to show.
+        Node pill = gui.box().role("button").size(Length.rem(5f), Length.rem(1.75f)).corner(Length.rem(0.875f))
+                .background(Role.RAISED).border(Length.dp(1), Role.LINE);
+        Node turned = gui.box().role("button").size(Length.rem(3.5f), Length.rem(2.25f)).corner(Length.rem(0.25f))
+                .background(Role.RAISED).border(Length.dp(1), Role.LINE).rotate(8f);
+        Node star = gui.box().role("button").size(Length.rem(2.5f), Length.rem(2.5f))
+                .field(new dev.vexelray.gui.core.ImageField(StarField.PIXELS, StarField.SIDE, StarField.SPREAD,
+                        Role.ACCENT));
+        for (Node shaped : List.of(pill, turned, star)) {
+            gui.focusable(shaped, true);
+        }
+        Node shapes = gui.row().width(Length.FILL).height(Length.AUTO).gap(Length.rem(2f))
+                .alignItems(AlignItems.CENTER).padding(Length.rem(0.5f)).scroll(false, false)
+                .children(pill, turned, star);
+
         Node cases = gui.column().width(Length.FILL).height(Length.AUTO).gap(Ui.GAP).scroll(false, false)
                 .children(
+                        field(gui, "Any shape: the node's own, outlined", Length.FILL, shapes),
                         line(gui,
                                 field(gui, "Fills its container: the ring falls inward", Length.grow(1),
                                         fillsPanel),

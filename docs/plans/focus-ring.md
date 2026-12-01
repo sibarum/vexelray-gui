@@ -91,6 +91,11 @@ public record FocusRing(Role color, Length width, Length offset, Visibility when
 - **The corner radius isn't a setting.** It follows the node's own radius plus the offset (`NodeLayout` already
   has the radii), so the ring stays parallel to the shape it surrounds. `TextField`'s find bar already does this,
   insetting its corners by the border so the curves run parallel (`TextField.java:946`).
+
+  *Since built differently (2026-12-01):* the radius is no longer worked out at all. The ring is the node's own
+  shape drawn again by the engine's core `ring` painter, a band over the shape's distance, so "radius plus
+  offset" is what the box's distance gives on its own, and a field-shaped or turned node gets its own outline
+  too. See [keyboard-focus-text.md §2](../reference/keyboard-focus-text.md).
 - **`Visibility` is an open interface, not an enum to switch on.** It is "should a node that took focus this way
   show the ring?":
 

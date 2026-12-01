@@ -100,7 +100,12 @@ keyboard has.
   `Node.focusRing(...)` — `FocusRing.NONE` for one that marks focus itself. The ring is drawn by the focused
   node's nearest clipping ancestor (or the root) after its flow children and before its floats, so later
   siblings don't cover it and popups do; if the outset ring doesn't fit inside that clip it is drawn just
-  inside the box. It dims to half while the window is in the background. No widget draws its own focus:
+  inside the edge. **The ring follows the node's own shape**: it is the node's silhouette (its box, or the
+  distance field it draws when it shows no box) drawn again by the engine's core `ring` painter, the band from
+  `offset` to `offset + width` outside the edge as a function of the distance alone. So a pill's ring is a pill,
+  a glyph's follows the glyph, a turned node's turns with it, and a new shape needs no ring code: it needs to be
+  a silhouette (`TreeRenderer.silhouetteOf`). A field whose margin is too narrow for the ring is outlined as its
+  box instead, since past its margin its distance is not true. It dims to half while the window is in the background. No widget draws its own focus:
   `TextField` and `TreeView`, which used to recolour their border, no longer do. The semantic read-model
   publishes `focusCause` and `ringShown`, and `ottermate tree` prints `ring` after `focused` when it is up.
   [plans/focus-ring.md](../plans/focus-ring.md) has the reasoning; the demo's Focus chapter shows each case.

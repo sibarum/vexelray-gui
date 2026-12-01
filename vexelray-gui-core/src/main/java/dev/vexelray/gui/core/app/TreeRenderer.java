@@ -168,12 +168,14 @@ public final class TreeRenderer {
     private final java.util.List<Ring> rings = new java.util.ArrayList<>(2);
 
     /**
-     * A focused node's ring, waiting for its host. The box is in screen terms (box plus the displacement inherited
-     * at the node, its own included), because it is drawn under the host's displacement, not the node's.
-     * {@code travel} is how much further out than its resting place it stands while it is arriving or leaving.
+     * A focused node's ring, waiting for its host: the node's own {@link Silhouette}, which the ring outlines, in the
+     * node's layout frame, and {@code (tx, ty)}, the displacement inherited at the node, its own included, since the
+     * ring is drawn under the host's displacement and not the node's. {@code turn} (degrees) and {@code grow} are the
+     * node's own, about its centre {@code (cx, cy)}, so a turned node's ring turns with it. {@code travel} is how much
+     * further out than its resting place it stands while it is arriving or leaving.
      */
-    private record Ring(RetainedNode host, float x, float y, float w, float h, float rTop, float rBottom,
-                        float width, float offset, float travel, Color color) { }
+    private record Ring(RetainedNode host, Silhouette shape, float tx, float ty, float turn, float grow, float cx,
+                        float cy, float width, float offset, float travel, Color color) { }
 
     private TreeRenderer(Theme theme, TextFaces faces, FocusState focus, LayoutContext ctx) {
         this.faces = faces;
@@ -783,8 +785,36 @@ public final class TreeRenderer {
         // exactly where it always was.
         float behind = 1f - shown;
         float travel = 2f * width * behind * behind * behind;
-        rings.add(new Ring(host, n.x + transX, n.y + transY, n.w, n.h, n.cornerPx, n.cornerBottomPx, width, offset,
-                travel, Color.withAlpha(c, c.a() * a)));
+        Silhouette shape = silhouetteOf(n, theme);
+        if (offset + width > shape.reach()) {
+            // Past where the shape's distance is true the band would be cut off square; the box is true everywhere.
+            shape = boxOf(n);
+        }
+        rings.add(new Ring(host, shape, transX, transY, n.rotation(), n.scale() * n.drawnScale, n.x + n.w * 0.5f,
+                n.y + n.h * 0.5f, width, offset, travel, Color.withAlpha(c, c.a() * a)));
+    }
+
+    /**
+     * The shape {@code n} is drawn as, which anything following its outline draws again: its box, unless the box shows
+     * nothing (no fill, no border, no image) and the node draws a distance field across it, which is then the shape
+     * there is to see. A box shown is the node's outer edge whatever is drawn inside it, and a box shown nowhere is
+     * still the shape a node with nothing else to show occupies.
+     */
+    static Silhouette silhouetteOf(RetainedNode n, Theme theme) {
+        dev.vexelray.gui.core.ImageField field = n.field();
+        boolean boxShown = n.background(theme) != null || n.image() != null
+                || (n.borderPx > 0f && n.borderColor(theme) != null);
+        if (field == null || boxShown) {
+            return boxOf(n);
+        }
+        dev.vexelray.gui.core.ImageRegion cell = field.region();
+        return new Silhouette.Field(n.x, n.y, n.w, n.h, field.texture(), cell.u0(), cell.v0(), cell.u1(), cell.v1(),
+                field.side(), field.spread(), field.margin());
+    }
+
+    /** {@code n}'s border box and corners, as a silhouette. */
+    private static Silhouette boxOf(RetainedNode n) {
+        return new Silhouette.Box(n.x, n.y, n.w, n.h, n.cornerPx, n.cornerBottomPx);
     }
 
     /** Draw the waiting rings whose host is {@code at}, and let go of them. */
@@ -801,26 +831,45 @@ public final class TreeRenderer {
     }
 
     /**
-     * Draw one waiting ring under its host. The ring stands {@code offset} clear of the box and is
-     * {@code width} thick, its corners following the box's own. If that outset does not fit inside the host's
-     * clip it is drawn just inside the box instead: a control that fills its container would otherwise have its
-     * ring clipped away on every side, and the field that most needs to show focus would show none. One rule for
-     * all four sides, so the ring is never lopsided.
+     * Draw one waiting ring under its host: the node's own shape again, painted by the core ring, the band from
+     * {@code offset} to {@code offset + width} outside its edge. The band is a function of the shape's distance and
+     * nothing else, so it follows whatever the shape is: a rounded box's corners, a glyph's curves. If that band does
+     * not fit inside the host's clip it is drawn just inside the edge instead: a control that fills its container
+     * would otherwise have its ring clipped away on every side, and the field that most needs to show focus would
+     * show none. One rule for all four sides, so the ring is never lopsided.
      */
     private void drawRing(Ring r, Canvas canvas) {
         // Into the host's frame: the canvas is under the host's displacement now, not the node's.
-        float x = r.x() - transX;
-        float y = r.y() - transY;
-        float out = r.offset() + r.width();
+        float dx = r.tx() - transX;
+        float dy = r.ty() - transY;
+        Silhouette s = r.shape();
+        float offset = r.offset();
+        float out = offset + r.width();
         // Whether it fits is judged at rest, so a ring does not flip inside half-way through arriving. A ring that
-        // comes inside does not travel: there is no room for it to close in from.
-        if (out > 0f && !inside(x - out, y - out, r.w() + 2f * out, r.h() + 2f * out)) {
-            out = 0f;
+        // comes inside does not travel: there is no room for it to close in from. One that travels goes no farther
+        // than its shape's distance is true.
+        if (out > 0f && !inside(s.x() + dx - out, s.y() + dy - out, s.w() + 2f * out, s.h() + 2f * out)) {
+            offset = -r.width();
         } else {
-            out += r.travel();
+            offset += Math.max(0f, Math.min(r.travel(), s.reach() - out));
         }
-        box(canvas, x - out, y - out, r.w() + 2f * out, r.h() + 2f * out, Math.max(0f, r.rTop() + out),
-                Math.max(0f, r.rBottom() + out), r.color(), r.width(), NO_FILL, null, 0f, 0f, null, 0f);
+        boolean turned = r.turn() != 0f;
+        boolean grown = r.grow() != 1f;
+        if (turned) {
+            canvas.pushRotate((float) Math.toRadians(r.turn()), r.cx() + dx, r.cy() + dy);
+        }
+        if (grown) {
+            canvas.pushScale(r.grow(), r.cx() + dx, r.cy() + dy);
+        }
+        Color c = r.color();
+        s.draw(canvas, dx, dy, c, dev.vexelray.canvas.shadelet.CoreShadelets.RING, c.r(), c.g(), c.b(), c.a(),
+                r.width(), offset);
+        if (grown) {
+            canvas.popScale();
+        }
+        if (turned) {
+            canvas.popRotate();
+        }
     }
 
     /** Whether the rect lies within the live clip — the window's box when nothing clips there. */

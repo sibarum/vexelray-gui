@@ -63,8 +63,13 @@ class FocusRingTest {
         return emit(root, new FocusState(focused, cause, true), Theme.DARK);
     }
 
-    /** One ring's worth of what was drawn: (centreX, centreY, halfW, halfH, width, alpha). */
-    private record Stroke(float cx, float cy, float halfW, float halfH, float width, float alpha) { }
+    /**
+     * One ring's worth of what was drawn: its centre, the half extents of its outer edge (the shape it outlines, out by
+     * the band's offset and width), the shape's own half extents and top corner radius, the band's width and offset,
+     * and its alpha.
+     */
+    private record Stroke(float cx, float cy, float halfW, float halfH, float shapeHalfW, float shapeHalfH,
+                          float radius, float width, float offset, float alpha) { }
 
     /** Whether vertex {@code v} is the ring's: an element with values of its own (a border), in the accent. */
     private static boolean isRing(float[] d, int v) {
@@ -86,10 +91,12 @@ class FocusRingTest {
         for (int i = 0; i < canvas.vertexCount(); i++) {
             if (isRing(d, i)) {
                 int v = i * stride;
-                // The ring's colour and width are its record's: a border alone, (r, g, b, a, width).
-                float[] border = Canvases.instance(canvas, i, 5);
+                // The ring's colour, width and offset are its record's: the core ring, (r, g, b, a, width, offset).
+                float[] ring = Canvases.instance(canvas, i, 6);
+                float band = ring[4] + ring[5];
                 Stroke s = new Stroke(d[v + screen] - d[v + local], d[v + screen + 1] - d[v + local + 1],
-                        d[v + shape], d[v + shape + 1], border[4], border[3]);
+                        d[v + shape] + band, d[v + shape + 1] + band, d[v + shape], d[v + shape + 1], d[v + shape + 2],
+                        ring[4], ring[5], ring[3]);
                 if (out.isEmpty() || !near(out.get(out.size() - 1), s)) {
                     out.add(s);
                 }
@@ -253,6 +260,86 @@ class FocusRingTest {
         assertTrue(rings(emit(root, new FocusState(button.id, FocusCause.POINTER, true), theme)).isEmpty());
         assertEquals(1, rings(emit(root, new FocusState(button.id, FocusCause.KEYBOARD, true), theme)).size());
         assertEquals(1, rings(emit(root, new FocusState(field.id, FocusCause.POINTER, true), theme)).size());
+    }
+
+    /**
+     * The ring is the node's own shape outlined, not a second box worked out beside it: drawn with the node's own
+     * corners, and the band's offset carried to the shader, where the box's distance rounds it.
+     */
+    @Test
+    void aRoundedNodesRingIsItsOwnRoundedShapeOutlined() {
+        RetainedNode root = box(0, 0, 400, 200);
+        RetainedNode pill = adopt(root, box(100, 50, 80, 30));
+        pill.cornerPx = 15f;
+        pill.cornerBottomPx = 15f;
+
+        Stroke r = rings(emit(root, pill.id, FocusCause.KEYBOARD)).get(0);
+
+        assertEquals(40f, r.shapeHalfW(), 0.01f, "the node's own box");
+        assertEquals(15f, r.shapeHalfH(), 0.01f);
+        assertEquals(15f, r.radius(), 0.01f, "its own corners: the offset is a distance, not a bigger radius");
+        assertEquals(W, r.offset(), 0.01f, "standing the theme's offset clear");
+    }
+
+    /** A node that shows no box and draws a distance field is that field's shape, and its ring follows the glyph. */
+    @Test
+    void aNodeDrawnAsAFieldIsOutlinedAsTheField() {
+        RetainedNode root = box(0, 0, 400, 200);
+        RetainedNode star = adopt(root, box(100, 50, 40, 40));
+        // 64 texels with 16 of margin: the shape's square is 32, so the margin is half of it each side, 20 px here.
+        star.set(PropKey.FIELD, new dev.vexelray.gui.core.ImageField(new dev.vexelray.target.ImageHandle() { },
+                64, 16, Color.rgba(1f, 1f, 1f, 1f)));
+
+        Stroke r = rings(emit(root, star.id, FocusCause.KEYBOARD)).get(0);
+
+        assertEquals(40f, r.shapeHalfW(), 0.01f, "the field's quad, out over its margin: the field drew it");
+        assertEquals(W, r.offset(), 0.01f);
+    }
+
+    /** A field whose distance does not reach as far as the ring would cut the band off square: its box does instead. */
+    @Test
+    void aFieldTooTightForTheRingIsOutlinedAsItsBox() {
+        RetainedNode root = box(0, 0, 400, 200);
+        RetainedNode dot = adopt(root, box(100, 50, 40, 40));
+        // 36 texels with 2 of margin: 1/16 of the shape each side, 2.5 px here, short of the ring's 4.
+        dot.set(PropKey.FIELD, new dev.vexelray.gui.core.ImageField(new dev.vexelray.target.ImageHandle() { },
+                36, 2, Color.rgba(1f, 1f, 1f, 1f)));
+
+        Stroke r = rings(emit(root, dot.id, FocusCause.KEYBOARD)).get(0);
+
+        assertEquals(20f, r.shapeHalfW(), 0.01f, "the box");
+    }
+
+    /** A field drawn inside a box that shows is inside the node's shape: the box is its outer edge. */
+    @Test
+    void aFieldOnAFilledBoxIsOutlinedAsTheBox() {
+        RetainedNode root = box(0, 0, 400, 200);
+        RetainedNode tile = adopt(root, box(100, 50, 40, 40));
+        tile.set(PropKey.BACKGROUND, dev.vexelray.gui.core.style.Paint.of(SIBLING));
+        tile.set(PropKey.FIELD, new dev.vexelray.gui.core.ImageField(new dev.vexelray.target.ImageHandle() { },
+                64, 16, Color.rgba(1f, 1f, 1f, 1f)));
+
+        assertTrue(TreeRenderer.silhouetteOf(tile, Theme.DARK) instanceof Silhouette.Box);
+        assertEquals(20f, rings(emit(root, tile.id, FocusCause.KEYBOARD)).get(0).shapeHalfW(), 0.01f);
+    }
+
+    /** The ring is drawn under the node's own turn: its quad's corners land at four different x on the screen. */
+    @Test
+    void aTurnedNodesRingTurnsWithIt() {
+        RetainedNode root = box(0, 0, 400, 200);
+        RetainedNode card = adopt(root, box(100, 50, 80, 30));
+        card.set(PropKey.ROTATE, 20f);
+
+        Canvas canvas = emit(root, card.id, FocusCause.KEYBOARD);
+        float[] d = canvas.toVertexArray();
+        int screen = CanvasVertex.OFF_CLIPRS / Float.BYTES;
+        java.util.Set<Integer> xs = new java.util.TreeSet<>();
+        for (int i = 0; i < canvas.vertexCount(); i++) {
+            if (isRing(d, i)) {
+                xs.add(Math.round(d[i * CanvasVertex.FLOATS_PER_VERTEX + screen] * 10f));
+            }
+        }
+        assertEquals(4, xs.size(), "a turned quad, not an upright one: " + xs);
     }
 
     @Test

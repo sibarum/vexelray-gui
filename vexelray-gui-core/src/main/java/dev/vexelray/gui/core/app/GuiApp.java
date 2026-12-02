@@ -496,9 +496,12 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
                 backend = provider.open(instance, made);
             } catch (RuntimeException e) {
                 throw new IllegalStateException("VexelRay on Windows presents through " + provider.name()
-                        + ", and " + selection.deviceName() + " cannot: " + e.getMessage(), e);
+                        + ", and " + selection.deviceName() + " cannot: " + e.getMessage()
+                        + " (-Dvexelray.dxgi=false presents through a Vulkan swapchain instead)", e);
             }
             LOG.info("presenting through {}", provider.name());
+        } else {
+            LOG.info("presenting through a Vulkan swapchain");
         }
         this.device = made != null ? made : new VulkanDevice(instance.handle(), selection, request);
         this.presentBackend = backend;

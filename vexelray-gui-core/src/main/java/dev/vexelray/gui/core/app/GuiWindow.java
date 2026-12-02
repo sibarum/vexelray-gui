@@ -371,6 +371,12 @@ final class GuiWindow implements AutoCloseable {
         if (window.width() != drawnWidth || window.height() != drawnHeight) {
             drawOwed = true;   // a resize the tree did not notice is still a swapchain the presenter must rebuild
         }
+        if (window.takeExposed()) {
+            // The platform lost what was presented (X11: an Expose, or the map that followed the first present), and
+            // nothing in the tree changed to say so. Without this a popup whose open animation ended before the
+            // compositor took it up showed nothing, or half a frame, until the pointer moved over it.
+            drawOwed = true;
+        }
         gpuHeld = false;
         if (!drawOwed) {
             Probe.count(Lane.FRAME, "draw skipped", 1);

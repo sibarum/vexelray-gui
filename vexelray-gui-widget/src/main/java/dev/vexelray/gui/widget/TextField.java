@@ -568,6 +568,39 @@ public final class TextField implements AutoCloseable {
     }
 
     /**
+     * Open {@code menu} under the character at {@code offset}, as a menu the keyboard opened: hung from the bottom of
+     * that character's line at its left edge, with the first line that can be chosen under the keyboard, so Up, Down,
+     * Enter and Escape work on it at once. What a chooser, a completion or a quick fix at the caret opens, where a
+     * right click's menu hangs from the pointer and Shift+F10's from the field's corner.
+     *
+     * <p>The place is the field's laid-out text, which has the scroll in it, so a field scrolled to show the caret
+     * hangs the menu where the caret is seen. A field whose text has no metrics yet hangs it from its own lower left,
+     * as Shift+F10 would, and a field not laid out at all opens nothing. {@code offset} is clamped into the content.
+     * An empty menu opens nothing. On the GUI thread, as everything on a field is.
+     *
+     * @return whether a menu is open now
+     */
+    public boolean menuAt(int offset, dev.vexelray.gui.core.input.Menu menu) {
+        if (menu == null || menu.isEmpty()) {
+            return false;
+        }
+        dev.vexelray.gui.core.layout.NodeLayout l = node.layout();
+        if (!l.present()) {
+            return false;
+        }
+        float x = l.rect().x();
+        float y = l.rect().y() + l.rect().h();
+        TextMetrics m = l.text();
+        if (m != null) {
+            int at = Math.max(0, Math.min(offset, document.value().length()));
+            x = m.caretX(at);
+            y = m.caretTop(at) + m.caretHeight(at);
+        }
+        ContextMenu.dropAt(gui, node, x, y, null, menu);
+        return Seams.of(gui).menus() instanceof ContextMenu open && open.isOpen();
+    }
+
+    /**
      * Select {@code [start, end)} — offsets clamped into the content, caret at {@code end}, and the range washed
      * exactly as a dragged selection is. What a search does with the match it found, and what a palette or a
      * completion does with the word it is about to replace.

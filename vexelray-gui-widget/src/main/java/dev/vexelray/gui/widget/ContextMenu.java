@@ -373,9 +373,22 @@ public final class ContextMenu implements MenuPresenter {
         if (!l.present()) {
             return;   // not laid out: nowhere to hang it from
         }
+        dropAt(gui, target, l.rect().x(), l.rect().y() + l.rect().h(), at, menu);
+    }
+
+    /**
+     * {@code menu} hung from the point {@code (x, y)} in pixels, as a click's place is, for {@code target}: a little
+     * below it, as {@link #drop(Gui, Node, ClickEvent, dev.vexelray.gui.core.input.Menu)} hangs one below a node. A
+     * field's menu at a place in its text is hung this way ({@code TextField.menuAt}). {@code at} null is a key, which
+     * puts the keyboard on the first line. Nothing for an empty menu; opened again while open, it moves there.
+     */
+    static void dropAt(Gui gui, Node target, float x, float y, ClickEvent at, dev.vexelray.gui.core.input.Menu menu) {
+        if (menu.isEmpty()) {
+            return;
+        }
         float dpi = Math.max(0.0001f, Seams.of(gui).dpi().value());
         ClickEvent under = new ClickEvent(target.id(), at == null ? MouseButton.LEFT : at.button(),
-                l.rect().x(), l.rect().y() + l.rect().h() + 6 * dpi, 1, at == null ? Set.of() : at.modifiers());
+                x, y + 6 * dpi, 1, at == null ? Set.of() : at.modifiers());
         Seams.of(gui).openMenu(under, sink -> {
             for (MenuItem item : menu.items()) {
                 sink.item(item);

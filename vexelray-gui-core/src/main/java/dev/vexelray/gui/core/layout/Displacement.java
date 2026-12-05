@@ -242,22 +242,39 @@ public final class Displacement {
      * walk that finds everything at rest is also the one that writes the resting values back, and a frame that runs
      * it twice draws the same tree. The caller detaches what is gone; a walk is no place to edit structure.
      *
-     * @return whether a further frame is owed: something is short of fully present, or still leaving
+     * <p>Two answers, as bits: {@link #PRESENCE_MOVING}, a further frame is owed because something is short of fully
+     * present or still leaving; and {@link #PRESENCE_CHANGED}, this walk wrote a value other than the one the node held,
+     * so what is drawn differs from the last frame. They are not the same: the walk that finds everything at rest writes
+     * the resting values back, and when an arrival's clock carried it from nothing to fully present between two draws,
+     * that walk is the only news the menu (or anything else that arrived) has to be drawn at all. A caller that asked
+     * only "still moving?" skipped that draw and left the last frame, drawn at presence 0, on the screen.
+     *
+     * @return {@link #PRESENCE_MOVING} and {@link #PRESENCE_CHANGED}, or'd; 0 when nothing moves and nothing changed
      */
-    public static boolean present(RetainedNode node, EnterMotion enter, ExitMotion exit,
-                                  java.util.List<RetainedNode> gone) {
-        float presence = node.leaving ? exit.presence(node) : enter.presence(node);
-        node.presence = Math.max(0f, Math.min(1f, presence));
-        node.presenceRise = node.leaving ? 0f : enter.rise(node);
+    public static int present(RetainedNode node, EnterMotion enter, ExitMotion exit,
+                              java.util.List<RetainedNode> gone) {
+        float presence = Math.max(0f, Math.min(1f, node.leaving ? exit.presence(node) : enter.presence(node)));
+        float rise = node.leaving ? 0f : enter.rise(node);
+        int result = presence != node.presence || rise != node.presenceRise ? PRESENCE_CHANGED : 0;
+        node.presence = presence;
+        node.presenceRise = rise;
         if (node.leaving && node.presence <= 0f) {
             gone.add(node);
         }
-        boolean moving = node.leaving || node.presence != 1f || node.presenceRise != 0f;
-        for (RetainedNode child : node.children) {
-            moving |= present(child, enter, exit, gone);   // not short-circuited: every child is written
+        if (node.leaving || node.presence != 1f || node.presenceRise != 0f) {
+            result |= PRESENCE_MOVING;
         }
-        return moving;
+        for (RetainedNode child : node.children) {
+            result |= present(child, enter, exit, gone);   // every child is written, whatever the others answered
+        }
+        return result;
     }
+
+    /** {@link #present}: something is arriving or leaving, so a further frame is owed. */
+    public static final int PRESENCE_MOVING = 1;
+
+    /** {@link #present}: a node's presence or rise is not what the last walk left it, so a draw is owed. */
+    public static final int PRESENCE_CHANGED = 2;
 
     /**
      * Record the offset an asked half set on {@code node} through {@code Drawn} (frame-contract.md), for the next

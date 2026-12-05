@@ -2109,11 +2109,19 @@ public final class Gui implements AutoCloseable {
             // writes the resting values back. A node that has finished leaving is detached here, before publish,
             // so the snapshot never names a node the tree no longer holds.
             boolean presenting = false;
+            boolean presenceChanged = false;
             boolean departing = false;
             if (presencing | reconciler.takePresenceDirty()) {
                 gone.clear();
                 presenceWalks++;
-                presenting = Displacement.present(r, enterMotion, exitMotion, gone);
+                int walked = Displacement.present(r, enterMotion, exitMotion, gone);
+                presenting = (walked & Displacement.PRESENCE_MOVING) != 0;
+                // A walk that wrote anything changed the picture, even the one that finds everything at rest: an
+                // arrival that went from nothing to all of it between two draws is drawn by this, or by nothing.
+                presenceChanged = (walked & Displacement.PRESENCE_CHANGED) != 0;
+                if (presenceChanged && !presenting) {
+                    Probe.count(Lane.LAYOUT, "presence settled", 1);
+                }
                 presencing = presenting;
                 departing = reconciler.depart(gone);
             } else {
@@ -2185,7 +2193,8 @@ public final class Gui implements AutoCloseable {
             // changed something (equal writes leave it clear); the layout covers a size or zoom change that no
             // edit made; geometry covers a caret that moved without reflowing; motion covers a transition between
             // frames. Taken with |=, because a frame that is run and not drawn keeps what it found for the next.
-            if (reconciler.takeDrawDirty() | layoutRan | geometryChanged | moving | fading | presenting | offsetMoved) {
+            if (reconciler.takeDrawDirty() | layoutRan | geometryChanged | moving | fading | presenting | presenceChanged
+                    | offsetMoved) {
                 drawNeeded = true;
             }
         }

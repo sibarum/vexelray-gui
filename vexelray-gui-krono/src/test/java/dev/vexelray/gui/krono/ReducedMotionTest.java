@@ -110,6 +110,28 @@ class ReducedMotionTest {
         }
     }
 
+    /**
+     * Shown is fully present from the frame it is shown, and hidden is gone at once: no arrival from nothing on a
+     * one-frame ramp, whose in-between frame drew a title-bar menu blank on a machine with simplified graphics.
+     */
+    @Test
+    void anEnrolledNodeArrivesAndGoesAtOnce() {
+        try (KronoGui krono = still()) {
+            Presence presence = Presence.on(krono);
+            Node handle = krono.gui().box();
+            RetainedNode menu = new RetainedNode(handle.id());
+            presence.follow(handle, ms(140), Ease.OUT_CUBIC);
+
+            presence.entered(menu);
+
+            assertEquals(1f, presence.presence(menu), "fully present before any frame, not 0 on its way to 1");
+            assertEquals(0f, presence.rise(menu));
+            assertTrue(presence.settled());
+            assertFalse(presence.leave(menu), "hidden at once rather than offered a departure");
+            assertTrue(presence.settled());
+        }
+    }
+
     @Test
     void aRepaintIsDrawnInItsNewColourAtOnce() {
         try (KronoGui krono = still()) {

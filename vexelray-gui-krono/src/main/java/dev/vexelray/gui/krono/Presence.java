@@ -46,7 +46,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link #followSubtree} for everything under a page. Most additions should not fade: a virtualised list adding rows as
  * it scrolls is showing what was always there, so enrol the containers whose contents genuinely come and go.
  *
- * <p>{@link Dur#ZERO} enrols nodes that appear and disappear at once — the honest reduced-motion setting.
+ * <p>{@link Dur#ZERO} enrols nodes that appear and disappear at once. While motion is off ({@link KronoGui#still}),
+ * every enrolment behaves as that, whatever duration it was given.
  *
  * <h2>Threading</h2>
  *
@@ -147,7 +148,7 @@ public final class Presence implements EnterMotion, ExitMotion {
 
     @Override
     public void entered(RetainedNode node) {
-        Terms terms = termsFor(node);
+        Terms terms = pacedFor(node);
         Fade was = fades.get(node.id);
         if (terms == null || terms.over().nanos() <= 0L) {
             if (was != null) {
@@ -197,7 +198,7 @@ public final class Presence implements EnterMotion, ExitMotion {
 
     @Override
     public boolean leave(RetainedNode node) {
-        Terms terms = termsFor(node);
+        Terms terms = pacedFor(node);
         if (terms == null || terms.over().nanos() <= 0L) {
             return false;
         }
@@ -234,7 +235,7 @@ public final class Presence implements EnterMotion, ExitMotion {
      */
     @Override
     public void replaced(RetainedNode node) {
-        Terms terms = termsFor(node);
+        Terms terms = pacedFor(node);
         Fade fade = fades.get(node.id);
         if (terms == null || fade == null || fade.value <= 0f) {
             return;
@@ -257,7 +258,7 @@ public final class Presence implements EnterMotion, ExitMotion {
     /** Arriving in place of what is going: held at nothing while it goes, then arriving as any node does. */
     @Override
     public void replacing(RetainedNode node) {
-        Terms terms = termsFor(node);
+        Terms terms = pacedFor(node);
         Fade fade = fades.get(node.id);
         if (terms == null || fade == null) {
             return;
@@ -297,6 +298,18 @@ public final class Presence implements EnterMotion, ExitMotion {
         if (fade != null) {
             fade.epoch++;
         }
+    }
+
+    /**
+     * The terms {@code node} moves by now, or null when it is to arrive and go at once: not enrolled, enrolled at
+     * {@link Dur#ZERO}, or motion is off ({@link KronoGui#paced}), as {@link Fades} and {@link Transitions} already
+     * read it. Without the last, a node shown under reduced motion was still put at presence 0 and given a one-frame
+     * ramp ({@link KronoGui#ramp} shortens to that), so the frame drawn in between showed nothing where it stood: the
+     * title bar's menus opened blank on a machine with simplified graphics, until something else drew a frame.
+     */
+    private Terms pacedFor(RetainedNode node) {
+        Terms terms = termsFor(node);
+        return terms == null || krono.paced(terms.over()).nanos() <= 0L ? null : terms;
     }
 
     /** The terms that apply to {@code node}: its own, else its parent's {@code followChildren}, else the nearest

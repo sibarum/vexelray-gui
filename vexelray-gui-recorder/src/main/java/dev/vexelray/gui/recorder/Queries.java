@@ -247,6 +247,92 @@ public final class Queries {
         return recorder.stamped() ? listing(recorder).summaries : List.of();
     }
 
+    /**
+     * {@code gpu [since <mark>]}: the GPU lane's late spans, {@code pass …} and {@code draw …}, folded by pass, each
+     * with its queue's share; after the last mark containing {@code since}, or over the whole ring when it is null.
+     */
+    public static GpuPasses gpu(Recorder recorder, String since) {
+        long[] after = {-1};
+        if (since != null) {
+            Scan.all(recorder, (rows, i) -> {
+                if (rows.kind(i).equals("agent.mark") && Scan.contains(rows.detail(i), since)) {
+                    after[0] = rows.seq(i);
+                }
+            });
+            if (after[0] < 0) {
+                throw new IllegalArgumentException("no mark containing '" + since + "' is in the ring");
+            }
+        }
+        java.util.Map<String, List<Long>> calls = new java.util.LinkedHashMap<>();
+        java.util.Map<String, String> queueOf = new java.util.HashMap<>();
+        java.util.Map<String, long[]> queues = new java.util.LinkedHashMap<>();   // total, from, to
+        Span span = Scan.all(recorder, (rows, i) -> {
+            if (rows.seq(i) <= after[0] || !rows.lane(i).equalsIgnoreCase(Lane.GPU.key())) {
+                return;
+            }
+            String kind = rows.kind(i);
+            if (!kind.startsWith("pass ") && !kind.startsWith("draw ")) {
+                return;
+            }
+            String detail = rows.detail(i);
+            int space = detail.indexOf(' ');
+            long nanos = Scan.nanos(space < 0 ? detail : detail.substring(0, space));
+            if (nanos < 0) {
+                return;
+            }
+            String queue = word(detail, "queue=");
+            String q = queue == null ? "-" : queue;
+            long at = number(word(detail, "at="));
+            calls.computeIfAbsent(kind, k -> new ArrayList<>()).add(nanos);
+            queueOf.putIfAbsent(kind, q);
+            long[] sums = queues.computeIfAbsent(q, k -> new long[]{0, Long.MAX_VALUE, -1});
+            sums[0] += nanos;
+            if (at >= 0) {
+                sums[1] = Math.min(sums[1], at);
+                sums[2] = Math.max(sums[2], at + nanos);
+            }
+        });
+        List<GpuPasses.Queue> qs = new ArrayList<>();
+        queues.forEach((name, s) -> qs.add(new GpuPasses.Queue(name, s[0], s[2] < 0 ? -1 : s[1], s[2])));
+        qs.sort(Comparator.comparingLong(GpuPasses.Queue::totalNs).reversed());
+        List<GpuPasses.Pass> passes = new ArrayList<>();
+        calls.forEach((kind, list) -> {
+            long[] sorted = list.stream().mapToLong(Long::longValue).sorted().toArray();
+            long total = java.util.Arrays.stream(sorted).sum();
+            long p95 = sorted[Math.max(0, (int) Math.ceil(sorted.length * 0.95) - 1)];
+            String queue = queueOf.get(kind);
+            long queueTotal = queues.get(queue)[0];
+            passes.add(new GpuPasses.Pass(kind, queue, sorted.length, total, p95, sorted[sorted.length - 1],
+                    queueTotal == 0 ? 0 : (double) total / queueTotal));
+        });
+        passes.sort(Comparator.comparingLong(GpuPasses.Pass::totalNs).reversed());
+        return new GpuPasses(span, since, qs, passes.subList(0, Math.min(passes.size(), GpuPasses.LIMIT)));
+    }
+
+    /** The value of {@code key} (as {@code queue=}) among {@code detail}'s space-separated words, or null. */
+    static String word(String detail, String key) {
+        int from;
+        if (detail.startsWith(key)) {
+            from = key.length();
+        } else {
+            int at = detail.indexOf(" " + key);
+            if (at < 0) {
+                return null;
+            }
+            from = at + 1 + key.length();
+        }
+        int to = detail.indexOf(' ', from);
+        return detail.substring(from, to < 0 ? detail.length() : to);
+    }
+
+    private static long number(String s) {
+        try {
+            return s == null ? -1 : Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     // --- internals -----------------------------------------------------------
 
     private static int clamp(int n) {

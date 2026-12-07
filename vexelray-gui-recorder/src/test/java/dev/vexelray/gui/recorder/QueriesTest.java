@@ -369,4 +369,47 @@ class QueriesTest {
         assertTrue(files.get("tree.txt").contains("button <13 chars> @save"), files.get("tree.txt"));
         assertTrue(files.get("frames.txt").startsWith("ok frames="), files.get("frames.txt"));
     }
+
+    @Test
+    void gpuFoldsTheLateSpansByPassWithEachQueuesShareAndStartsAfterAMark() {
+        Feed f = new Feed();
+        f.main(Lane.GPU, "present frame", "2.50ms");                          // not a timed pass: left out
+        f.row("compute", Lane.GPU, "pass p2g", "3.00ms at=1000000 queue=compute submit=1 step=1/2");
+        f.row("compute", Lane.GPU, "pass g2p", "1.00ms at=4000000 queue=compute submit=1 step=2/2");
+        f.row("vexelray-automation-1", Lane.APP, "agent.mark", "toss");
+        for (int k = 0; k < 20; k++) {
+            long at = 10_000_000L + k * 5_000_000L;
+            f.row("compute", Lane.GPU, "pass p2g", (k == 19 ? "9.00ms" : "2.00ms") + " at=" + at
+                    + " queue=compute submit=" + (k + 2) + " step=1/2");
+            f.row("compute", Lane.GPU, "pass g2p", "1.00ms at=" + (at + 2_000_000L) + " queue=compute submit="
+                    + (k + 2) + " step=2/2");
+            f.row("main", Lane.GPU, "draw SprayTechnique", "500.0us at=" + (at + 3_000_000L)
+                    + " queue=graphics frame=" + k + " step=1/1");
+        }
+
+        GpuPasses all = Queries.gpu(f.ring, null);
+        assertEquals(List.of("pass p2g", "pass g2p", "draw SprayTechnique"),
+                all.passes().stream().map(GpuPasses.Pass::name).toList(), "the most time first");
+        GpuPasses.Pass p2g = all.passes().get(0);
+        assertEquals(21, p2g.calls());
+        assertEquals(3_000_000L + 19 * 2_000_000L + 9_000_000L, p2g.totalNs());
+        assertEquals(3_000_000L, p2g.p95Ns(), "the 95th percentile of 21 calls is the 20th longest, not the 9 ms one");
+        assertEquals(9_000_000L, p2g.maxNs());
+        assertEquals("compute", p2g.queue());
+        assertEquals(50.0 / 71.0, p2g.share(), 1e-9, "of the compute queue's 71 ms");
+        assertEquals(1.0, all.passes().get(2).share(), 1e-9, "the only draw is all of the graphics queue");
+        assertEquals("compute", all.queues().get(0).queue());
+        assertEquals(1_000_000L, all.queues().get(0).fromNs());
+        assertEquals(10_000_000L + 19 * 5_000_000L + 9_000_000L, all.queues().get(0).toNs(),
+                "when its last pass ended: the 9 ms one");
+
+        GpuPasses since = Queries.gpu(f.ring, "toss");
+        assertEquals(20, since.passes().get(0).calls(), "the passes before the mark are left out");
+        assertEquals("toss", since.since());
+        String text = Replies.text(since);
+        assertTrue(text.startsWith("ok passes=3 since=toss "), text);
+        assertTrue(text.contains("\npass                 queue     calls  total_ms"), text);
+        assertTrue(text.contains("pass p2g             compute   20     47.00     2350.0   2000.0  9000.0  "), text);
+        assertThrows(IllegalArgumentException.class, () -> Queries.gpu(f.ring, "never"));
+    }
 }

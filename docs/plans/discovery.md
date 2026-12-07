@@ -147,7 +147,7 @@ ok protocol=1.0 app=demo pid=26356 port=61184 connections=1/4 hand=free this=1 f
 windows main
 probe   on
 recorder on rows=6772 capacity_rows=262144 lost_total=0 frame_stamp=yes
-domain  loop=yes recorder=yes stream=text bus=missing(the atchung topic registry and tap) kron=missing(the kronometer snapshot) gpu=missing(presenter statistics from GuiApp) ledger=missing(the public probe Ledger snapshot) threads=missing(ProcessCpu in vexelray-os) heap=missing(the native-image heap and GC spike (flight-recorder.md Q5)) meter=missing(the meter verbs (meter.md)) diagnose=missing(the domain verbs it reads)
+domain  loop=yes recorder=yes stream=text bus=missing(the atchung topic registry and tap) kron=missing(the kronometer snapshot) ledger=missing(the public probe Ledger snapshot) threads=missing(ProcessCpu in vexelray-os) heap=missing(the native-image heap and GC spike (flight-recorder.md Q5)) meter=missing(the meter verbs (meter.md)) diagnose=missing(the domain verbs it reads)
 see     help
 ```
 

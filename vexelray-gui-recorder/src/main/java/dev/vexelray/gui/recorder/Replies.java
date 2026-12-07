@@ -112,6 +112,38 @@ public final class Replies {
         return sb.toString();
     }
 
+    public static String text(GpuPasses g) {
+        StringBuilder sb = new StringBuilder("ok passes=").append(g.passes().size());
+        if (g.since() != null) {
+            sb.append(" since=").append(word(g.since()));
+        }
+        sb.append(' ').append(over(g.span()));
+        for (GpuPasses.Queue q : g.queues()) {
+            sb.append(' ').append(q.queue()).append("_ms=").append(ms(q.totalNs()))
+                    .append(' ').append(q.queue()).append("_busy=")
+                    .append(String.format(Locale.ROOT, "%.0f%%", q.busy() * 100));
+        }
+        if (g.passes().isEmpty()) {
+            sb.append("\nno GPU passes in the ring: start with -Dprobe.passes=true and the probe's gpu lane on (and"
+                    + " a timed compute context on the device, for draws)");
+            return sb.toString();
+        }
+        Table t = new Table("pass", "queue", "calls", "total_ms", "mean_us", "p95_us", "max_us", "share");
+        for (GpuPasses.Pass p : g.passes()) {
+            t.row(cut(p.name()), p.queue(), Long.toString(p.calls()), ms(p.totalNs()), us(p.meanNs()),
+                    us(p.p95Ns()), us(p.maxNs()), String.format(Locale.ROOT, "%.1f%%", p.share() * 100));
+        }
+        return sb.append('\n').append(t).toString();
+    }
+
+    private static String ms(long nanos) {
+        return String.format(Locale.ROOT, "%.2f", nanos / 1e6);
+    }
+
+    private static String us(long nanos) {
+        return String.format(Locale.ROOT, "%.1f", nanos / 1e3);
+    }
+
     public static String text(FrameList f) {
         StringBuilder sb = new StringBuilder("ok frames=").append(f.frames().size())
                 .append(" order=").append(f.order())

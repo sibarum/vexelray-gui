@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The verbs over the flight recorder's ring: {@code recorder}, {@code rows}, {@code gaps}, {@code frames} and
- * {@code why} (docs/plans/flight-recorder.md §5, docs/reference/automation.md §5).
+ * The verbs over the flight recorder's ring: {@code recorder}, {@code rows}, {@code gaps}, {@code frames},
+ * {@code why} and {@code gpu} (docs/plans/flight-recorder.md §5, docs/reference/automation.md §5).
  *
  * <p>Only the words live here. Each verb parses its arguments, asks {@link Queries} for a record, and prints it
  * with {@link Replies}; nothing about the answer is decided in this class, so an answer read over another
@@ -33,6 +33,8 @@ final class RecorderVerbs {
             "frames [last N | worst N | since <mark>]",
             "                         one line per frame: time, slowest stage, what woke it (last 20)",
             "why <frame>              one frame explained: wake, stages, layout passes, bus; and where to look",
+            "gpu [since <mark>]       where the GPU's time went, pass by pass: calls, total, mean, p95, max and",
+            "                         share of its queue (-Dprobe.passes=true)",
             "diagnose [since <mark>] [rule=threshold ...]",
             "                         named rules over the ring; each finding names the verb with the evidence",
             "stream [lanes|all] [from <seq>] [for <ms>]",
@@ -56,7 +58,7 @@ final class RecorderVerbs {
     /** Whether {@code verb} is one of these. */
     static boolean owns(String verb) {
         return switch (verb) {
-            case "recorder", "rows", "gaps", "frames", "why", "diagnose" -> true;
+            case "recorder", "rows", "gaps", "frames", "why", "diagnose", "gpu" -> true;
             default -> false;
         };
     }
@@ -74,6 +76,7 @@ final class RecorderVerbs {
                         rest.isBlank() ? GapList.DEFAULT_THRESHOLD_MS : number(rest.trim(), "a threshold in ms")));
                 case "frames" -> frames(rest.trim());
                 case "diagnose" -> diagnose(rest.trim());
+                case "gpu" -> gpu(rest.trim());
                 case "why" -> rest.isBlank()
                         ? "err why takes a frame number; frames lists them"
                         : Replies.text(Queries.why(recorder, number(rest.trim(), "a frame number")));
@@ -152,6 +155,21 @@ final class RecorderVerbs {
             return "err diagnose since takes a mark's note (mark <note> writes one)";
         }
         return Replies.text(Queries.diagnose(recorder, since ? String.join(" ", mark) : null, thresholds));
+    }
+
+    /** {@code gpu [since <mark>]}. */
+    private String gpu(String rest) {
+        if (rest.isEmpty()) {
+            return Replies.text(Queries.gpu(recorder, null));
+        }
+        String[] parts = rest.split("\s+", 2);
+        if (!parts[0].equalsIgnoreCase("since")) {
+            return "err gpu takes since <mark>, not '" + parts[0] + "'";
+        }
+        if (parts.length < 2) {
+            return "err gpu since takes a mark's note (mark <note> writes one)";
+        }
+        return Replies.text(Queries.gpu(recorder, parts[1].trim()));
     }
 
     private String frames(String rest) {

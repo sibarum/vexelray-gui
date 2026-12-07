@@ -339,7 +339,7 @@ ok protocol=1.0 app=demo pid=26356 port=61184 connections=1/4 hand=free this=1 f
 windows main
 probe   on
 recorder on rows=6772 capacity_rows=262144 lost_total=0 frame_stamp=yes
-domain  loop=yes recorder=yes stream=text bus=missing(the atchung topic registry and tap) kron=missing(the kronometer snapshot) gpu=missing(presenter statistics from GuiApp) ledger=missing(the public probe Ledger snapshot) threads=missing(ProcessCpu in vexelray-os) heap=missing(the native-image heap and GC spike (flight-recorder.md Q5)) meter=missing(the meter verbs (meter.md)) diagnose=missing(the domain verbs it reads)
+domain  loop=yes recorder=yes stream=text bus=missing(the atchung topic registry and tap) kron=missing(the kronometer snapshot) ledger=missing(the public probe Ledger snapshot) threads=missing(ProcessCpu in vexelray-os) heap=missing(the native-image heap and GC spike (flight-recorder.md Q5)) meter=missing(the meter verbs (meter.md)) diagnose=missing(the domain verbs it reads)
 see     help
 ```
 
@@ -754,7 +754,8 @@ second and drew none of them; each bare wake bought one pass and no draw, a thir
 #### Domain snapshots: `ledger`, `threads`
 
 The flight recorder's per-domain verbs land as their upstream hooks do ([flight-recorder.md](../plans/flight-recorder.md)
-§5, §8). Two have (`DomainVerbs`); `bus`, `kron`, `gpu` and `heap` still answer `err not available yet: ...`, and
+§5, §8). Two have (`DomainVerbs`), and `gpu` has, over the ring; `bus`, `kron` and `heap` still answer
+`err not available yet: ...`, and
 `hello`'s `domain` line says which are there.
 
 - **`ledger [n]`** reads atchung-probe's open/close ledger while the process runs (`Probe.ledger`, `LedgerSnapshot`):
@@ -791,6 +792,28 @@ thread  cycles  core_pct_est  state          name
 11968   4.42e5  0.01          TIMED_WAITING  vexelray-caret-blink
 ...
 unknown lane (vexelray-framework's lane gauges are not on this socket)
+```
+
+#### `gpu`
+
+`gpu [since <mark>]` says where the GPU's time went, pass by pass (`Queries.gpu`, answering in a `GpuPasses`
+record). It reads the late spans on the probe's `gpu` lane that are timed on the device itself: `pass <kernel>` for
+each dispatch of a supirvast recorded run (`PassTimes`, on the compute queue) and `draw <technique>` for each
+technique a `SampledTechniqueHost` records into a frame (`DrawTimes`, on the graphics queue). Each row carries its
+length and `at=`, when it began on the rows' clock. The header gives each queue's time and how busy it was over the
+stretch its passes cover; the table gives each pass's calls, total, mean, p95 and max, and its share of its queue,
+the most time first. `since <mark>` starts after the last `mark` with that note, so `mark toss`, a shove, then
+`gpu since toss` is the splash alone. Timing every pass is asked for, never on by itself: `-Dprobe.passes=true`, with
+the probe's `gpu` lane on (an automation run has every lane on). A technique's draws are placed in time by a timed
+compute context's calibration on the same device, so a window with no compute context shows none. The presenter statistics the plan once gave this verb are still to come.
+
+```
+$ ottermate gpu since toss
+ok passes=3 since=toss over=+1.000s..+1.120s lost=0 compute_ms=71.00 compute_busy=63% graphics_ms=10.00 graphics_busy=10%
+pass                 queue     calls  total_ms  mean_us  p95_us  max_us  share
+pass p2g             compute   20     47.00     2350.0   3000.0  9000.0  70.1%
+pass g2p             compute   20     20.00     1000.0   1000.0  1000.0  29.9%
+draw SprayTechnique  graphics  20     10.00     500.0    500.0   500.0   100.0%
 ```
 
 #### `diagnose`
@@ -976,7 +999,8 @@ whether the run succeeded.
 | `ledger [n]` | The probe's open/close ledger: each kind's opened, closed and live counts since the probe started, then the `n` (10) longest-open resources with lane, thread and age. No sizes: the ledger records none. See *Domain snapshots* above. |
 | `threads [ms]` | Every native thread: cycles over a sample of `ms` (1000), an estimated share of a core, and the JVM's state for a Java thread. See *Domain snapshots* above. |
 | `diagnose [since <mark>] [rule=threshold ...]` | Named rules over the ring: each finding names where and the verb with the evidence; every rule listed with its threshold or why it cannot run. See *`diagnose`* above. |
-| `bus`, `kron`, `gpu`, `heap` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
+| `gpu [since <mark>]` | Where the GPU's time went, pass by pass: calls, total, mean, p95, max and share of its queue, from the device-timed `pass`/`draw` spans on the `gpu` lane (`-Dprobe.passes=true`). See *`gpu`* above. |
+| `bus`, `kron`, `heap` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
 | `recorder` | The flight recorder: rows held, the span they cover, loss, row rate, frame range, lanes on. See *The flight recorder* below. |
 | `rows [--lane L] [--kind K] [--thread T] [--grep S] [--frame N] [n]` | The last `n` (50) matching rows from the ring, as correlation-log lines with the frame stamp last. |
 | `gaps [ms]` | Silences between frames of `ms` (100) or more, each judged against the park before it — `csvview --gaps` over the ring. |

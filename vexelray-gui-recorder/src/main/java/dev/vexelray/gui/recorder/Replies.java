@@ -124,8 +124,8 @@ public final class Replies {
                     .append(String.format(Locale.ROOT, "%.0f%%", q.busy() * 100));
         }
         if (g.passes().isEmpty()) {
-            sb.append("\nno GPU passes in the ring: start with -Dprobe.passes=true and the probe's gpu lane on (and"
-                    + " a timed compute context on the device, for draws)");
+            sb.append("\nno GPU passes in the ring: gpu on times them (or start with -Dprobe.passes=true), with the"
+                    + " probe's gpu lane on (and a timed compute context on the device, for draws)");
             return sb.toString();
         }
         Table t = new Table("pass", "queue", "calls", "total_ms", "mean_us", "p95_us", "max_us", "share");

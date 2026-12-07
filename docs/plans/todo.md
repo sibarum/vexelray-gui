@@ -538,6 +538,13 @@ Wanted eventually, deliberately not now.
      contract is, since today it is free to change with the tests that use it.
   4. **Per-surface material in a march** (engine-side, `vexelray`): a `Surface` can carry colour, and shading is
      scene-wide. Listed for completeness; it belongs with §5.
+  5. **`gpu since <mark>` outlives its mark by about two seconds in a simulation** (found 2026-12-07, profiling the
+     coupled demo in vexelray-sim-physics). The flight recorder's ring holds 262,144 rows. With every lane on, the demo
+     writes about 57,000 rows a second, and about 94,000 with `gpu on`, so the ring covers 4.5 s, then 2.8 s, and a
+     mark older than that is gone (`err no mark containing 'toss' is in the ring`). A three-second `gpu on`, `mark`,
+     action, `gpu since` sequence worked; a five-second one did not. Possible fixes: a larger ring while passes are
+     timed; or `gpu` folding the `pass`/`draw` spans into running tallies as they arrive (a follower, as `stream`
+     uses), reset by `mark`, so the table covers any stretch and doesn't depend on the ring's length.
 
 ---
 

@@ -52,6 +52,23 @@ class RecorderVerbsTest {
         assertEquals("err frames takes last N, worst N or since <mark>, not 'best'", verbs.answer("frames", "best 3"));
         assertEquals("err 'soon' is not a threshold in ms", verbs.answer("gaps", "soon"));
         assertEquals("err frame 3 is not in the ring, which holds no complete frame", verbs.answer("why", "3"));
+        assertEquals("err gpu takes on, off or since <mark>, not 'soon'", verbs.answer("gpu", "soon"));
+    }
+
+    @Test
+    void gpuOnIsRefusedWhereTheGpuLaneIsOffAndGpuOffIsAlwaysTaken() {
+        RecorderVerbs verbs = new RecorderVerbs(new Recorder(64, () -> 1));
+        boolean gpuLane = sibarum.probe.Probe.on(Lane.GPU);
+        try {
+            String on = verbs.answer("gpu", "on");
+            assertTrue(gpuLane ? on.startsWith("ok timing each GPU pass") : on.startsWith("err the probe's gpu lane is off"),
+                    on);
+            assertEquals("ok GPU passes and draws no longer timed", verbs.answer("gpu", "OFF"));
+            assertFalse(sibarum.probe.Probe.passesTimed());
+            assertFalse(Automation.driving("gpu", "on"), "it changes what is measured, not the application");
+        } finally {
+            sibarum.probe.Probe.timePasses(false);
+        }
     }
 
     @Test

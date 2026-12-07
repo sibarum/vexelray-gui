@@ -7,6 +7,7 @@ import dev.vexelray.gui.recorder.Queries;
 import dev.vexelray.gui.recorder.Recorder;
 import dev.vexelray.gui.recorder.Replies;
 import dev.vexelray.gui.recorder.RowFilter;
+import sibarum.probe.Probe;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,8 +19,9 @@ import java.util.Locale;
  *
  * <p>Only the words live here. Each verb parses its arguments, asks {@link Queries} for a record, and prints it
  * with {@link Replies}; nothing about the answer is decided in this class, so an answer read over another
- * transport is the same answer. All of them read, so any connection may use them and none needs the hand, and
- * none of them needs a window: the ring is the process's, like the probe that feeds it.
+ * transport is the same answer. All of them read, but {@code gpu on}/{@code gpu off}, which changes only what the
+ * probe measures; so any connection may use them and none needs the hand, and none of them needs a window: the ring
+ * is the process's, like the probe that feeds it.
  */
 final class RecorderVerbs {
 
@@ -34,7 +36,9 @@ final class RecorderVerbs {
             "                         one line per frame: time, slowest stage, what woke it (last 20)",
             "why <frame>              one frame explained: wake, stages, layout passes, bus; and where to look",
             "gpu [since <mark>]       where the GPU's time went, pass by pass: calls, total, mean, p95, max and",
-            "                         share of its queue (-Dprobe.passes=true)",
+            "                         share of its queue, while timing is on",
+            "gpu on | gpu off         time each GPU pass and draw on the device, or stop (-Dprobe.passes=true",
+            "                         starts with it on)",
             "diagnose [since <mark>] [rule=threshold ...]",
             "                         named rules over the ring; each finding names the verb with the evidence",
             "stream [lanes|all] [from <seq>] [for <ms>]",
@@ -157,19 +161,39 @@ final class RecorderVerbs {
         return Replies.text(Queries.diagnose(recorder, since ? String.join(" ", mark) : null, thresholds));
     }
 
-    /** {@code gpu [since <mark>]}. */
+    /** {@code gpu [since <mark>]}, or {@code gpu on} / {@code gpu off}. */
     private String gpu(String rest) {
         if (rest.isEmpty()) {
             return Replies.text(Queries.gpu(recorder, null));
         }
+        if (rest.equalsIgnoreCase("on") || rest.equalsIgnoreCase("off")) {
+            return timePasses(rest.equalsIgnoreCase("on"));
+        }
         String[] parts = rest.split("\s+", 2);
         if (!parts[0].equalsIgnoreCase("since")) {
-            return "err gpu takes since <mark>, not '" + parts[0] + "'";
+            return "err gpu takes on, off or since <mark>, not '" + parts[0] + "'";
         }
         if (parts.length < 2) {
             return "err gpu since takes a mark's note (mark <note> writes one)";
         }
         return Replies.text(Queries.gpu(recorder, parts[1].trim()));
+    }
+
+    /**
+     * {@code gpu on} / {@code gpu off}: each GPU pass and draw timed on the device from the next submission and the
+     * next frame, or no longer ({@link Probe#timePasses}). The one recorder verb that changes anything, and only what
+     * the probe measures, never what the application does; but timing costs the GPU's work a little, so the reply says
+     * so where it starts.
+     */
+    private static String timePasses(boolean on) {
+        if (!Probe.timePasses(on)) {
+            return "err the probe's gpu lane is off, so nothing would be timed: start with -Dprobe=gpu or an "
+                    + "automation run";
+        }
+        return on
+                ? "ok timing each GPU pass and draw from the next submission and frame (it adds to their time); "
+                        + "mark, then gpu since <mark>"
+                : "ok GPU passes and draws no longer timed";
     }
 
     private String frames(String rest) {

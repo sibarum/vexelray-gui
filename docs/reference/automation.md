@@ -803,8 +803,11 @@ technique a `SampledTechniqueHost` records into a frame (`DrawTimes`, on the gra
 length and `at=`, when it began on the rows' clock. The header gives each queue's time and how busy it was over the
 stretch its passes cover; the table gives each pass's calls, total, mean, p95 and max, and its share of its queue,
 the most time first. `since <mark>` starts after the last `mark` with that note, so `mark toss`, a shove, then
-`gpu since toss` is the splash alone. Timing every pass is asked for, never on by itself: `-Dprobe.passes=true`, with
-the probe's `gpu` lane on (an automation run has every lane on). A technique's draws are placed in time by a timed
+`gpu since toss` is the splash alone. Timing every pass is asked for, never on by itself, since it adds to the GPU's
+work and writes a row for every dispatch: `gpu on` starts it in a running application, from its next submission and
+frame, and `gpu off` stops it (`Probe.timePasses`); `-Dprobe.passes=true` starts the run with it on. Either needs the
+probe's `gpu` lane (an automation run has every lane on), and `gpu on` says so when it is off. So `gpu on`, `mark toss`,
+a shove, `gpu since toss`, `gpu off` times the splash and nothing else. A technique's draws are placed in time by a timed
 compute context's calibration on the same device, so a window with no compute context shows none. The presenter statistics the plan once gave this verb are still to come.
 
 ```
@@ -999,7 +1002,8 @@ whether the run succeeded.
 | `ledger [n]` | The probe's open/close ledger: each kind's opened, closed and live counts since the probe started, then the `n` (10) longest-open resources with lane, thread and age. No sizes: the ledger records none. See *Domain snapshots* above. |
 | `threads [ms]` | Every native thread: cycles over a sample of `ms` (1000), an estimated share of a core, and the JVM's state for a Java thread. See *Domain snapshots* above. |
 | `diagnose [since <mark>] [rule=threshold ...]` | Named rules over the ring: each finding names where and the verb with the evidence; every rule listed with its threshold or why it cannot run. See *`diagnose`* above. |
-| `gpu [since <mark>]` | Where the GPU's time went, pass by pass: calls, total, mean, p95, max and share of its queue, from the device-timed `pass`/`draw` spans on the `gpu` lane (`-Dprobe.passes=true`). See *`gpu`* above. |
+| `gpu [since <mark>]` | Where the GPU's time went, pass by pass: calls, total, mean, p95, max and share of its queue, from the device-timed `pass`/`draw` spans on the `gpu` lane, while timing is on. See *`gpu`* above. |
+| `gpu on` / `gpu off` | Time each GPU pass and draw on the device from the next submission and frame, or stop (`-Dprobe.passes=true` starts a run with it on). Needs the probe's `gpu` lane. |
 | `bus`, `kron`, `heap` | Not built yet: each answers `err not available yet: <verb> needs <what>`, in the words `hello`'s `domain` line uses. |
 | `recorder` | The flight recorder: rows held, the span they cover, loss, row rate, frame range, lanes on. See *The flight recorder* below. |
 | `rows [--lane L] [--kind K] [--thread T] [--grep S] [--frame N] [n]` | The last `n` (50) matching rows from the ring, as correlation-log lines with the frame stamp last. |

@@ -1264,7 +1264,7 @@ public final class Gui implements AutoCloseable {
      * text is drawn once, so the GPU pays for a box's edge and nothing more. The same layout in the same colours.
      *
      * <p>A user's preference more than the application's, like {@link #dragRelease}: wire it to a setting they can
-     * reach ({@link #graphics(dev.vexelray.gui.core.app.Settings)}). Safe from any thread; takes effect from the next
+     * reach ({@link #graphics(dev.vexelray.runtime.home.Settings)}). Safe from any thread; takes effect from the next
      * frame. {@link #FLAT_SHADING_PROPERTY} or {@link #SIMPLIFIED_GRAPHICS_PROPERTY}, when set, wins over this.
      */
     @Stability(EXPERIMENTAL)
@@ -1287,7 +1287,7 @@ public final class Gui implements AutoCloseable {
      * restores them.
      *
      * <p>A user's preference more than the application's: wire it to a setting they can reach
-     * ({@link #graphics(dev.vexelray.gui.core.app.Settings)}). Safe from any thread; takes effect from the next frame,
+     * ({@link #graphics(dev.vexelray.runtime.home.Settings)}). Safe from any thread; takes effect from the next frame,
      * and an animation already running finishes as it began. {@link #REDUCED_MOTION_PROPERTY} or
      * {@link #SIMPLIFIED_GRAPHICS_PROPERTY}, when set, wins over this.
      */
@@ -1327,7 +1327,7 @@ public final class Gui implements AutoCloseable {
      * so its choice stays as it was: what the code asked, or else the OS's default.
      */
     @Stability(EXPERIMENTAL)
-    public Gui graphics(dev.vexelray.gui.core.app.Settings settings) {
+    public Gui graphics(dev.vexelray.runtime.home.Settings settings) {
         if (settings.has(SIMPLIFIED_GRAPHICS)) {
             boolean both = settings.getBoolean(SIMPLIFIED_GRAPHICS, false);
             flatShading.ask(both);

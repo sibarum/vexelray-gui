@@ -110,6 +110,10 @@
         <!-- elektro-Q and intrabuf: the Inspector link's wire (vexelray-gui-inspector-link only). elektro-Q lives in
              the atchung checkout, under elektroq/. -->
         <elektroq.version>1.5-SNAPSHOT</elektroq.version>
+        <!-- vexelray-runtime: the settings file and the application's folder (-home, JDK only, for -core), and the
+             automation socket's windowless half (-automation, for -automation). Built before this repository
+             (vexelray-framework's runtime-migration.md, D14 and MQ5). -->
+        <vexelray-runtime.version>0.1.0-SNAPSHOT</vexelray-runtime.version>
         <intrabuf.version>0.1.4-SNAPSHOT</intrabuf.version>
         <!-- Tactroller: keyboard/mouse/pointer/clipboard input, delivered as Atchung traffic. Enters at
              the application edge (the demo), not in -core. -->
@@ -137,6 +141,16 @@
                 <groupId>sibarum.atchung</groupId>
                 <artifactId>atchung-probe</artifactId>
                 <version>${atchung.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.vexelray.runtime</groupId>
+                <artifactId>vexelray-runtime-home</artifactId>
+                <version>${vexelray-runtime.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.vexelray.runtime</groupId>
+                <artifactId>vexelray-runtime-automation</artifactId>
+                <version>${vexelray-runtime.version}</version>
             </dependency>
             <!-- Reactor-internal modules: children reference these without a version. -->
             <dependency>

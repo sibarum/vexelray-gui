@@ -1,8 +1,8 @@
 package dev.vexelray.gui.inspector.link;
 
-import dev.vexelray.gui.automation.AutomationServer;
-import dev.vexelray.gui.automation.BusGraph;
-import dev.vexelray.gui.automation.Commands;
+import dev.vexelray.runtime.automation.AutomationServer;
+import dev.vexelray.runtime.automation.BusGraph;
+import dev.vexelray.runtime.automation.Commands;
 import dev.vexelray.gui.automation.Windows;
 import dev.vexelray.gui.recorder.Recorder;
 import org.junit.jupiter.api.AfterEach;

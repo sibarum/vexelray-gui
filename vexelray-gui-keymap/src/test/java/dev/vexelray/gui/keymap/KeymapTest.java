@@ -2,7 +2,7 @@ package dev.vexelray.gui.keymap;
 
 import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Node;
-import dev.vexelray.gui.core.app.Settings;
+import dev.vexelray.runtime.home.Settings;
 import dev.vexelray.gui.core.edit.History;
 import dev.vexelray.gui.core.input.ClaimScope;
 import dev.vexelray.gui.core.input.Gesture;

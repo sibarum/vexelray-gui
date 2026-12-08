@@ -1,5 +1,8 @@
 package dev.vexelray.gui.automation;
 
+import dev.vexelray.runtime.automation.AutomationServer;
+import dev.vexelray.runtime.automation.BusGraph;
+import dev.vexelray.runtime.automation.Capability;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -36,29 +39,6 @@ class BusGraphTest {
     @AfterEach
     void forget() {
         BusGraph.clear();
-    }
-
-    @Test
-    void nothingDeclaredMeansNone() {
-        assertEquals(Optional.empty(), BusGraph.text());
-        assertTrue(BusGraph.answer().startsWith("err no bus graph: "), BusGraph.answer());
-    }
-
-    @Test
-    void aVersionTwoGraphIsKeptAsGivenWithoutItsTrailingLineEnd() {
-        BusGraph.declare(GRAPH);
-        assertEquals(Optional.of(GRAPH.stripTrailing()), BusGraph.text());
-        assertEquals(6, BusGraph.lines().size());
-    }
-
-    @Test
-    void anythingButVersionTwoIsRefusedWhenDeclared() {
-        for (String bad : new String[]{null, "", "component dev.example.Worker lane=worker\n",
-                "# vexelray bus graph 1\ncomponent dev.example.Worker lane=worker\n", "# vexelray bus graph 2\r\n",
-                "# vexelray bus graph 2\n.\n"}) {
-            assertThrows(IllegalArgumentException.class, () -> BusGraph.declare(bad), String.valueOf(bad));
-        }
-        assertEquals(Optional.empty(), BusGraph.text(), "a refused graph leaves none declared");
     }
 
     @Test

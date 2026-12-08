@@ -6,6 +6,7 @@ import dev.vexelray.gui.recorder.Replies;
 import dev.vexelray.gui.recorder.WakeTrials;
 import dev.vexelray.os.NativePlatform;
 import dev.vexelray.os.ProcessCpu;
+import dev.vexelray.runtime.automation.Capability;
 import sibarum.probe.LogConfig;
 import sibarum.probe.Logging;
 import sibarum.probe.Probe;

@@ -24,6 +24,12 @@
             <groupId>dev.vexelray.gui</groupId>
             <artifactId>vexelray-gui-core</artifactId>
         </dependency>
+        <!-- The socket's windowless half: the server, the hand, discovery, hearing, the bus graph, replays and the
+             schema. This module is its window verbs (vexelray-framework's runtime-migration.md, MQ5). -->
+        <dependency>
+            <groupId>dev.vexelray.runtime</groupId>
+            <artifactId>vexelray-runtime-automation</artifactId>
+        </dependency>
         <!-- The flight recorder the ring verbs read (recorder, rows, gaps, frames, why). -->
         <dependency>
             <groupId>dev.vexelray.gui</groupId>

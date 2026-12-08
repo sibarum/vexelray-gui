@@ -294,6 +294,10 @@ this repo's own modules.
 
 ### Settings
 
+`Settings` is `vexelray-runtime-home`'s since the framework moved onto the runtime (its `runtime-migration.md`, D14,
+2026-12-08). It keeps every mark below, as `dev.vexelray.runtime.api.Stability`, the same two levels on the same
+members; `vexelray-gui-core`'s `StabilityMarksTest` reads either marker and still holds the table to the class file.
+
 | Member | Mark | Who calls it |
 | --- | --- | --- |
 | `Settings` | FROZEN | the type itself |

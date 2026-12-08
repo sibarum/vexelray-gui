@@ -1,7 +1,7 @@
 package dev.vexelray.gui.core;
 
 import dev.vexelray.gui.core.spi.Seams;
-import dev.vexelray.gui.core.app.Settings;
+import dev.vexelray.runtime.home.Settings;
 import dev.vexelray.gui.core.layout.Length;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

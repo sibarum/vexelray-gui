@@ -64,6 +64,12 @@
             <groupId>dev.vexelray</groupId>
             <artifactId>vexelray-os-api</artifactId>
         </dependency>
+        <!-- The settings file and the application's folder: vexelray-runtime-home's, JDK only, so no runtime lane or
+             bus reaches the GUI through it (vexelray-framework's runtime-migration.md, D14). -->
+        <dependency>
+            <groupId>dev.vexelray.runtime</groupId>
+            <artifactId>vexelray-runtime-home</artifactId>
+        </dependency>
         <!-- So a capture can say when it has dropped an image it cannot bind. See GuiApp.bind. -->
         <dependency>
             <groupId>dev.vexelray</groupId>

@@ -41,6 +41,12 @@ public final class StabilityMarks {
 
     private static final ClassDesc STABILITY = ClassDesc.of(Stability.class.getName());
 
+    /**
+     * vexelray-runtime-api's, the same two levels: {@code Settings} is vexelray-runtime-home's since the framework's move
+     * onto the runtime (its runtime-migration.md, D14), and carries the marks this module's copy had under it.
+     */
+    private static final ClassDesc RUNTIME_STABILITY = ClassDesc.of("dev.vexelray.runtime.api.Stability");
+
     /** The census, from the module directory a test runs in, as {@code SeamsMapTest} finds {@code seams.md}. */
     public static final Path CENSUS = Path.of("..", "docs", "reference", "stability.md");
 
@@ -133,7 +139,7 @@ public final class StabilityMarks {
 
     private static String level(List<Annotation> annotations) {
         for (Annotation a : annotations) {
-            if (a.classSymbol().equals(STABILITY)) {
+            if (a.classSymbol().equals(STABILITY) || a.classSymbol().equals(RUNTIME_STABILITY)) {
                 for (AnnotationElement e : a.elements()) {
                     if (e.name().equalsString("value") && e.value() instanceof AnnotationValue.OfEnum v) {
                         return v.constantName().stringValue();

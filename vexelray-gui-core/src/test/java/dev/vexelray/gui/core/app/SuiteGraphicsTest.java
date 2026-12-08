@@ -2,6 +2,7 @@ package dev.vexelray.gui.core.app;
 
 import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Gui;
+import dev.vexelray.runtime.home.Settings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import sibarum.atchung.Atchung;

@@ -1,5 +1,6 @@
 package dev.vexelray.gui.automation;
 
+import dev.vexelray.runtime.automation.Schema;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -41,7 +42,7 @@ class DocumentedExamplesTest {
         commands.addAll(commands(reference.substring(from, to)));
         assertTrue(commands.size() > 80, "the documents have their examples: " + commands.size());
 
-        Set<String> verbs = new java.util.HashSet<>(Schema.verbs().keySet());
+        Set<String> verbs = new java.util.HashSet<>(Schema.verbs(new Windows(List::of)).keySet());
         verbs.add("quit");
         List<String> wrong = new ArrayList<>();
         int targets = 0;
@@ -178,7 +179,7 @@ class DocumentedExamplesTest {
         // A script file's line: the verb first. Anything else in a block (output, shell, Java) has no command in it;
         // an output line that happens to begin with a verb is read as one, which can only add checks.
         String first = l.split("\\s+", 2)[0];
-        return Schema.verbs().containsKey(first) && !l.contains("=") || Set.of("tree", "settle").contains(l)
+        return Schema.verbs(new Windows(List::of)).containsKey(first) && !l.contains("=") || Set.of("tree", "settle").contains(l)
                 ? one(l) : List.of();
     }
 

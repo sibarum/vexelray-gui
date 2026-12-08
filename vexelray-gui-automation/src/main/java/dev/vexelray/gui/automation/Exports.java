@@ -4,6 +4,7 @@ import dev.vexelray.gui.recorder.Capture;
 import dev.vexelray.gui.recorder.ExportZip;
 import dev.vexelray.gui.recorder.Recorder;
 
+import dev.vexelray.runtime.automation.AutomationServer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

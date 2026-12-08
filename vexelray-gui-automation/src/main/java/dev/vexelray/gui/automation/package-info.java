@@ -3,7 +3,7 @@
  *
  * <p>Three classes. {@link dev.vexelray.gui.automation.Cursor} is a pointer with a position that
  * <b>never teleports</b>; {@link dev.vexelray.gui.automation.Automation} is the command surface and the only
- * place a ref becomes a place on screen; {@link dev.vexelray.gui.automation.AutomationServer} puts those
+ * place a ref becomes a place on screen; {@link dev.vexelray.runtime.automation.AutomationServer} (vexelray-runtime-automation's) puts those
  * commands on a loopback socket.
  *
  * <h2>Switching it on</h2>

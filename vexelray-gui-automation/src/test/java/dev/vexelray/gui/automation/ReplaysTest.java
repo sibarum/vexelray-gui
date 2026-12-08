@@ -1,5 +1,7 @@
 package dev.vexelray.gui.automation;
 
+import dev.vexelray.runtime.automation.Capability;
+import dev.vexelray.runtime.automation.Replays;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

@@ -7,6 +7,7 @@ import dev.vexelray.gui.recorder.Queries;
 import dev.vexelray.gui.recorder.Recorder;
 import dev.vexelray.gui.recorder.Replies;
 import dev.vexelray.gui.recorder.RowFilter;
+import dev.vexelray.runtime.automation.Commands;
 import sibarum.probe.Probe;
 
 import java.util.ArrayList;

@@ -7,6 +7,7 @@ import dev.vexelray.os.NativeWindow;
 import dev.vexelray.os.WindowConfig;
 import dev.vexelray.os.WorkArea;
 
+import dev.vexelray.runtime.home.Settings;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;

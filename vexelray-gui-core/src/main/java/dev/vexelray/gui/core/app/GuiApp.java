@@ -13,6 +13,7 @@ import dev.vexelray.gui.core.layout.LayoutEnums.Axis;
 import dev.vexelray.gui.core.layout.TextMeasurer;
 import dev.vexelray.gui.core.model.RetainedNode;
 import dev.vexelray.os.NativePlatform;
+import dev.vexelray.runtime.home.Settings;
 import sibarum.probe.Cause;
 import sibarum.probe.Lane;
 import sibarum.probe.Probe;

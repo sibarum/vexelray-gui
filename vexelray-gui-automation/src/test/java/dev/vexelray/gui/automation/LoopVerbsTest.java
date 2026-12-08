@@ -2,6 +2,7 @@ package dev.vexelray.gui.automation;
 
 import dev.vexelray.gui.core.app.LoopCounters;
 import dev.vexelray.gui.core.app.LoopCounters.Park;
+import dev.vexelray.runtime.automation.Capability;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

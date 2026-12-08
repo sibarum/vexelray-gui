@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
  * Says whether a public type or member an application can reach is part of what v1 promises, so a reader can tell
  * without asking. vexelray-gui's own marker: vexelray-framework's {@code @Stability} says the same of the framework's
  * types, but sits above this repo in the dependency order, and an application holds {@link Gui}, {@code TitleBar},
- * {@code Keymap} and {@link dev.vexelray.gui.core.app.Settings} directly (the framework's {@code docs/v1.md}, <i>a
+ * {@code Keymap} and {@link dev.vexelray.runtime.home.Settings} directly (the framework's {@code docs/v1.md}, <i>a
  * seventh surface</i>), so v1 is no more stable than they are.
  *
  * <p>{@link Level#FROZEN} means a change an application would notice is a breaking change: a removal, a rename, a new

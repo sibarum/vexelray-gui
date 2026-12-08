@@ -3,6 +3,8 @@ package dev.vexelray.gui.core.app;
 import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Gui;
 
+import dev.vexelray.runtime.home.AppHome;
+import dev.vexelray.runtime.home.Settings;
 import java.nio.file.Path;
 
 /**

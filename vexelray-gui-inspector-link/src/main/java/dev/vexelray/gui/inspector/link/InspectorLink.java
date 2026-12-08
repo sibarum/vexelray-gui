@@ -1,9 +1,9 @@
 package dev.vexelray.gui.inspector.link;
 
-import dev.vexelray.gui.automation.AutomationServer;
-import dev.vexelray.gui.automation.Capability;
-import dev.vexelray.gui.automation.Commands;
-import dev.vexelray.gui.automation.Discovery;
+import dev.vexelray.runtime.automation.AutomationServer;
+import dev.vexelray.runtime.automation.Capability;
+import dev.vexelray.runtime.automation.Commands;
+import dev.vexelray.runtime.automation.Discovery;
 import dev.vexelray.gui.automation.Windows;
 import dev.vexelray.gui.core.app.LoopCounters;
 import dev.vexelray.gui.recorder.Follower;

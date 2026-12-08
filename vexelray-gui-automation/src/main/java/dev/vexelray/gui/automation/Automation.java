@@ -8,6 +8,10 @@ import dev.vexelray.gui.core.layout.NodeLayout;
 import dev.vexelray.gui.core.layout.Rect;
 import dev.vexelray.gui.core.layout.SemanticSnapshot;
 import dev.vexelray.gui.core.model.SemanticNode;
+import dev.vexelray.runtime.automation.AutomationServer;
+import dev.vexelray.runtime.automation.Capability;
+import dev.vexelray.runtime.automation.Commands;
+import dev.vexelray.runtime.automation.Timeline;
 import sibarum.probe.Lane;
 import sibarum.probe.Level;
 import sibarum.probe.LogConfig;
@@ -102,6 +106,10 @@ public final class Automation implements Commands {
      */
     private final List<Key> heldKeys = new java.util.ArrayList<>();
 
+    static {
+        BackgroundDesk.install();   // a window's server runs at the background run's desk
+    }
+
     public Automation(Gui gui) {
         this(gui, WindowControls.NONE);
     }
@@ -195,6 +203,22 @@ public final class Automation implements Commands {
     @Override
     public long version() {
         return gui.semanticSnapshot().version();
+    }
+
+    /** The window verbs' help, for {@code help <verb>} and {@code help --schema} ({@link Verbs}). */
+    @Override
+    public List<String> help() {
+        return Verbs.HELP;
+    }
+
+    @Override
+    public boolean changes(String verb) {
+        return Verbs.ACTS.contains(verb);
+    }
+
+    @Override
+    public java.util.Map<String, List<String>> fields() {
+        return Verbs.FIELDS;
     }
 
     @Override

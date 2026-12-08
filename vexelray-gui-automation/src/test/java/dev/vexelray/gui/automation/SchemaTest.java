@@ -1,5 +1,7 @@
 package dev.vexelray.gui.automation;
 
+import dev.vexelray.runtime.automation.Capability;
+import dev.vexelray.runtime.automation.Schema;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -8,12 +10,15 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** {@code help <verb>} and {@code help --schema} (flight-recorder.md §5, *Describing itself*), read from help's lines. */
+/**
+ * {@code help <verb>} and {@code help --schema} (flight-recorder.md §5, *Describing itself*) over the window verbs, read
+ * from the help lines they hand vexelray-runtime-automation's schema ({@link Verbs}).
+ */
 class SchemaTest {
 
     @Test
     void everyVerbHelpListsIsInTheSchemaWithWhatItDoesAndNeeds() {
-        Map<String, Schema.Verb> verbs = Schema.verbs();
+        Map<String, Schema.Verb> verbs = Schema.verbs(new Windows(List::of));
         for (String verb : List.of("tree", "click", "key", "settle", "shot", "size", "log", "mark", "windows",
                 "window", "bus", "replay", "hear", "heard", "await", "recorder", "rows", "gaps", "frames", "why",
                 "diagnose", "stream", "meter", "wake", "focus", "ledger", "threads", "hand", "hello", "help")) {
@@ -31,7 +36,7 @@ class SchemaTest {
 
     @Test
     void theSchemaIsOneJsonObjectPerVerb() {
-        String reply = Schema.answer("--schema");
+        String reply = Schema.answer("--schema", new Windows(List::of));
         String[] lines = reply.split("\n");
         assertTrue(lines[0].startsWith("ok verbs=" + (lines.length - 1) + " format=jsonl"), lines[0]);
         for (int i = 1; i < lines.length; i++) {
@@ -42,9 +47,9 @@ class SchemaTest {
 
     @Test
     void oneVerbIsDescribedInFull() {
-        String reply = Schema.answer("wake");
+        String reply = Schema.answer("wake", new Windows(List::of));
         assertTrue(reply.startsWith("ok verb=wake does=reads needs=diagnostics reply=n,watch_ms,earned"), reply);
         assertTrue(reply.contains("\nform    wake [n]"), reply);
-        assertTrue(Schema.answer("nonsense").startsWith("err no verb 'nonsense'"));
+        assertTrue(Schema.answer("nonsense", new Windows(List::of)).startsWith("err no verb 'nonsense'"));
     }
 }

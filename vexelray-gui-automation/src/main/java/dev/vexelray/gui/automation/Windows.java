@@ -8,6 +8,12 @@ import dev.vexelray.gui.core.nav.Address;
 import dev.vexelray.gui.recorder.Capture;
 import dev.vexelray.gui.recorder.Recorder;
 
+import dev.vexelray.runtime.automation.BusGraph;
+import dev.vexelray.runtime.automation.Capability;
+import dev.vexelray.runtime.automation.Commands;
+import dev.vexelray.runtime.automation.Hearing;
+import dev.vexelray.runtime.automation.Replays;
+import dev.vexelray.runtime.automation.Timeline;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -96,6 +102,10 @@ public final class Windows implements Commands {
     /** The capture every session shares, as the ring it is frozen from (export.md, *Capture*). */
     private final Captures captures;
     private volatile Gui chosen;
+
+    static {
+        BackgroundDesk.install();   // a window's server runs at the background run's desk
+    }
 
     public Windows(Supplier<List<WindowView>> source) {
         this(source, Timeline.NONE);
@@ -213,6 +223,22 @@ public final class Windows implements Commands {
         List<WindowView> open = source.get();
         return open.stream().filter(WindowView::main).findFirst().or(() -> open.stream().findFirst())
                 .map(v -> v.gui().semanticSnapshot().version()).orElse(-1L);
+    }
+
+    /** The window verbs' help, for {@code help <verb>} and {@code help --schema} ({@link Verbs}). */
+    @Override
+    public List<String> help() {
+        return Verbs.HELP;
+    }
+
+    @Override
+    public boolean changes(String verb) {
+        return Verbs.ACTS.contains(verb);
+    }
+
+    @Override
+    public Map<String, List<String>> fields() {
+        return Verbs.FIELDS;
     }
 
     /** Whether any window's driver holds a key or a button across commands. */

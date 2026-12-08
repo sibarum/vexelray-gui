@@ -6,15 +6,15 @@ import dev.vexelray.gui.widget.spi.WidgetSeams;
 import dev.vexelray.gui.core.Timing;
 import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.canvas.Color;
-import dev.vexelray.gui.automation.Capability;
-import dev.vexelray.gui.automation.Sockets;
+import dev.vexelray.runtime.automation.Capability;
+import dev.vexelray.runtime.automation.Sockets;
 import dev.vexelray.gui.automation.Windows;
 import dev.vexelray.gui.automation.window.AutomationButton;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.TextClipboard;
-import dev.vexelray.gui.core.app.AppHome;
+import dev.vexelray.runtime.home.AppHome;
 import dev.vexelray.gui.core.app.GuiApp;
-import dev.vexelray.gui.core.app.Settings;
+import dev.vexelray.runtime.home.Settings;
 import dev.vexelray.gui.core.app.WindowInput;
 import dev.vexelray.gui.core.app.WindowMemory;
 import dev.vexelray.gui.core.input.Secretary;
@@ -261,7 +261,7 @@ public final class Demo {
     /** Every window, with the clock and the loop's counters: what the sockets and the capture chord both read. */
     private static Windows windows(GuiApp app, KronoGui krono) {
         return new Windows(app::windows,
-                dev.vexelray.gui.automation.Timeline.of(krono::quiescentAtLastTick, krono::whyBusyAtLastTick), app);
+                dev.vexelray.runtime.automation.Timeline.of(krono::quiescentAtLastTick, krono::whyBusyAtLastTick), app);
     }
 
     /**

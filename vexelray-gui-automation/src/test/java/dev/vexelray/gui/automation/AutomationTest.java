@@ -10,6 +10,7 @@ import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.layout.NodeLayout;
 import dev.vexelray.gui.core.layout.TextMeasurer;
 import dev.vexelray.gui.core.model.RetainedNode;
+import dev.vexelray.runtime.automation.Timeline;
 import org.junit.jupiter.api.Test;
 import sibarum.tactroller.api.Key;
 import sibarum.tactroller.api.Modifier;

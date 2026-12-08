@@ -5,6 +5,7 @@ import dev.vexelray.gui.recorder.Recorder;
 import dev.vexelray.gui.recorder.Replies;
 import dev.vexelray.gui.recorder.Rows;
 
+import dev.vexelray.runtime.automation.Commands;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintWriter;

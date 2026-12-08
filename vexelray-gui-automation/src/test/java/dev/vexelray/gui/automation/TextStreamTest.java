@@ -1,6 +1,8 @@
 package dev.vexelray.gui.automation;
 
 import dev.vexelray.gui.recorder.Recorder;
+import dev.vexelray.runtime.automation.AutomationServer;
+import dev.vexelray.runtime.automation.Commands;
 import org.junit.jupiter.api.Test;
 import sibarum.probe.Lane;
 

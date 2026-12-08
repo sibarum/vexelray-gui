@@ -22,7 +22,7 @@ import java.util.Map;
  *
  * <p><b>A copy of the server's rule, on purpose.</b> This module has an empty dependency block
  * ({@code docs/reference/automation-cli.md} §3, R3), so the folder and the liveness check are restated here rather
- * than imported from {@code dev.vexelray.gui.automation.Discovery}. The contract they share is discovery.md, as
+ * than imported from {@code dev.vexelray.runtime.automation.Discovery}. The contract they share is discovery.md, as
  * the default port is shared with {@code AutomationServer} (see {@link AutomationClient#DEFAULT_PORT}).
  *
  * <p><b>Live means the lock is held.</b> A file whose lock this process can take belongs to a process that has

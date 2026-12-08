@@ -1,5 +1,6 @@
 package dev.vexelray.gui.core.app;
 
+import dev.vexelray.runtime.home.Settings;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

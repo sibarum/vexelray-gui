@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Reading the discovery folder (vexelray-gui {@code docs/plans/discovery.md}): which files are live, that stale
  * ones are cleared, and which application a command line attaches to.
  *
- * <p>The files here are written the way {@code dev.vexelray.gui.automation.Discovery} writes them — that class's
+ * <p>The files here are written the way {@code dev.vexelray.runtime.automation.Discovery} writes them — that class's
  * own test checks the same layout from the other side — and a live one is kept live by holding its lock in this
  * JVM, which is what the reader sees of a lock held by another process.
  */

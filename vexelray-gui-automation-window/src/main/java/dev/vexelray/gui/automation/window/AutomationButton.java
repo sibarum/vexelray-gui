@@ -1,7 +1,7 @@
 package dev.vexelray.gui.automation.window;
 
-import dev.vexelray.gui.automation.Capability;
-import dev.vexelray.gui.automation.Sockets;
+import dev.vexelray.runtime.automation.Capability;
+import dev.vexelray.runtime.automation.Sockets;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.WindowInstrument;
 import dev.vexelray.gui.core.WindowInstrument.Lamp;

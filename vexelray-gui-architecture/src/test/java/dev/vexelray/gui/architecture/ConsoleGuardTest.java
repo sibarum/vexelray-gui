@@ -53,9 +53,6 @@ class ConsoleGuardTest {
             new Allowed("dev/vexelray/gui/automation/cli/Ottermate", "main",
                     "ottermate is a command line: its replies on standard output and its complaints on standard"
                             + " error are its whole interface"),
-            new Allowed("dev/vexelray/gui/automation/Sockets", "<init>",
-                    "the default announce stream: `automation: localhost:<port>` on standard output is the line"
-                            + " `ottermate --launch` reads to find the socket, so it is protocol rather than a report"),
             new Allowed("dev/vexelray/gui/demo/Demo", null,
                     "the demo's own main class: an application's console is its own to write, and the showcase says"
                             + " what it started with there so a person running it can see"),

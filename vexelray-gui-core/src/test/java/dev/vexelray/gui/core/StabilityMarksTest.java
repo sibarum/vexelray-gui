@@ -1,6 +1,6 @@
 package dev.vexelray.gui.core;
 
-import dev.vexelray.gui.core.app.Settings;
+import dev.vexelray.runtime.home.Settings;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

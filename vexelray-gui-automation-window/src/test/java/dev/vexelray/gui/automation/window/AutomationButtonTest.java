@@ -1,8 +1,8 @@
 package dev.vexelray.gui.automation.window;
 
-import dev.vexelray.gui.automation.Capability;
-import dev.vexelray.gui.automation.Commands;
-import dev.vexelray.gui.automation.Sockets;
+import dev.vexelray.runtime.automation.Capability;
+import dev.vexelray.runtime.automation.Commands;
+import dev.vexelray.runtime.automation.Sockets;
 import dev.vexelray.gui.core.WindowInstrument.Lamp;
 import org.junit.jupiter.api.Test;
 

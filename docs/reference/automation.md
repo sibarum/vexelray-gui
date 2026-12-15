@@ -803,7 +803,10 @@ technique a `SampledTechniqueHost` records into a frame (`DrawTimes`, on the gra
 length and `at=`, when it began on the rows' clock. The header gives each queue's time and how busy it was over the
 stretch its passes cover; the table gives each pass's calls, total, mean, p95 and max, and its share of its queue,
 the most time first. `since <mark>` starts after the last `mark` with that note, so `mark toss`, a shove, then
-`gpu since toss` is the splash alone. Timing every pass is asked for, never on by itself, since it adds to the GPU's
+`gpu since toss` is the splash alone. The sums are kept as the rows arrive (`GpuTallies`), not read from the ring, so
+a stretch can be any length; without `since` it is everything since the recorder started. The last 32 marks can be
+asked about, an earlier one still after a later one, and p95 is to within about 2%. A run submitted before a mark and
+told after it counts after it. Timing every pass is asked for, never on by itself, since it adds to the GPU's
 work and writes a row for every dispatch: `gpu on` starts it in a running application, from its next submission and
 frame, and `gpu off` stops it (`Probe.timePasses`); `-Dprobe.passes=true` starts the run with it on. Either needs the
 probe's `gpu` lane (an automation run has every lane on), and `gpu on` says so when it is off. So `gpu on`, `mark toss`,

@@ -124,7 +124,7 @@ public final class Replies {
                     .append(String.format(Locale.ROOT, "%.0f%%", q.busy() * 100));
         }
         if (g.passes().isEmpty()) {
-            sb.append("\nno GPU passes in the ring: gpu on times them (or start with -Dprobe.passes=true), with the"
+            sb.append("\nno GPU passes timed: gpu on times them (or start with -Dprobe.passes=true), with the"
                     + " probe's gpu lane on (and a timed compute context on the device, for draws)");
             return sb.toString();
         }

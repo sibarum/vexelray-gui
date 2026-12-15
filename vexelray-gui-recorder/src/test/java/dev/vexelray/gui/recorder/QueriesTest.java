@@ -393,7 +393,7 @@ class QueriesTest {
         GpuPasses.Pass p2g = all.passes().get(0);
         assertEquals(21, p2g.calls());
         assertEquals(3_000_000L + 19 * 2_000_000L + 9_000_000L, p2g.totalNs());
-        assertEquals(3_000_000L, p2g.p95Ns(), "the 95th percentile of 21 calls is the 20th longest, not the 9 ms one");
+        assertEquals(3_000_000, p2g.p95Ns(), 60_000, "the 95th percentile of 21 calls is the 20th longest, not the 9 ms one");
         assertEquals(9_000_000L, p2g.maxNs());
         assertEquals("compute", p2g.queue());
         assertEquals(50.0 / 71.0, p2g.share(), 1e-9, "of the compute queue's 71 ms");
@@ -409,7 +409,58 @@ class QueriesTest {
         String text = Replies.text(since);
         assertTrue(text.startsWith("ok passes=3 since=toss "), text);
         assertTrue(text.contains("\npass                 queue     calls  total_ms"), text);
-        assertTrue(text.contains("pass p2g             compute   20     47.00     2350.0   2000.0  9000.0  "), text);
+        assertTrue(text.contains("pass p2g             compute   20     47.00     2350.0   "), text);
+        assertEquals(2_000_000, since.passes().get(0).p95Ns(), 40_000);
         assertThrows(IllegalArgumentException.class, () -> Queries.gpu(f.ring, "never"));
+    }
+
+    /** One timed pass a millisecond, each {@code us} microseconds long. */
+    private static void passes(Feed f, int n, int us) {
+        for (int k = 0; k < n; k++) {
+            f.ms++;
+            f.row("compute", Lane.GPU, "pass p2g", us + ".0us at=" + f.ms * 1_000_000L + " queue=compute submit=1");
+        }
+    }
+
+    @Test
+    void gpuReachesBackToAMarkTheRingHasLongOverwritten() {
+        Feed f = new Feed();
+        passes(f, 10, 900);
+        f.row("vexelray-automation-1", Lane.APP, "agent.mark", "toss");
+        long marked = f.seq - 1;
+        int n = 3 * f.ring.capacity();
+        passes(f, n, 100);
+        assertTrue(Queries.rows(f.ring, new RowFilter(List.of(), "agent.mark", null, null, -1, 5)).rows().isEmpty(),
+                "the ring has lost the mark");
+
+        GpuPasses since = Queries.gpu(f.ring, "toss");
+        assertEquals(n, since.passes().get(0).calls());
+        assertEquals(n * 100_000L, since.passes().get(0).totalNs());
+        assertEquals(100_000L, since.passes().get(0).maxNs(), "the 900 us calls came before the mark");
+        assertEquals(new Span(10_000_000L, f.ms * 1_000_000L, n + 1, 0, marked, f.seq - 1), since.span());
+        assertEquals(n + 10, Queries.gpu(f.ring, null).passes().get(0).calls(), "all of them, without a mark");
+    }
+
+    @Test
+    void gpuAnswersForAnEarlierMarkAfterALaterOneAndForgetsTheOldestBeyondTheLimit() {
+        Feed f = new Feed();
+        for (int m = 0; m <= GpuTallies.MARKS; m++) {
+            f.row("vexelray-automation-1", Lane.APP, "agent.mark", "m" + m + ".");
+            passes(f, 2, 100);
+        }
+        assertThrows(IllegalArgumentException.class, () -> Queries.gpu(f.ring, "m0."), "one mark too many ago");
+        assertEquals(2L * GpuTallies.MARKS, Queries.gpu(f.ring, "m1.").passes().get(0).calls());
+        assertEquals(2, Queries.gpu(f.ring, "m" + GpuTallies.MARKS + ".").passes().get(0).calls());
+        assertEquals(2L * (GpuTallies.MARKS + 1), Queries.gpu(f.ring, null).passes().get(0).calls(),
+                "forgetting a mark loses no pass");
+        assertEquals(2L * (GpuTallies.MARKS + 1),
+                Queries.gpu(f.ring.freeze(0, f.ring.published()), null).passes().get(0).calls(), "a frozen copy too");
+    }
+
+    @Test
+    void aPassTimesBucketIsWithinTwoPercentOfIt() {
+        for (long ns = 1; ns < 60_000_000_000L; ns += 1 + ns / 37) {
+            assertEquals(ns, GpuTallies.middle(GpuTallies.bucket(ns)), ns * 0.02, ns + " ns");
+        }
     }
 }

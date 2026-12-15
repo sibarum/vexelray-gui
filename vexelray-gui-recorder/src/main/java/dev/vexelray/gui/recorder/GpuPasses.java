@@ -3,12 +3,13 @@ package dev.vexelray.gui.recorder;
 import java.util.List;
 
 /**
- * The answer to {@code gpu}: where the GPU's time went, pass by pass. Read from the late spans the probe's GPU lane
- * holds, {@code pass <kernel>} for a compute dispatch (supirvast's {@code PassTimes}) and {@code draw <technique>} for
+ * The answer to {@code gpu}: where the GPU's time went, pass by pass. Added up from the late spans on the probe's GPU
+ * lane as they arrive ({@link GpuTallies}), {@code pass <kernel>} for a compute dispatch (supirvast's {@code PassTimes}) and {@code draw <technique>} for
  * a technique drawn into a frame (vexelray's {@code DrawTimes}), each timed on the device itself.
  *
- * @param span    the stretch of the ring searched
- * @param since   the mark the answer starts after, or null for the whole ring
+ * @param span    the stretch added up, from the mark (or the first row) to the newest row; it may reach back past
+ *                the ring
+ * @param since   the mark the answer starts after, or null for everything since the first row
  * @param queues  each queue's time, busiest first
  * @param passes  each pass's time, the most in all first
  */
@@ -45,7 +46,7 @@ public record GpuPasses(Span span, String since, List<Queue> queues, List<Pass> 
      * @param queue   the queue it ran on
      * @param calls   how many times it ran
      * @param totalNs its time in all
-     * @param p95Ns   the 95th percentile of one call's time
+     * @param p95Ns   the 95th percentile of one call's time, to within about 2%
      * @param maxNs   its longest call
      * @param share   its total as a share of its queue's, from 0 to 1
      */

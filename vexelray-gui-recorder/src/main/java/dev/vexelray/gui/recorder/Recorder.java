@@ -17,7 +17,8 @@ import java.util.function.LongSupplier;
  *
  * Rows arrive through {@link LiveSink#row}, on whichever thread emitted them and inside the probe's output lock,
  * so every other thread that emits is waiting while this runs. A row is therefore one claim, eight stores into
- * column arrays allocated at construction, and one publish: no allocation, no lock of its own, no logging. The
+ * column arrays allocated at construction, and one publish: no allocation, no lock of its own, no logging. (A GPU
+ * pass's row is also added to its sums, {@link GpuTallies}, so {@code gpu} outlasts the ring.) The
  * strings are the probe's own, already built, so keeping a reference costs nothing. Each row is stamped with the
  * loop's frame in progress ({@code LoopCounters.frame()}), read inside the lock, so stamps never go backwards in
  * {@code seq} order and a frame's rows sit together in the ring.
@@ -89,6 +90,7 @@ public final class Recorder implements LiveSink, AutoCloseable {
     private final Lane[] lanes;
     private final String[] kinds;
     private final String[] details;
+    private final GpuTallies gpu = new GpuTallies();
 
     /** Positions claimed, then published; see the class comment. Written only by the writer. */
     @SuppressWarnings("unused")
@@ -200,6 +202,7 @@ public final class Recorder implements LiveSink, AutoCloseable {
         kinds[i] = kind;
         details[i] = detail;
         PUBLISHED.setRelease(this, p + 1);
+        gpu.row(seq, tMonoNs, lane, kind, detail, (long) LOST.get(this));
     }
 
     // --- reading: any thread, never blocking the writer ----------------------
@@ -323,6 +326,12 @@ public final class Recorder implements LiveSink, AutoCloseable {
         kinds[i] = src.kind(k);
         details[i] = src.detail(k);
         PUBLISHED.setRelease(this, p + 1);
+        gpu.row(seq, monos[i], lanes[i], kinds[i], details[i], (long) LOST.get(this));
+    }
+
+    /** The GPU's timed passes, added up since the first row and since each mark. */
+    GpuTallies gpu() {
+        return gpu;
     }
 
     /** The position the next row will be written at; rows {@code [oldest(), published())} are held. */

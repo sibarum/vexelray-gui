@@ -2402,6 +2402,18 @@ public final class Gui implements AutoCloseable {
         }
 
         @Override
+        public sibarum.atchung.Inbox queue() {
+            return widgetInbox;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams keepBoundsWith(sibarum.atchung.Alarm alarm,
+                                                              sibarum.atchung.Tick.Overdue overdue) {
+            widgets.alarm(alarm).whenOverdue(overdue);
+            return this;
+        }
+
+        @Override
         public dev.vexelray.gui.core.spi.Seams commands(dev.vexelray.gui.core.input.Commands commands) {
             Gui.this.commands = commands == null ? dev.vexelray.gui.core.input.Commands.NONE : commands;
             return this;

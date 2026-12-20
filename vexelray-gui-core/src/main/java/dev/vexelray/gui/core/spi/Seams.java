@@ -189,6 +189,25 @@ public abstract class Seams {
     public abstract dev.vexelray.gui.core.Feeds feeds();
 
     /**
+     * The tree's own queue: the inbox the widgets and the views' mailboxes are drained from, on the GUI thread, in each
+     * frame's widget tick, in rounds until nothing is left. A framework that runs a flow whose every place is a view
+     * (vexelray-framework's {@code docs/plans/flows-first.md}, P3) puts the flow's coordinator here, so a step it tells
+     * the view runs in the pass that dispatched what it heard, with no lane between: a drag's moves are drawn in their
+     * own frame. Nothing but framework code is subscribed here through it; an application's views have
+     * {@code Gui.mailbox}.
+     */
+    public abstract sibarum.atchung.Inbox queue();
+
+    /**
+     * Keep the bounds of the chains on {@link #queue()} with {@code alarm}, and say a default bound running out with
+     * {@code overdue}: a flow coordinated there waits for a drag's end within a bound, and a tick with no alarm refuses
+     * such a chain by name. The framework's timer publishes each due message on the queue like any message from
+     * outside, so the loop wakes for it as for any other. Said once, before anything waits; the tree keeps no alarm of
+     * its own, since time is the framework's.
+     */
+    public abstract Seams keepBoundsWith(sibarum.atchung.Alarm alarm, sibarum.atchung.Tick.Overdue overdue);
+
+    /**
      * Install what says a named command's chords to a menu line that names one ({@link
      * dev.vexelray.gui.core.input.MenuItem#command}): {@code vexelray-gui-keymap}'s {@code Keymap} installs itself on
      * each tree it is attached to. {@code null} puts back {@link dev.vexelray.gui.core.input.Commands#NONE}.

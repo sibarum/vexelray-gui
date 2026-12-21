@@ -268,7 +268,7 @@ public final class Automation implements Commands {
     static boolean driving(String verb, String rest) {
         return switch (verb) {
             case "move", "click", "rightclick", "drag", "down", "up", "scroll", "touch", "tap", "type", "key",
-                 "keydown", "keyup", "go", "hide", "show" -> true;
+                 "keydown", "keyup", "go", "hide", "show", "close" -> true;
             case "zoom", "dpi", "resize" -> !rest.isBlank();
             default -> false;
         };
@@ -322,6 +322,7 @@ public final class Automation implements Commands {
             case "resize" -> resize(rest);
             case "hide" -> visibility(false);
             case "show" -> visibility(true);
+            case "close" -> close();
             case "mark" -> mark(rest);
             case "log" -> log(rest);
             case "help" -> HELP;
@@ -1690,6 +1691,22 @@ public final class Automation implements Commands {
     }
 
     /**
+     * {@code close}: ask this window to close by the route its close button takes ({@link WindowControls#close}), which
+     * is the one thing about a window that a driver cannot reach by clicking: the button is the system's, outside the
+     * tree. An application that guards its close is asked first and may keep the window, a question on screen and all,
+     * so the reply says only that the close was asked. What follows is the application's: {@code await} its question,
+     * or the window's absence in {@code windows}. Closing the main window quits, as the button does.
+     */
+    private String close() {
+        WindowControls controls = this.controls.get();
+        if (controls.width() <= 0) {
+            return "err there is no window to close";
+        }
+        controls.post(controls::close);
+        return "ok close asked";
+    }
+
+    /**
      * Size the window's drawable area: {@code resize 1024x768}, {@code resize 1024 768}, or with units --
      * {@code resize 46em 30em}, {@code resize 800px 40em}. No unit means pixels.
      *
@@ -2040,6 +2057,7 @@ public final class Automation implements Commands {
             "resize <w>x<h>           size the window: pixels, or em with a unit (resize 46em 30em)",
             "hide                     take this window off the screen, as the application's hide() does",
             "show                     bring a hidden window back",
+            "close                    ask this window to close, as its close button does; the application may keep it",
             "log [logger] [level]     read, or set, how much is logged; the reply says where the file is",
             "mark <note>              write why into the correlation log"));
 }

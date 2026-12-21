@@ -212,7 +212,7 @@ line needs (`Commands.needs`), so the server holds no list:
 
 | Capability | Verbs |
 |---|---|
-| `control` | the hand and what it is aimed through: `move`, `click`, `drag`, `touch`, `tap`, `type`, `key`, `keydown`, `keyup`, `go`, …, `hide`/`show`, `zoom`/`dpi`/`resize`, and the view reads `tree`, `find`, `where`, `size`, `windows`, `window`, `shot`, `settle`, `await`, `hand`; and the waits on messages, `hear`, `heard`, `await heard`, `unhear` |
+| `control` | the hand and what it is aimed through: `move`, `click`, `drag`, `touch`, `tap`, `type`, `key`, `keydown`, `keyup`, `go`, …, `hide`/`show`, `close`, `zoom`/`dpi`/`resize`, and the view reads `tree`, `find`, `where`, `size`, `windows`, `window`, `shot`, `settle`, `await`, `hand`; and the waits on messages, `hear`, `heard`, `await heard`, `unhear` |
 | `diagnostics` | what the process recorded about itself: `recorder`, `rows`, `gaps`, `frames`, `why`, `stream`, `log`, `mark`, `bus graph`, the planned domains (`bus`, `kron`, …), and the Inspector link |
 | both | `hello` and `help`, which say what this socket is |
 
@@ -366,7 +366,7 @@ because a client that has already written its first command would otherwise see 
 Every connection is an **observer**: any verb that reads works on any of them, at any time, including while
 another connection's `click` or `await` is in flight. Only the connection holding **the hand** may run a verb
 that drives: `move`, `click`, `rightclick`, `drag`, `down`, `up`, `scroll`, `touch`, `tap`, `type`, `key`,
-`keydown`, `keyup`, `go`, `hide`, `show`, and `zoom`, `dpi` and `resize` when given a value. `go` is on the list although it is not input: it moves focus and scrolls,
+`keydown`, `keyup`, `go`, `hide`, `show`, `close`, and `zoom`, `dpi` and `resize` when given a value. `go` is on the list although it is not input: it moves focus and scrolls,
 which is where the holder's next `type` lands and what its next `click` aims through. Each verb surface answers
 for its own verbs (`Commands.drives`), so the server holds no list.
 
@@ -992,6 +992,7 @@ whether the run succeeded.
 | `zoom [factor]`, `dpi [factor]` | Read, or set and wait for layout. Answer with the value the window *became*, and say when a clamp changed it. |
 | `resize <w>x<h>` | Size the drawable area — pixels, or em with a unit (`46emx30em`), which an em resolves at the zoom and density in force. Answers with the size reached. |
 | `hide`, `show` | Take this window off the screen, as the application's `hide()` does; bring a hidden window back. Answer `ok hidden` / `ok shown`, or `err` when there is no window. |
+| `close` | Ask this window to close by the route its close button takes, which no click can reach: the button is the system's. An application that guards its close is asked first and may keep the window, so the answer is `ok close asked`, or `err` when there is no window; `await` what follows. Closing the main window quits. |
 | `windows`, `window <name\|n>` | List the application's open windows; choose the one the other verbs act on (default: the main one). Each window has its own driver. A window a modal dialog blocks says `blocked-by=<name>` and the dialog says `modal`; acting on a blocked window is refused, as the OS refuses a person, and reading it still works (protocol 1.12). |
 | `log [logger] [level]` | Read how much is logged and where the file is; or set a level for both sinks, or for one logger and everything beneath it. To the running process only. A driven run is already the loudest mode (`TRACE` file, probe on) — see `atchung/docs/logging.md`. |
 | `mark <note>` | Write a row into the correlation log saying *why*. Changes nothing else. |

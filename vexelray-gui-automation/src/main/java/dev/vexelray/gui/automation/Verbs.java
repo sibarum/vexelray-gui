@@ -23,7 +23,7 @@ final class Verbs {
             LoopVerbs.HELP, DomainVerbs.HELP, Captures.HELP, Exports.HELP);
 
     /** Verbs that change the application other than by input (input verbs are {@link Automation#driving}'s). */
-    static final Set<String> ACTS = Set.of("focus", "export", "hide", "show", "record", "replay", "log", "window");
+    static final Set<String> ACTS = Set.of("focus", "export", "hide", "show", "close", "record", "replay", "log", "window");
 
     /** The first-line keys of the verbs whose reply is {@code ok key=value ...}, with units in the keys. */
     static final Map<String, List<String>> FIELDS = Map.ofEntries(

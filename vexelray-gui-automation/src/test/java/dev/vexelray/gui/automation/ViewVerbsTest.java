@@ -76,6 +76,7 @@ class ViewVerbsTest {
 
         @Override
         public void close() {
+            closeAsked++;
         }
 
         @Override
@@ -99,6 +100,7 @@ class ViewVerbsTest {
         }
 
         boolean hidden;
+        int closeAsked;
 
         @Override
         public void hide() {
@@ -122,6 +124,18 @@ class ViewVerbsTest {
             assertTrue(!window.hidden);
             assertTrue(Automation.driving("hide", "") && Automation.driving("show", ""), "the hand's verbs");
             assertTrue(new Automation(gui).command("hide").startsWith("err there is no window"));
+        }
+    }
+
+    @Test
+    void closeAsksTheWindowToCloseAsItsCloseButtonDoes() {
+        try (Gui gui = deterministic()) {
+            FakeWindow window = new FakeWindow(800, 600, 100, 100);
+            Automation automation = new Automation(gui, window);
+            assertEquals("ok close asked", automation.command("close"));
+            assertEquals(1, window.closeAsked, "asked once, by the route the button takes");
+            assertTrue(Automation.driving("close", ""), "the hand's verb: a person's click, so a blocked window refuses it");
+            assertTrue(new Automation(gui).command("close").startsWith("err there is no window"));
         }
     }
 

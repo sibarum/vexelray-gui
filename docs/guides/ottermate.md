@@ -615,7 +615,7 @@ that opens after the application starts or is closed and reopened: nothing is bo
 
 The socket takes up to four connections at once (`-Dautomation.connections=<n>` on the application changes
 that). Any of them can read; only the one holding **the hand** can drive — `move`, `click`, `rightclick`, `drag`,
-`down`, `up`, `scroll`, `touch`, `tap`, `type`, `key`, `keydown`, `keyup`, `go`, `hide`, `show`, and `zoom`, `dpi`, `resize` with a value. The first of those a
+`down`, `up`, `scroll`, `touch`, `tap`, `type`, `key`, `keydown`, `keyup`, `go`, `hide`, `show`, `close`, and `zoom`, `dpi`, `resize` with a value. The first of those a
 connection sends takes the hand if it is free, and closing the connection lets go. A real run against the gui
 demo, A driving while B watches from a second `ottermate`:
 
@@ -749,6 +749,20 @@ Never restore or raise the window to get a picture: whoever put it out of the wa
 `show()` do, for checking what an application does while it has nothing up. A hidden window stays in `windows` and
 is still driven. It wears the application's background icon, and once every window is hidden so does a background
 run's icon in the notification area (vexelray's `docs/window-icons.md`). `show` puts the usual icon back.
+
+`close` asks the chosen window to close the way its close button does. That button is drawn by the system, outside the
+tree, so no `click` reaches it, and a synthetic Alt+F4 goes to the application rather than to the window manager.
+An application that guards its close is asked first and may keep the window open, so the reply is only
+`ok close asked`. What happens next is up to the application. Wait for it:
+
+```
+> close
+ok close asked
+> await dialog "Quit with unsaved changes?" exists
+ok
+```
+
+Closing the main window quits, as the button does. Under `--launch`, that ends the run.
 
 ### Started by an agent, it runs in the background
 

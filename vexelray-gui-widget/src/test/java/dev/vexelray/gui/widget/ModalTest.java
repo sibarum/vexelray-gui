@@ -40,6 +40,23 @@ class ModalTest {
         }
     }
 
+    /** A dialog button reads as a button named by its label, so {@code find button} and a screen reader reach it. */
+    @Test
+    void aDialogButtonSaysItIsAButtonNamedByItsLabel() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Modal m = Modal.of("Title", "Message").defaultButton("Save all", () -> { }).cancelButton("Cancel", () -> { });
+            dev.vexelray.gui.core.Node save = Modals.buttonNode(h.gui, m.defaultButton());
+            dev.vexelray.gui.core.Node cancel = Modals.buttonNode(h.gui, m.cancelButton());
+            h.gui.root().children(h.gui.row().children(save, cancel));
+            h.frame();
+            var snap = h.gui.semanticSnapshot();
+            assertEquals("button", snap.node(save.id()).role());
+            assertEquals("Save all", snap.node(save.id()).name());
+            assertEquals("button", snap.node(cancel.id()).role());
+            assertEquals("Cancel", snap.node(cancel.id()).name());
+        }
+    }
+
     @Test
     void buttonsKeepTheOrderTheyWereAddedIn() {
         Modal m = Modal.of("Title", "Message")

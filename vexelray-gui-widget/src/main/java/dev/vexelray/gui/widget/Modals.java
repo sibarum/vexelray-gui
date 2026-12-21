@@ -375,7 +375,10 @@ public final class Modals implements AutoCloseable {
         Role label = spec.isDefault() ? Role.ON_ACTION : Role.INK;
         // Its height and its side padding are its label's, so rem with it: they were dp around a rem label, and two
         // steps of zoom put the label's lower half outside the button. 32 and BUTTON_PADDING at 100%, as before.
+        // A button to whoever reads the tree, named by its label as every button is: without the role it was a bare
+        // text, which find button and a screen reader passed over.
         Node b = gui.text(spec.label())
+                .role("button")
                 .height(BUTTON_H)
                 .padding(Length.ZERO, BUTTON_PAD)
                 .background(fill)

@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.Addressed;
@@ -71,6 +72,7 @@ public final class Button {
     public static final Topic<Pressed> PRESSED = Addressed.edge(Pressed.class);
 
     /** Whether a chip is pressed, when the user (or {@link #pressed(boolean)}) changes it. The last in a frame. */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Toggled> TOGGLED =
             Addressed.state(Toggled.class, Toggled::button);
 

@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import sibarum.atchung.Topic;
 import dev.vexelray.gui.core.Addressed;
 import dev.vexelray.gui.core.Gui;
@@ -41,6 +42,7 @@ public final class NumberField {
      * address}. Never what the characters say mid-typing. The last in a frame (vexelray-framework's
      * {@code docs/threading.md}, T3.8).
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Changed> CHANGED =
             Addressed.state(Changed.class, Changed::field);
 

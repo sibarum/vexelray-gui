@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.spi.Seams;
 import sibarum.atchung.Topic;
 import dev.vexelray.gui.core.Addressed;
@@ -83,6 +84,7 @@ import java.util.function.BiConsumer;
 public final class Table<T> implements AutoCloseable {
 
     /** What is selected, whenever it changes. The last in a frame. */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Selected> SELECTED =
             Addressed.state(Selected.class, Selected::table);
 
@@ -91,6 +93,7 @@ public final class Table<T> implements AutoCloseable {
      * header. It exists because a status line that says "sorted by modified" has nowhere else to learn that the user
      * just changed it. The last in a frame.
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Sorted> SORTED =
             Addressed.state(Sorted.class, Sorted::table);
 

@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Timing;
 import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Addressed;
@@ -125,6 +126,7 @@ public final class TreeView<T> implements AutoCloseable {
     public static final Topic<Children> CHILDREN = Addressed.edge(Children.class);
 
     /** The selection landing on an item, by a click or the keyboard. The last in a frame. */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Selected> SELECTED =
             Addressed.state(Selected.class, Selected::tree);
 
@@ -143,6 +145,7 @@ public final class TreeView<T> implements AutoCloseable {
      * The row the pointer is on, or none when it leaves the rows altogether: for a tree whose rows are previewed before
      * they are chosen. The last in a frame, so moving from one row to the next is heard as the next.
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Hovered> HOVERED = Addressed.state(Hovered.class, Hovered::tree);
 
     /**
@@ -245,6 +248,7 @@ public final class TreeView<T> implements AutoCloseable {
      * The hierarchy has changed: the tree that is told asks again for every level it has listed, as
      * {@link #refresh()} does. The last in a frame, since a second in the same frame would ask the same questions.
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Refresh> REFRESH = Addressed.state(Refresh.class, Refresh::tree);
 
     /** The tree at {@code tree} has {@code item} selected. */

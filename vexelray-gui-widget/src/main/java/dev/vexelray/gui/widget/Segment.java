@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.spi.Seams;
 import sibarum.atchung.Topic;
 import dev.vexelray.gui.core.Addressed;
@@ -54,6 +55,7 @@ public final class Segment<T> {
     private static final Length CELL_CORNER = Length.rem(0.2f);
 
     /** The value chosen, when the user (or {@link #select}) chooses one. The last in a frame. */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Changed> CHANGED =
             Addressed.state(Changed.class, Changed::segment);
 

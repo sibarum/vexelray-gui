@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Timing;
 import dev.vexelray.gui.core.spi.Seams;
 import sibarum.atchung.Topic;
@@ -62,6 +63,7 @@ import java.util.function.DoubleConsumer;
 public final class Slider {
 
     /** The value as the thumb moves: the live preview. The last in a frame. */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Changed> CHANGED =
             Addressed.state(Changed.class, Changed::slider);
 

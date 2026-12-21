@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Addressed;
 
 import dev.vexelray.gui.core.spi.Seams;
@@ -101,6 +102,7 @@ public final class TextField implements AutoCloseable {
      * What a field now says: published whenever its document changes, typed or written. A state topic keyed by the
      * field's address, so a component that ran once a frame sees the last text of the frame and not each keystroke.
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Changed> CHANGED =
             Addressed.state(Changed.class, Changed::field);
 
@@ -108,6 +110,7 @@ public final class TextField implements AutoCloseable {
      * Where a field's caret is: published whenever it moves, by typing, the keys or a click. A state topic keyed by
      * the field's address, so a status line hears where it ended up in a frame, and never runs anything in the field's.
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Caret> CARET =
             Addressed.state(Caret.class, Caret::field);
 
@@ -941,6 +944,7 @@ public final class TextField implements AutoCloseable {
      * What a field's formatting is at its caret: the attributes the next typed character will carry. A state topic
      * keyed by the field's address, so a toolbar shows bold as pressed without reading the spans itself.
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Format> FORMAT = Addressed.state(Format.class, Format::field);
 
     /** The next character typed in {@code field} carries {@code attributes}. */

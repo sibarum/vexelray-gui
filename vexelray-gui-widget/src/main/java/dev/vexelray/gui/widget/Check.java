@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Addressed;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
@@ -51,6 +52,7 @@ import java.util.function.Consumer;
 public final class Check {
 
     /** Whether a box is checked, whenever a click (or {@link #state(State)}) changes it. The last in a frame. */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Changed> CHANGED =
             Addressed.state(Changed.class, Changed::check);
 

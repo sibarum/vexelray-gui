@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Timing;
 import dev.vexelray.gui.core.spi.Seams;
 import sibarum.atchung.Sender;
@@ -75,6 +76,7 @@ public final class Rail {
      * view told after the panel had already been hidden could not have animated a close at all. The last in a frame,
      * carrying the rail's {@link #address() address} (vexelray-framework's {@code docs/threading.md}, T3.8).
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Selected> SELECTED = Addressed.state(Selected.class, Selected::rail);
 
     /**

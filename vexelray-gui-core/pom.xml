@@ -70,6 +70,13 @@
             <groupId>dev.vexelray.runtime</groupId>
             <artifactId>vexelray-runtime-home</artifactId>
         </dependency>
+        <!-- @TopicKind on the widgets' state topics, so a runtime reading them from class files knows them for states
+             (vexelray-framework's flows-first.md, P5): annotations only, with no dependencies, so no lane or bus
+             reaches the GUI through it either. -->
+        <dependency>
+            <groupId>dev.vexelray.runtime</groupId>
+            <artifactId>vexelray-runtime-api</artifactId>
+        </dependency>
         <!-- So a capture can say when it has dropped an image it cannot bind. See GuiApp.bind. -->
         <dependency>
             <groupId>dev.vexelray</groupId>

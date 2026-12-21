@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.spi.Seams;
 import sibarum.atchung.Topic;
 import dev.vexelray.gui.core.Addressed;
@@ -94,6 +95,7 @@ import java.util.stream.Collectors;
 public final class Select<T> implements AutoCloseable {
 
     /** What is chosen as the cursor moves through the options, and as Escape puts it back: the live preview. */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Changed> CHANGED =
             Addressed.state(Changed.class, Changed::select);
 

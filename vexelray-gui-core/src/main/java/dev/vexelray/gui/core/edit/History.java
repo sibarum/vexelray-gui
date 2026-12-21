@@ -1,5 +1,6 @@
 package dev.vexelray.gui.core.edit;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Addressed;
 import sibarum.atchung.Atchung;
 import sibarum.atchung.Committer;
@@ -58,6 +59,7 @@ public final class History {
      * A history's status changed: what is possible, how much of it, and whether the work is saved. The last in a frame
      * for each history. Published only for a history {@link #announceOn announced} on a bus.
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Changed> STATUS =
             Topic.state(Changed.class, Changed::history).scoped(c -> Addressed.tree(c.history()));
 

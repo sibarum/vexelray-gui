@@ -110,7 +110,8 @@
         <!-- elektro-Q and intrabuf: the Inspector link's wire (vexelray-gui-inspector-link only). elektro-Q lives in
              the atchung checkout, under elektroq/. -->
         <elektroq.version>1.5-SNAPSHOT</elektroq.version>
-        <!-- vexelray-runtime: the settings file and the application's folder (-home, JDK only, for -core), and the
+        <!-- vexelray-runtime: the settings file and the application's folder (-home, JDK only, for -core), @TopicKind
+             (-api, annotations only, for -core), and the
              automation socket's windowless half (-automation, for -automation). Built before this repository
              (vexelray-framework's runtime-migration.md, D14 and MQ5). -->
         <vexelray-runtime.version>0.1.0-SNAPSHOT</vexelray-runtime.version>
@@ -145,6 +146,11 @@
             <dependency>
                 <groupId>dev.vexelray.runtime</groupId>
                 <artifactId>vexelray-runtime-home</artifactId>
+                <version>${vexelray-runtime.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.vexelray.runtime</groupId>
+                <artifactId>vexelray-runtime-api</artifactId>
                 <version>${vexelray-runtime.version}</version>
             </dependency>
             <dependency>

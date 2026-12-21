@@ -1,5 +1,6 @@
 package dev.vexelray.gui.core.input;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Addressed;
 import sibarum.atchung.Topic;
 import sibarum.tactroller.api.Key;
@@ -41,6 +42,7 @@ public record Hold(String address, long starts, long heldNanos, boolean down, lo
      * gui.mailbox(Hold.HELD, h -> talking = h.down(), 1, Set.of(gui.address("talk")));
      * }
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Hold> HELD =
             Topic.state(Hold.class, Hold::address).scoped(h -> Addressed.tree(h.address()));
 

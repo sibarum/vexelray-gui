@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Timing;
 import dev.vexelray.gui.core.spi.Seams;
 import sibarum.atchung.Topic;
@@ -50,6 +51,7 @@ import java.util.function.IntConsumer;
 public final class Tabs {
 
     /** The tab selected, including the first. The last in a frame. */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Selected> SELECTED =
             Addressed.state(Selected.class, Selected::tabs);
 

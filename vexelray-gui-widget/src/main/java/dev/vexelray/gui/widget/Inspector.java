@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.runtime.api.TopicKind;
 import dev.vexelray.gui.core.Timing;
 import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.Addressed;
@@ -70,6 +71,7 @@ public final class Inspector implements AutoCloseable {
      * A row, or a card's switch, edited by the user: the inspector at {@code inspector}, the row {@code property}, now
      * {@code value}. The last in a frame for each row, so a drag along a slider is heard once a frame.
      */
+    @TopicKind(TopicKind.Kind.KEYED_STATE)
     public static final Topic<Edited> EDITED =
             Addressed.state(Edited.class, e -> List.of(e.inspector(), e.property()));
 

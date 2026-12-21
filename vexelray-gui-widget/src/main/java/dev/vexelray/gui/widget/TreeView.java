@@ -350,7 +350,12 @@ public final class TreeView<T> implements AutoCloseable {
      * first time it is opened or a walk (expand-all, find, a reveal) has to go through it, and again for every level
      * already listed when the tree is {@link #refresh refreshed}.
      */
-    public record ChildrenWanted(String tree, Object parent) {
+    public record ChildrenWanted(String tree, Object parent) implements Addressed {
+        /** The tree that asks, so a flow may start on one tree's requests (vexelray-framework's flows-first P5). */
+        @Override
+        public Object address() {
+            return tree;
+        }
     }
 
     /**
@@ -1046,6 +1051,20 @@ public final class TreeView<T> implements AutoCloseable {
     /** Ask for what is under {@code parent}, or for the roots when it is null. */
     private void ask(T parent) {
         gui.bus().publish(CHILDREN_WANTED, new ChildrenWanted(address, parent));
+    }
+
+    /**
+     * Give the tree a level it asked for, on the GUI thread: what a view does when a flow tells it the answer to a
+     * {@link ChildrenWanted} (vexelray-framework's flows-first P5), where a job's answer would arrive on
+     * {@link #CHILDREN}. Applied as that mailbox applies it; a level for another tree, or one this tree did not ask
+     * for, is dropped and counted.
+     */
+    public void children(Children reply) {
+        if (!address.equals(reply.tree())) {
+            Probe.count(Lane.BUS, CHILDREN.name() + " for another tree");
+            return;
+        }
+        listed(reply);
     }
 
     /**

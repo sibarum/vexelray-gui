@@ -27,10 +27,32 @@ final class Routes {
     /** The tree these routes are for: on a scoped topic, the only scope they are offered. */
     private final java.util.Set<String> tree;
     private final Map<Topic<?>, Table<?>> tables = new HashMap<>();
+    /** What precedes a name in an address of this tree. */
+    private final String prefix;
+    /** The names given in this tree ({@code Seams.named}), one short string for each; any thread's, unlike the rest. */
+    private final java.util.Set<String> names = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     Routes(Inbox inbox, String tree) {
         this.inbox = inbox;
         this.tree = java.util.Set.of(tree);
+        this.prefix = tree + ".";
+    }
+
+    /** Something in this tree is called {@code name}. */
+    void named(String name) {
+        names.add(java.util.Objects.requireNonNull(name, "name"));
+    }
+
+    /** Something is at {@code address}: its name, when the address is in this tree. */
+    void namedAt(String address) {
+        if (address.startsWith(prefix)) {
+            names.add(address.substring(prefix.length()));
+        }
+    }
+
+    /** Every name given so far, a copy. */
+    java.util.Set<String> named() {
+        return java.util.Set.copyOf(names);
     }
 
     <T extends Addressed> Subscription add(Topic<T> topic, Object address, Subscriber<T> stage) {

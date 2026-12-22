@@ -65,6 +65,7 @@ public final class Tween {
         Objects.requireNonNull(gui, "gui");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(timing, "timing");
+        dev.vexelray.gui.core.spi.Seams.of(gui).named(name);
         return new Tween(gui, gui.address(name), timing);
     }
 

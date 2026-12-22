@@ -2,6 +2,7 @@ package dev.vexelray.gui.widget;
 
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
+import dev.vexelray.gui.core.spi.Seams;
 
 /**
  * What a widget is called on the bus: a name unique in its tree, chosen by whoever builds the view ("path", "save"),
@@ -34,6 +35,7 @@ final class WidgetName {
             throw new IllegalArgumentException("a widget's name is not empty");
         }
         this.name = name;
+        Seams.of(gui).named(name);
     }
 
     /** {@code "<tree>.<name>"}: what the widget's messages carry. */

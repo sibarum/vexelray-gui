@@ -1093,6 +1093,7 @@ public final class Gui implements AutoCloseable {
     @Stability(FROZEN)
     public Gui history(History history) {
         java.util.Objects.requireNonNull(history, "history").announceOn(bus, address(History.ADDRESS));   // heard in a mailbox
+        routes.named(History.ADDRESS);
         return history(root, history, ClaimScope.GLOBAL);
     }
 
@@ -2537,6 +2538,7 @@ public final class Gui implements AutoCloseable {
 
         @Override
         public dev.vexelray.gui.core.spi.Seams claimHold(Node node, Shortcut chord, ClaimScope scope, String address) {
+            routes.namedAt(address);
             input.claimHold(node.id(), chord, scope, address);
             return this;
         }
@@ -2549,8 +2551,20 @@ public final class Gui implements AutoCloseable {
 
         @Override
         public dev.vexelray.gui.core.spi.Seams holdOnPress(Node node, String address) {
+            routes.namedAt(address);
             input.holdOnPress(node.id(), address);
             return this;
+        }
+
+        @Override
+        public dev.vexelray.gui.core.spi.Seams named(String name) {
+            routes.named(name);
+            return this;
+        }
+
+        @Override
+        public java.util.Set<String> named() {
+            return routes.named();
         }
 
         @Override

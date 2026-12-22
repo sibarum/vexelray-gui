@@ -968,6 +968,7 @@ public final class TreeView<T> implements AutoCloseable {
         this.gui = gui;
         this.name = java.util.Objects.requireNonNull(name, "name");
         this.address = gui.address(name);
+        Seams.of(gui).named(name);
         this.childrenSub = gui.mailbox(CHILDREN, address, this::listed);
         this.marksSub = gui.mailbox(MARKS, address, this::marked);
         this.inksSub = gui.mailbox(INKS, address, this::inked);

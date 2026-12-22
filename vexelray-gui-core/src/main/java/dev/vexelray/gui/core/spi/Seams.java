@@ -420,6 +420,20 @@ public abstract class Seams {
     public abstract Seams holdOnPress(Node node, String address);
 
     /**
+     * Say that something in this tree is called {@code name}: what a widget says when whoever builds the view names it,
+     * so that {@link #named()} can answer whether an address reaches anything. Said again, nothing. From any thread.
+     */
+    public abstract Seams named(String name);
+
+    /**
+     * Every name a widget, a tween, a hold or a history of this tree has been given ({@link #named(String)}), without
+     * the tree's own: {@code "path"} of {@code "main.path"}. A name stays once its widget is gone, since an address that
+     * once reached something is not a mistake; a widget nobody named is not here, its made-up name being nobody's to
+     * hear. A copy, from any thread: for a host checking the addresses an application listens on.
+     */
+    public abstract java.util.Set<String> named();
+
+    /**
      * Give the keyboard to the node {@code nodeId} names, or to nothing for {@code -1} — for a transient widget that
      * took it, handing it back to whatever had it when it came ({@code focusState().nodeId()}, read then). The
      * answer to a question {@link Gui#focus(Node)} cannot be asked: the focus state names a node by id, and a widget

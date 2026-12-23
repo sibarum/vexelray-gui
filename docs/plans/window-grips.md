@@ -1,7 +1,8 @@
 # Window grips: resize controls you can see, and a window that will not shrink past its chrome
 
 Status: **Proposed 2026-10-25. Steps 1 (the floor, §3.6), 2 (grips in `HitRegions`, §3.1/§3.5), 3 (hover over
-grips, §3.3) and 4 (`resizing()`, §3.4) landed 2026-11-10; steps 5–8 not started.** Optional at
+grips, §3.3) and 4 (`resizing()`, §3.4) landed 2026-11-10; 5 (the widget), 7 (the framework option) and 8 (the
+decision, §7) on 2026-12-23. Step 6 was replaced by looking at a real application. Windows only so far.** Optional at
 first, shown in the demo for refinement, and then a decision (§7) about whether it becomes the template's default.
 
 ## 1. The problem
@@ -166,6 +167,27 @@ values, each a function from the window frame to grip nodes:
 `FRAME` replaces what `resizeBorder` was for (spending the margin), with the difference that the margin is now
 visible as a grip. Whether `resizeBorder` stays once `FRAME` exists is part of §7.
 
+**As built (step 5).** `WindowGrips` is in `vexelray-gui-widget`, not a module of its own: its sides start below the
+`TitleBar` and it goes when the bar's window is maximized, both of which it reads from the bar inside the package.
+`WindowGrips.install(gui, style)` appends the grips to the root, over its children, so no application lays them out.
+
+- The sides and the bottom are **docked** (`Dock.LEFT` is new), so the content is laid out inside them. 6dp, all of it
+  the target and all of it painted: `Role.LINE` at rest, `Role.ACCENT` lit. No thinner line inside a wider target,
+  because then what is lit is not what can be grabbed. `CHROME` at rest was tried first and could not be seen.
+- `FRAME` **has the corner mark too**, so it is both styles at once. A corner is an arm along each side, 24dp long, lit
+  as one; the bottom-right adds the mark, a 20dp square with three strokes. That square lies over the content's
+  corner, which in a window with a `StatusBar` is the bar's own padding. It reserves nothing.
+- The fade is the tree's own `paintMotion`; the widget takes no timing.
+- **Maximized or full screen, the grips are hidden and their space goes to the content**, not kept as §3.2 said. A
+  control that does nothing is worse than none, and a scrollbar belongs at the screen's edge there. The layout changes
+  with the window's size anyway, so nothing jumps that was not moving.
+- The top has no grip and no band: it is the title bar's. A window is made taller from the bottom.
+- `Popout`'s window wears the grips its host's does. `Modals`' dialogs have none, and keep the platform's band.
+
+Tested in `WindowGripsTest` and `DockEdgeTest`, and seen in VexelRay IDE at rest, lit on the left, bottom and corner,
+maximized and restored. **Not yet seen in a real drag**, which a background run cannot make: that the grip stays lit
+through one rests on §3.4.
+
 ## 5. Where the work lands
 
 | Repo | Change |
@@ -198,6 +220,11 @@ Linux follows each Windows step, behind the same API.
 After using both styles in the demo: does one become the template default, do both stay as options with a
 default, or does it stay opt-in? The plan does not presume the answer. The one thing already decided is that
 step 1 (the floor) is not optional: there is no application that wants its title bar to overflow.
+
+**Decided 2026-12-23: `FRAME`, corner mark included, is the framework's default** (`Appearance.grips`), and `CORNER` and
+`SYSTEM` stay as options. **Why:** the author asked for controls with a visible indicator that lights up, and a corner
+icon, because finding the platform's band means guessing at a hairline; a default nobody has to discover is the only
+one that fixes that for every application.
 
 ## 8. Open questions
 

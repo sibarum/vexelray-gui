@@ -510,7 +510,8 @@ public final class FlexLayout {
             Dock.Bands bands = docks(n, in, tm);
             n.viewY = n.y + bands.top;
             n.viewH = Math.max(0f, n.h - bands.top - bands.bottom);
-            n.viewW = Math.max(0f, n.w - bands.right);
+            n.viewX = n.x + bands.left;
+            n.viewW = Math.max(0f, n.w - bands.left - bands.right);
             placeFloating(n, in, tm);   // a box whose only children float is empty *flow*, not empty
             return;
         }
@@ -521,13 +522,13 @@ public final class FlexLayout {
         boolean row = n.direction() == Direction.ROW;
 
         Dock.Bands bands = docks(n, in, tm);
-        float baseX = n.x + insetX;
+        float baseX = n.x + Math.max(insetX, bands.left);
         float baseY = n.y + Math.max(insetY, bands.top);
-        float baseW = Math.max(0f, n.w - insetX - Math.max(insetX, bands.right));
+        float baseW = Math.max(0f, n.x + n.w - Math.max(insetX, bands.right) - baseX);
         float baseH = Math.max(0f, n.y + n.h - Math.max(insetY, bands.bottom) - baseY);
         // The floor's content box, inset the same way. A docked band counts against it, so a floor is the whole
         // box's minimum and not the minimum of what is left below the band.
-        float floorContentW = Math.max(0f, floorW - 2f * insetX);
+        float floorContentW = Math.max(0f, n.x + floorW - insetX - baseX);
         float floorContentH = Math.max(0f, n.y + floorH - insetY - baseY);
         float roomW = Math.max(baseW, floorContentW);
         float roomH = Math.max(baseH, floorContentH);

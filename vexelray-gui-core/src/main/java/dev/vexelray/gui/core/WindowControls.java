@@ -24,6 +24,11 @@ public interface WindowControls {
     /** Whether the window is maximized right now. Asked each frame; the answer may change without the GUI. */
     boolean maximized();
 
+    /** Whether the window covers its whole monitor right now, with no edge to size it from. */
+    default boolean fullscreen() {
+        return false;
+    }
+
     /**
      * Whether the window is minimized right now — on the taskbar, with no size of its own to set. A question for
      * an instrument that has to say why a {@link #resize} did nothing; the tree is still laid out, driven and
@@ -258,6 +263,11 @@ public interface WindowControls {
             @Override
             public boolean maximized() {
                 return window.isMaximized();
+            }
+
+            @Override
+            public boolean fullscreen() {
+                return window.isFullscreen();
             }
 
             @Override

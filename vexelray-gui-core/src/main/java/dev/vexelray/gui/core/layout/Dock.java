@@ -25,6 +25,23 @@ public enum Dock {
         }
     },
 
+    /**
+     * Content starts right of the float. For a box's children: a text leaf's own glyphs do not move for it, since where
+     * they start is the text metrics' (padding and gutter), and nothing docks a bar at the left of a field.
+     */
+    LEFT {
+        @Override
+        void reserve(Bands bands, RetainedNode parent, RetainedNode c) {
+            bands.left = Math.max(bands.left, c.x + c.w - parent.x);
+        }
+
+        @Override
+        void floor(Floor floor, float x, float y, float w, float h) {
+            floor.left = Math.max(floor.left, x + w);
+            floor.along = Math.max(floor.along, y + h);
+        }
+    },
+
     /** Content stops left of the float. */
     RIGHT {
         @Override
@@ -59,7 +76,7 @@ public enum Dock {
     /**
      * Raise {@code floor} by what a float docked on this edge needs of its parent: its least size {@code w × h} at
      * offsets {@code (x, y)}. A bar along the top or bottom needs its band in height and its whole length across; one
-     * along the right needs its band in width and its whole length down.
+     * along the left or right needs its band in width and its whole length down.
      */
     abstract void floor(Floor floor, float x, float y, float w, float h);
 
@@ -67,14 +84,15 @@ public enum Dock {
     static final class Floor {
         float top;
         float bottom;
+        float left;
         float right;
         /** The longest bar along the top or bottom, offset included. */
         float across;
-        /** The longest bar down the right, offset included. */
+        /** The longest bar down the left or right, offset included. */
         float along;
 
         float width() {
-            return Math.max(across, right);
+            return Math.max(across, left + right);
         }
 
         float height() {
@@ -87,12 +105,14 @@ public enum Dock {
         float top;
         float right;
         float bottom;
+        float left;
 
         /** Each band no larger than the box it is in. */
         Bands clampTo(RetainedNode n) {
             top = Math.min(top, n.h);
             bottom = Math.min(bottom, Math.max(0f, n.h - top));
-            right = Math.min(right, n.w);
+            left = Math.min(left, n.w);
+            right = Math.min(right, Math.max(0f, n.w - left));
             return this;
         }
     }

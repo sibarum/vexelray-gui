@@ -44,6 +44,16 @@ class DockEdgeTest {
     }
 
     @Test
+    void aFloatDockedLeftKeepsTheContentToItsRight() {
+        try (Gui gui = new Gui(Atchung.create())) {
+            Node[] n = box(gui, Dock.LEFT, Length.ZERO, Length.ZERO, px(14), Length.FILL);
+            assertEquals(14f, n[1].layout().rect().x() - n[0].layout().rect().x(), 0.5f,
+                    "the content starts where the float ends");
+            assertEquals(186f, n[1].layout().rect().w(), 0.5f, "and is narrower by it");
+        }
+    }
+
+    @Test
     void aFloatDockedBottomKeepsTheContentAboveIt() {
         try (Gui gui = new Gui(Atchung.create())) {
             Node[] n = box(gui, Dock.BOTTOM, Length.ZERO, Length.percent(100), Length.FILL, px(14));

@@ -470,6 +470,8 @@ public final class Popout {
         away.root().direction(Direction.COLUMN)
                 .background(Role.PAGE)
                 .children(awayBar.node(), awayBody);
+        // Resized the way the host's window is: the same grips, or the platform's band where the host has none.
+        WindowGrips.like(host, away);
         host.bus().publish(POPPED, new Popped(name.address()));
     }
 

@@ -78,7 +78,7 @@ public final class TitleBar {
      * 32dp, as it always was. The labels' floor is the theme's one-line control ({@link Density#CONTROL}), 2rem in the
      * framework's.
      */
-    private static final Length BAR_H = Length.atLeast(BUTTON_H, Density.CONTROL);
+    static final Length BAR_H = Length.atLeast(BUTTON_H, Density.CONTROL);
     /** The labels: the title, the wordmark, the menus. A fraction of the theme's body size, 0.85rem in the framework's. */
     private static final Length TITLE_SIZE = Type.BODY.times(0.85f);
     /**
@@ -188,6 +188,8 @@ public final class TitleBar {
     private volatile java.util.function.Function<Gui, Node> markMaker;
     /** The maker of the mark this bar shows now, so a wearer rebuilds its mark only when the host's changed. */
     private volatile java.util.function.Function<Gui, Node> shownMaker;
+    /** Told when {@link #controls} is given another window: what reads the window's state through this bar. */
+    private final java.util.List<Runnable> controlsHeard = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** The bars wearing this one ({@link #wear}): told whenever its mark, About line or instruments change. */
     private final java.util.List<TitleBar> wearers = new java.util.concurrent.CopyOnWriteArrayList<>();
 
@@ -202,6 +204,17 @@ public final class TitleBar {
     static TitleBar of(Gui gui) {
         java.lang.ref.WeakReference<TitleBar> ref = BARS.get(gui);
         return ref == null ? null : ref.get();
+    }
+
+    /** Whether this bar's window fills its monitor, maximized or full screen, and so has no edge to be sized from. */
+    boolean fillsTheScreen() {
+        WindowControls c = controls;
+        return c.maximized() || c.fullscreen();
+    }
+
+    /** Run {@code sync} whenever this bar is bound to another window, or to none. */
+    void onControls(Runnable sync) {
+        controlsHeard.add(sync);
     }
 
     /** Build a title bar showing {@code title}, driving {@code controls}. */
@@ -466,6 +479,7 @@ public final class TitleBar {
     public TitleBar controls(WindowControls controls) {
         this.controls = controls == null ? WindowControls.NONE : controls;
         syncMaximized();
+        controlsHeard.forEach(Runnable::run);
         return this;
     }
 

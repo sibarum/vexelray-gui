@@ -534,6 +534,9 @@ public enum PropKey {
      * <p>{@link #SDG} and {@link #FIELD} written where there was none are not counted either: that is an icon's first
      * drawing, which {@code IconView} writes once layout has sized it, a drain after it was built ({@code Reconciler}'s
      * {@code firstIcon}). Counted, a panel with an icon in it, hidden the frame after it was built, would go at once.
+     *
+     * <p>Nor is an opacity or a transform of a child whose container moves its own ({@link #OWN_CHILD_MOTION}): that is
+     * the container's motion under way ({@code Reconciler}'s {@code ownMotion}), not part of the edit that hides it.
      */
     public boolean reshapes() {
         if (this == VISIBLE || this == OVERHANG || this == UNCLIP) {

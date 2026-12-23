@@ -133,7 +133,9 @@ row.remove();        // fades out in place, then leaves; list.append(row) before
   and hides it; the fade held it there, fully open, so a closed folder showed its rows again for a frame or two. A
   colour, a role, or what focus and the pointer wrote and take back as the node goes (a focused field's `overhang`, a
   hovered label's `unclip`) does not count (the paint motion crossfades a colour from the one drawn), and a hide or
-  removal with nothing else changed fades as ever. `Reconciler.goesAtOnce` has the rule. The `Cuts` watch agrees with
+  removal with nothing else changed fades as ever. Nor does a step of a container's own motion of its children
+  (`Node.childMotion(false)`: an opacity, a transform, or hiding one it has faded to nothing), so a tab panel hidden
+  while its pages are still trading places fades. `Reconciler.goesAtOnce` has the rule. The `Cuts` watch agrees with
   it: a node followed to its end is no cut, and one reshaped as it left is reported as "gone in one frame: it was
   reshaped in the edit that hid or removed it", with what to do instead (hide it alone; change it once it has gone).
 - **A recycling container's children** (`Node.recycles`, `PropKey.OWN_CHILD_MOTION`): a virtualised list's rows are realized,

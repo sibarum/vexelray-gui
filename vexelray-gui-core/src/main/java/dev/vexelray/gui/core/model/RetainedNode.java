@@ -105,6 +105,10 @@ public final class RetainedNode {
     // a drain that reshaped it, or anything in it, goes at once rather than fading out as something never drawn
     // (Reconciler.goesAtOnce).
     public long reshapedDrain = Long.MIN_VALUE;
+    // The opacity this node had before the drain that last wrote it, and which drain that was: what it was last drawn
+    // at, for a drain that hides it and puts its opacity back in one edit (Reconciler.ownMotion).
+    public float opacityBefore = 1f;
+    public long opacityDrain = Long.MIN_VALUE;
 
     // What this node showed before its words or its image were last replaced, so the renderer can fade it out under
     // what it shows now (Reconciler.replacing, PaintMotion.Channel.REPLACED); let go of once that is all the way up

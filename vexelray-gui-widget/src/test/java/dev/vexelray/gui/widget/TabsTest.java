@@ -509,6 +509,81 @@ class TabsTest {
     }
 
     /**
+     * A panel hidden while its pages trade places, or in the very frame they finish, fades out like any other: the
+     * transition's steps are the panel's own motion, not a change made as it was hidden.
+     */
+    @Test
+    void aPanelHiddenDuringATransitionStillFades() {
+        for (boolean finishing : new boolean[] {false, true}) {
+            try (HeadlessGui h = new HeadlessGui()) {
+                h.gui.exitMotion(new dev.vexelray.gui.core.layout.ExitMotion() {
+                    @Override
+                    public boolean leave(dev.vexelray.gui.core.model.RetainedNode node) {
+                        return true;
+                    }
+
+                    @Override
+                    public float presence(dev.vexelray.gui.core.model.RetainedNode node) {
+                        return 0.5f;
+                    }
+
+                    @Override
+                    public void left(dev.vexelray.gui.core.model.RetainedNode node) {
+                        // nothing kept
+                    }
+                });
+                Tabs.Change[] change = new Tabs.Change[1];
+                Runnable[] done = new Runnable[1];
+                Tabs tabs = new Tabs(h.gui).transition((c, d) -> {
+                    change[0] = c;
+                    done[0] = d;
+                });
+                tabs.add("One", page(h, "one"));
+                tabs.add("Two", page(h, "two"));
+                h.gui.root().children(tabs.node());
+                h.frame();
+                tabs.select(1);
+                change[0].outgoing().opacity(0f);
+                change[0].incoming().opacity(0.5f).translate(10f, 0f);
+                h.frame();
+
+                change[0].incoming().opacity(0.8f).translate(4f, 0f);
+                if (finishing) {
+                    done[0].run();
+                }
+                tabs.node().visible(false);
+                h.frame();
+                assertTrue(h.retained(tabs.node()).visible(), "went in one frame; transition finishing: " + finishing);
+            }
+        }
+    }
+
+    /** A page a transition took out comes back whole: in flow, opaque, where layout puts it. */
+    @Test
+    void aPageATransitionFadedOutComesBackAtRest() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Node one = page(h, "one");
+            Tabs tabs = new Tabs(h.gui).transition((c, done) -> {
+                c.outgoing().opacity(0f).translate(30f, 0f);
+                done.run();
+            });
+            tabs.add("One", one);
+            tabs.add("Two", page(h, "two"));
+            h.gui.root().children(tabs.node());
+            h.frame();
+            tabs.select(1);
+            h.frame();
+            tabs.select(0);
+            h.frame();
+            dev.vexelray.gui.core.model.RetainedNode back = h.retained(one);
+            assertEquals(1f, back.opacity());
+            assertEquals(0f, back.translateX());
+            assertFalse(back.hitInert());
+            assertTrue(one.layout().rect().h() > 0f);
+        }
+    }
+
+    /**
      * How a page arrives is the panel's transition, and NONE means none: a window's enter motion is never told of a
      * page added to an open panel (MainFrame's "Tab animation: None" faded new pages in until this).
      */

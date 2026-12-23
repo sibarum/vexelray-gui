@@ -433,6 +433,46 @@ class EnterExitTest {
     }
 
     /**
+     * A container that moves its own children (a tab panel's pages, sliding) is hidden in the middle of it: the step
+     * that lands in the same edit is that motion going on, and so is hiding the page it has faded to nothing.
+     */
+    @Test
+    void aHideDuringTheContainersOwnMotionStillFades() {
+        Scripted s = new Scripted();
+        try (Gui gui = withScripted(s)) {
+            Node in = row(gui);
+            Node out = row(gui);
+            Node panel = gui.column().children(gui.column().childMotion(false).children(in, out));
+            gui.root().children(panel);
+            out.opacity(0f);
+            frame(gui);
+
+            in.translate(4f, 0f).opacity(0.5f);
+            out.width(Length.dp(30)).opacity(1f).visible(false);   // put back at rest as it is hidden
+            panel.visible(false);
+            frame(gui);
+            assertTrue(find(frame(gui), panel.id()).visible(), "still on screen, fading out");
+        }
+    }
+
+    /** The same container changing what it shows, or a page of it changing its size, is an edit as any other. */
+    @Test
+    void aHideAsTheContainersContentChangesGoesAtOnce() {
+        Scripted s = new Scripted();
+        try (Gui gui = withScripted(s)) {
+            Node page = row(gui);
+            Node panel = gui.column().children(gui.column().childMotion(false).children(page, row(gui)));
+            gui.root().children(panel);
+            frame(gui);
+
+            page.visible(false);   // on screen until now, so its going shows
+            panel.visible(false);
+            frame(gui);
+            assertFalse(find(frame(gui), panel.id()).visible(), "hidden at once, not fading without its page");
+        }
+    }
+
+    /**
      * What a node says about itself without changing its shape (a colour, which crossfades from the one drawn; a role)
      * does not stop a fade, and nor does a reshape an edit earlier, which was drawn.
      */

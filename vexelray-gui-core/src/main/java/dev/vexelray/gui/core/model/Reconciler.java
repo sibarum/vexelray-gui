@@ -236,13 +236,17 @@ public final class Reconciler implements Mutation.Sink {
         return wentAtOnce;
     }
 
-    /** Whether {@code n} or anything under it was reshaped in this drain. */
+    /**
+     * Whether {@code n} or anything under it was reshaped in this drain. Not what is hidden under it, which no fade
+     * shows: hiding it was its parent's reshape, if it was seen to go, and what else was written to it (a page put back
+     * at rest as its transition ends) is for when it is next shown.
+     */
     private boolean reshapedIn(RetainedNode n) {
         if (n.reshapedDrain == drain) {
             return true;
         }
         for (RetainedNode c : n.children) {
-            if (reshapedIn(c)) {
+            if (c.visible() && reshapedIn(c)) {
                 return true;
             }
         }
@@ -258,6 +262,21 @@ public final class Reconciler implements Mutation.Sink {
      */
     private static boolean firstIcon(PropKey key, Object before) {
         return before == null && (key == PropKey.SDG || key == PropKey.FIELD);
+    }
+
+    /**
+     * Whether writing {@code key} is a step of the motion {@code n}'s container gives its own children
+     * ({@link PropKey#OWN_CHILD_MOTION}): an opacity or a transform, or the hiding of a child already faded to nothing,
+     * which nobody sees. A panel hidden while its pages are still trading places (a tab closed, and the last one a
+     * moment later) is hidden alone: counted as a reshape, the slide's step in that frame would cost it its fade.
+     */
+    private boolean ownMotion(RetainedNode n, PropKey key, Object value) {
+        return switch (key) {
+            case OPACITY, TRANSLATE_X, TRANSLATE_Y, ROTATE, SCALE -> true;
+            case VISIBLE -> Boolean.FALSE.equals(value)
+                    && (n.opacityDrain == drain ? n.opacityBefore : n.opacity()) <= 0f;
+            default -> false;
+        };
     }
 
     /** Say that {@code n}'s shape changed in this drain (see {@link #goesAtOnce}). Null is nothing. */
@@ -933,9 +952,15 @@ public final class Reconciler implements Mutation.Sink {
                 rescoped(n, value);
                 return;
             }
+            if (key == PropKey.OPACITY && n.opacityDrain != drain) {
+                n.opacityDrain = drain;
+                n.opacityBefore = n.opacity();   // as last drawn, whatever this drain writes over it
+            }
             n.set(key, value);
             drawDirty = true;
-            if (key == PropKey.VISIBLE) {
+            if (n.parent != null && n.parent.ownsChildMotion() && ownMotion(n, key, value)) {
+                // The container's own motion going on, not an edit: what is around it still fades as it was drawn.
+            } else if (key == PropKey.VISIBLE) {
                 reshaped(n.parent);   // shown or hidden at once: the parent's content changed, not this node
             } else if (key.reshapes() && !firstIcon(key, before)) {
                 reshaped(n);

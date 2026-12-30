@@ -18,6 +18,7 @@ import dev.vexelray.os.WindowConfig;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The {@link KeymapEditor} in a window of its own, and the title-bar button that opens it — the opt-in way to
@@ -71,14 +72,15 @@ public final class KeymapWindow {
             // Readable at the zoom the person chose for the window they opened it from, and zoomable on its own.
             float zoom = ZoomKeys.follow(g, main);
             TitleBar bar = new TitleBar(g, WindowControls.NONE, TITLE);
-            // Cancel undoes what was changed since this window opened, and closes it.
+            // Cancel undoes what was changed since this window opened, and closes it. Only this window's presses are
+            // heard: closed, it runs no frame to take in the application's, and they would pile up and overflow.
             KeymapEditor editor = new KeymapEditor(g, keymap);
             String cancel = editor.cancelAddress();
             g.mailbox(Button.PRESSED, pressed -> {
                 if (cancel.equals(pressed.address())) {
                     app.window(KEY).ifPresent(AppWindow::close);
                 }
-            }, 16);
+            }, 16, Set.of(g.name()));
             // The bar is a child of the root and the padding is the editor's own, below it: a bar inset from the
             // window edge is a bar with a gap the window manager still treats as caption.
             Node body = g.column().width(Length.FILL).height(Length.FILL).children(editor.node());

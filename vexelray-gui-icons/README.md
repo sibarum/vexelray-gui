@@ -137,6 +137,36 @@ The light drawing must be the dark one's shapes in other colours, or the build f
 pixels at icon sizes. Layers bake at the small grid (48 + 12) unless `<inner>` and `<spread>` say otherwise; the
 atlas's picture, at `target/vexelray-icons/<enum>.png`, shows each silhouette followed by its layers.
 
+## An application's own icon
+
+Every `.ico` an application has is made from the drawings in its `src/main/rc`, found by their names, by the `marks`
+goal. Changing an icon is changing its drawing.
+
+```xml
+<execution>
+  <id>marks</id>
+  <goals><goal>marks</goal></goals>
+  <configuration><icon>pix</icon></configuration>
+</execution>
+```
+
+| Drawing | Makes |
+| --- | --- |
+| `pix.svg` | `/pix.ico`, for the window, the executable and the installer; `/pix.sdgb`, which the title bar draws; and the art pair below, for the About window |
+| `pix-window.svg` | `/pix-window.ico`, for its other windows |
+| `pix-background.svg` | `/pix-background.ico`, for when no window of it is on screen |
+| `file-<type>.svg` | `file-<type>.ico`, a file type's, for the installer |
+| any of them with `-16`, `-24`, ... | that icon redrawn for that size and under |
+
+`<also><name>terminal</name></also>` makes one more, from `terminal.svg`. Each `.ico` goes on the class path and into
+`target/generated-rc`, where `rc.exe /i` and an `installer.json` find it. One left in `src/main/rc` fails the build:
+`rc.exe` looks beside the `.rc` first and would link it instead.
+
+The `check-exe` goal then opens the executable and fails the build if the icon Windows shows for it is not that one, at
+every size. It runs in `package`, as the native image does, and Maven runs a phase's plugins in the pom's order, so name
+this plugin after `native-maven-plugin` in the profile that builds the executable. A project whose icon the `pair` goal
+makes names it: `<configuration><icon>pix</icon></configuration>`. The template has both.
+
 ## Art pairs: a mark to condense
 
 A **mark** shown large, the way the About window shows an application's and the framework's, is baked as an **art

@@ -7,6 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /** Where a label is cut, on a fixed pitch: every character, and the mark, 10 px. */
 class EllipsisTest {
 
+    @Test
+    void theStartKeepsTheEnd() {
+        assertEquals("harbour.jpg", cut(Ellipsis.START, "harbour.jpg", 110f));
+        assertEquals("…r.jpg", cut(Ellipsis.START, "harbour.jpg", 60f));
+        assertEquals("…", cut(Ellipsis.START, "harbour.jpg", 10f));
+        assertEquals("…c", cut(Ellipsis.START, "a😀c", 30f), "never half a surrogate pair");
+    }
+
     private static final float PITCH = 10f;
 
     private static float[] adv(String s) {

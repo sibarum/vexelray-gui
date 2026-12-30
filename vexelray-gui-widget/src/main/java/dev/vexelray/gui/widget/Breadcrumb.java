@@ -13,6 +13,8 @@ import dev.vexelray.gui.core.spi.Seams;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Type;
 import dev.vexelray.gui.core.style.Density;
+import dev.vexelray.gui.core.text.Ellipsis;
+import dev.vexelray.gui.core.text.TextMetrics;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.icons.IconView;
 
@@ -32,7 +34,8 @@ import java.util.function.Function;
  * draws it; the application owns which place that is, so a breadcrumb cannot disagree with the tree or the list
  * beside it. Every ancestor is a {@linkplain Button.Kind#GHOST ghost button}, which is what makes each one
  * reachable from the keyboard for free; the last is plain text, because the place you are already in is not an
- * action.
+ * action. Where a press means <em>choose from here</em> rather than <em>go there</em>, it is one:
+ * {@link #currentPressable}.
  *
  * <h2>Long paths collapse from the left</h2>
  * Past {@link #maxSegments} the oldest ancestors are replaced by one ellipsis that navigates to the nearest of
@@ -44,6 +47,13 @@ import java.util.function.Function;
  *
  * <p>A bar whose owner offers another way to the hidden ancestors (a field to type the path in, say) can drop them
  * with no ellipsis at all: {@link #ellipsis(boolean) ellipsis(false)}.
+ *
+ * <h2>A narrow bar cuts names, the furthest first</h2>
+ * Given less room than its names need, the bar shortens them rather than losing its end, the place you are: the
+ * ancestor furthest away first, down to a few letters, then the next, and the current place last. No segment comes or
+ * goes for it, so nothing jumps under a resize. Where a name is cut is {@link #cut}'s to say, its end unless told, and
+ * a name that was cut is whole in a tooltip. The bar has to be told its room to be short of it: put it in a row that
+ * is, or give it a width.
  *
  * <h2>Each segment has the menu its item has anywhere</h2>
  * The {@link #action actions} declared on the bar are offered on every segment's menu, the current place's too, each
@@ -91,6 +101,17 @@ public final class Breadcrumb<T> {
     private volatile Function<? super T, Set<String>> hides = item -> Set.of();
     /** Whether hidden ancestors are stood for by an ellipsis, or dropped. */
     private volatile boolean ellipsis = true;
+    /** The least an ancestor is cut to: its sides, a few letters and the ellipsis. */
+    private static final Length LEAST = Length.rem(3f);
+    /** The least the current place is cut to: more, since it is the one that matters. */
+    private static final Length LEAST_CURRENT = Length.rem(5f);
+
+    /** Where a name too long for its room is cut. */
+    private volatile Ellipsis cut = Ellipsis.END;
+    /** Whether the current place is a button too. */
+    private volatile boolean currentPressable;
+    /** Says a cut name whole. */
+    private final Tooltip whole;
     private final Node bar;
     private final List<Node> built = new ArrayList<>();
     private final List<Button> buttons = new ArrayList<>();
@@ -110,6 +131,7 @@ public final class Breadcrumb<T> {
                 .gap(Length.rem(0.15f))
                 .scroll(false, false);
         this.name = new WidgetName(gui, "breadcrumb", bar);
+        this.whole = new Tooltip(gui);
     }
 
     /** The node to place in a layout. */
@@ -131,6 +153,28 @@ public final class Breadcrumb<T> {
     public synchronized Breadcrumb<T> ellipsis(boolean shown) {
         this.ellipsis = shown;
         rebuild();
+        return this;
+    }
+
+    /**
+     * Where a name is cut when the bar is short of room, every segment's alike: {@link Ellipsis#END} (the default) keeps
+     * its start, {@link Ellipsis#START} its end, and {@link Ellipsis#MIDDLE} both.
+     */
+    public synchronized Breadcrumb<T> cut(Ellipsis where) {
+        this.cut = java.util.Objects.requireNonNull(where, "where");
+        rebuild();
+        return this;
+    }
+
+    /**
+     * Whether the current place is a button as its ancestors are, publishing {@link Navigated} with its item: for a bar
+     * whose press opens something at a place, where opening it here means something. Off by default.
+     */
+    public synchronized Breadcrumb<T> currentPressable(boolean pressable) {
+        if (pressable != currentPressable) {
+            this.currentPressable = pressable;
+            rebuild();
+        }
         return this;
     }
 
@@ -308,16 +352,34 @@ public final class Breadcrumb<T> {
         }
         for (int i = hidden; i < n; i++) {
             T item = chain.get(i);
+            String text = label.apply(item);
+            boolean last = i == n - 1;
             Node segment;
-            if (i == n - 1) {
-                segment = gui.text(label.apply(item))
+            Node words;
+            if (last && !currentPressable) {
+                segment = gui.text(text)
                         .textSize(Type.BODY.times(0.875f))
                         .textColor(Role.INK)
                         .padding(Density.MEDIUM, Density.LARGE)
-                        .wordWrap(false).role("current");
+                        .wordWrap(false).ellipsis(cut).role("current");
+                words = segment;
             } else {
-                segment = button(label.apply(item), item);
+                Button b = new Button(gui, text).kind(Button.Kind.GHOST).ellipsis(cut).onPress(() -> navigated(item));
+                if (last) {
+                    b.restInk(Role.INK).node().role("current");
+                } else {
+                    buttons.add(b);
+                }
+                segment = b.node();
+                if (currentPressable) {
+                    // Every segment a button: each takes the sides the current place has as text, so making it one
+                    // does not cost its name room.
+                    segment.padding(Density.MEDIUM, Density.LARGE);
+                }
+                words = b.words();
             }
+            segment.yields(i, last ? LEAST_CURRENT : LEAST);
+            whole.attach(segment, () -> isCut(words, text) ? text : null);
             Seams.of(gui).onContextMenu(segment, menu -> actions.offer(menu, gui, CHOSEN, Chosen::new, name.address(),
                     item, hides.apply(item), Set.of(), () -> { }));
             add(segment);
@@ -327,10 +389,10 @@ public final class Breadcrumb<T> {
         }
     }
 
-    private Node button(String text, T target) {
-        Button b = new Button(gui, text).kind(Button.Kind.GHOST).onPress(() -> navigated(target));
-        buttons.add(b);
-        return b.node();
+    /** Whether the layout drew {@code words} shorter than {@code text}, which is what they say. */
+    private static boolean isCut(Node words, String text) {
+        TextMetrics drawn = words.layout().text();
+        return drawn != null && !drawn.lines().isEmpty() && drawn.lines().getLast().end() != text.length();
     }
 
     private Node separator() {

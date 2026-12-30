@@ -9,10 +9,12 @@ package dev.vexelray.gui.core.text;
  * script and a test read, stays whole.
  *
  * <p>{@link #MIDDLE} is the one for names, whose start and end both say something: a file's name and its extension, a
- * path's root and its leaf.
+ * path's root and its leaf. {@link #START} is for one whose end is what tells it apart, as a path's leaf does.
  */
 public enum Ellipsis {
 
+    /** Keep the end: {@code …hour_at_dusk.jpg}. */
+    START,
     /** Keep the start: {@code A long caption th…}. */
     END,
     /** Keep the start and the end, half the room each: {@code IMG_2024…harbour.jpg}. */
@@ -39,7 +41,7 @@ public enum Ellipsis {
         if (this == END) {
             return text.substring(0, whole(text, last(adv, left), false)) + MARK;
         }
-        int head = whole(text, last(adv, left / 2f), false);
+        int head = this == START ? 0 : whole(text, last(adv, left / 2f), false);
         // The tail takes what the head left, which is at least half: a narrow glyph at the cut is not wasted.
         float tailRoom = left - adv[head];
         int tail = n;

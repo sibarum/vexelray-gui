@@ -442,7 +442,8 @@ The controls themselves:
 - **`Breadcrumb<T>`** — a chain from the root to the current place, each ancestor a ghost `Button`. A projection:
   it owns no state, is handed the chain, and collapses from the left past `maxSegments` by *count*, never by
   measurement, because a bar that re-decided what to show as the window moved would be the movement the standing
-  rule forbids.
+  rule forbids. Short of room it shortens names, the furthest first and the current place last (`Node.yields`), and
+  `cut` says where the ellipsis goes. `currentPressable(true)` makes the current place a button too.
 - **`StatusBar`** — declared slots on a left and a right side. A slot's place never changes, only what it says, so a
   count gaining a digit moves nothing before it; `minWidth` reserves room for one that is known to grow.
 - **`SplitPane`** — two panes and a draggable divider, side by side or stacked. **One pane has the size and the

@@ -516,6 +516,25 @@ public final class Node {
     }
 
     /**
+     * Give up room when the children of this node's row (or column) ask for more than it has: down to {@code least},
+     * before anything is cut off at the row's edge. The lowest {@code order} gives first, all it can, and then the next;
+     * those of one order share. With an {@link #ellipsis} a label given less than its words draws them cut.
+     *
+     * {@snippet :
+     * gui.row().children(
+     *         gui.text(folder).wordWrap(false).ellipsis(Ellipsis.END).yields(0, Length.rem(3)),    // first
+     *         gui.text(name).wordWrap(false).ellipsis(Ellipsis.END).yields(1, Length.rem(5)));     // then this
+     * }
+     *
+     * <p>For a node sized to its content. One with a declared size said what it wants, and one that grows already has only
+     * what is left over; neither yields. Settled in the layout that finds the row short, so nothing is a frame late, and
+     * a row with room is laid out as if nobody had said this.
+     */
+    public Node yields(int order, Length least) {
+        return prop(PropKey.YIELDS, new dev.vexelray.gui.core.layout.Yield(order, least));
+    }
+
+    /**
      * Show a gutter of hard-line numbers down the left edge. Numbers count {@code '\n'}s, not wrapped rows, so a
      * line that wraps onto three rows is numbered once. The gutter narrows the text area, and therefore the wrap.
      */

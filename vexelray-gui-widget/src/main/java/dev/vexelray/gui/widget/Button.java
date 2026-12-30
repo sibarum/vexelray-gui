@@ -18,6 +18,7 @@ import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.layout.NodeLayout;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.style.Type;
+import dev.vexelray.gui.core.text.Ellipsis;
 import dev.vexelray.gui.core.style.Density;
 import dev.vexelray.gui.core.style.Shape;
 import sibarum.atchung.Topic;
@@ -125,6 +126,8 @@ public final class Button {
     private volatile Cues ripples;
     /** The label's colour as last painted: a ripple is drawn in it, so it reads on whatever the fill is. */
     private volatile Role inkRole = Role.INK;
+    /** A ghost button's label colour at rest: see {@link #restInk}. */
+    private volatile Role rest = Role.DIM;
     /** How much of the label's colour a ripple starts at: enough to see, little enough to read the label through. */
     private static final float RIPPLE_STRENGTH = 0.22f;
     /** How strong the ring a cancelled hold plays is: it is read once, as "that ended without you", not as a fault. */
@@ -209,6 +212,27 @@ public final class Button {
     /** Set how much this button asks for. */
     public Button kind(Kind kind) {
         this.kind = kind;
+        paint();
+        return this;
+    }
+
+    /**
+     * Cut the label at {@code where} when the button is given less room than its words need, as one that yields is
+     * ({@link Node#yields} on {@link #node()}), rather than at the button's edge through a glyph.
+     */
+    public Button ellipsis(Ellipsis where) {
+        label.ellipsis(where);
+        return this;
+    }
+
+    /** The words' own node: for a widget built from buttons to read how they were laid out. */
+    Node words() {
+        return label;
+    }
+
+    /** A ghost button's label in {@code ink} at rest, for a widget one of whose buttons stands out from the others. */
+    Button restInk(Role ink) {
+        this.rest = ink;
         paint();
         return this;
     }
@@ -492,7 +516,7 @@ public final class Button {
             edge = Role.EDGE;
         } else {
             fill = Role.NONE;
-            ink = Role.DIM;
+            ink = rest;
             edge = Role.NONE;
         }
         // The wash a hover puts on a control comes from the theme's own ladder, so a button needs no colour of its

@@ -270,6 +270,11 @@ public enum PropKey {
      * glyph). Reflows: the cut is made by the layout, at the width it settles on.
      */
     ELLIPSIS(true),
+    /**
+     * That this child gives up room when its parent is short of it, in what order and down to what size
+     * ({@code Yield}; absent is not at all). Read by the parent as it shares its room out, so it marks the parent.
+     */
+    YIELDS(true),
     // Layout (border-box: border + padding inset the content, so border width is layout-affecting)
     DIRECTION(true),
     JUSTIFY(true),

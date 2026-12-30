@@ -1,5 +1,6 @@
 package dev.vexelray.gui.widget;
 
+import dev.vexelray.gui.core.layout.Length;
 import org.junit.jupiter.api.Test;
 import sibarum.tactroller.api.Key;
 
@@ -23,6 +24,68 @@ class BreadcrumbTest {
 
             assertEquals(null, crumbs.overflow(), "no ellipsis");
             assertEquals(2, crumbs.ancestors().size(), "c and d, then the current place, e");
+        }
+    }
+
+    /** Short of room, the furthest name is cut first and the current place last, and it is never pushed out of view. */
+    @Test
+    void aNarrowBarCutsTheFurthestNameFirstAndKeepsTheCurrentPlace() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Breadcrumb<String> crumbs = new Breadcrumb<String>(h.gui, s -> s);
+            h.gui.root().children(h.gui.row().width(Length.FILL).children(crumbs.node()));
+            crumbs.node().width(Length.dp(2000));
+            crumbs.path(List.of("a-long-grandparent", "a-long-parent", "current-project"));
+            h.frame();
+            float grandparent = width(crumbs.ancestors().get(0).node());
+            float parent = width(crumbs.ancestors().get(1).node());
+            float current = width(crumbs.current());
+            float all = right(crumbs.current()) - crumbs.node().layout().rect().x();
+
+            crumbs.node().width(Length.dp(all - 20f));
+            h.frame();
+            assertEquals(grandparent - 20f, width(crumbs.ancestors().get(0).node()), 0.5f, "the furthest gives it all");
+            assertEquals(parent, width(crumbs.ancestors().get(1).node()), 0.5f);
+            assertEquals(current, width(crumbs.current()), 0.5f);
+
+            crumbs.node().width(Length.dp(all - (grandparent - 48f) - 10f));   // 48: the 3rem an ancestor keeps
+            h.frame();
+            assertEquals(48f, width(crumbs.ancestors().get(0).node()), 0.5f, "a few letters stay");
+            assertEquals(parent - 10f, width(crumbs.ancestors().get(1).node()), 0.5f, "then the next");
+            assertEquals(current, width(crumbs.current()), 0.5f, "the current place is whole");
+            assertEquals(right(crumbs.node()), right(crumbs.current()), 0.5f, "and in view");
+        }
+    }
+
+    private static float width(dev.vexelray.gui.core.Node node) {
+        return node.layout().rect().w();
+    }
+
+    private static float right(dev.vexelray.gui.core.Node node) {
+        return node.layout().rect().x() + width(node);
+    }
+
+    /** The current place is a button where the owner says a press there means something, and is still the current place. */
+    @Test
+    void theCurrentPlaceIsPressedWhereItIsAskedToBe() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            List<String> went = new ArrayList<>();
+            Breadcrumb<String> crumbs = new Breadcrumb<String>(h.gui, s -> s).currentPressable(true);
+            h.gui.mailbox(Breadcrumb.NAVIGATED, crumbs.address(), n -> went.add((String) n.item()));
+            h.gui.root().children(crumbs.node());
+            crumbs.path(List.of("Users", "james"));
+            h.frame();
+
+            assertEquals(1, crumbs.ancestors().size(), "it is not one of the ancestors");
+            h.focus(crumbs.current());
+            h.tap(Key.ENTER);
+            assertEquals(List.of("james"), went);
+
+            crumbs.currentPressable(false);
+            h.frame();
+            var r = crumbs.current().layout().rect();
+            h.click(r.x() + r.w() / 2f, r.y() + r.h() / 2f);
+            h.frame();
+            assertEquals(List.of("james"), went, "plain text again");
         }
     }
 

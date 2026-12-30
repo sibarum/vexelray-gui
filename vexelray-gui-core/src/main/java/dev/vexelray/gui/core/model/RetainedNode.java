@@ -544,6 +544,11 @@ public final class RetainedNode {
         return (String) props.get(PropKey.TEXT);
     }
 
+    /** How this node gives way when its parent is short of room ({@code Node.yields}), or null for not at all. */
+    public dev.vexelray.gui.core.layout.Yield yields() {
+        return (dev.vexelray.gui.core.layout.Yield) props.get(PropKey.YIELDS);
+    }
+
     /** Where this label is cut when it does not fit ({@code Node.ellipsis}), or null for at its edge. */
     public dev.vexelray.gui.core.text.Ellipsis ellipsis() {
         return (dev.vexelray.gui.core.text.Ellipsis) props.get(PropKey.ELLIPSIS);

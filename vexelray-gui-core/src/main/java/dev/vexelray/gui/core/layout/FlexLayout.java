@@ -744,6 +744,9 @@ public final class FlexLayout {
      * least size is its size — so it holds; a Scroller wrapped in a content-sized box gives way through it.
      * A declared or grow child does not: a declared one said its size, and a grow one is already the room left.
      *
+     * <p><b>What yields gives way first, in the order it said</b> ({@link Yield}): each order down to its least before
+     * the next gives anything, and the Scrollers only what is still short after them.
+     *
      * <p>{@code holds} says the parent scrolls along this axis ({@link #holdsAlong}), so its room there is unbounded
      * and nothing in it gives way: what does not fit is what it scrolls.
      */
@@ -777,9 +780,10 @@ public final class FlexLayout {
         float[] slack = new float[count];
         float give = 0f;
         if (free < 0f && !holds) {
+            free = -giveWay(kids, auto, basis, -free, availMain, ctx);
             float giveable = 0f;
             for (int i = 0; i < count; i++) {
-                if (auto[i]) {
+                if (free < 0f && auto[i] && kids.get(i).yields() == null) {
                     float floor = least(kids.get(i), main, ctx, tm, row ? -1f : crossPre[i]);
                     slack[i] = Math.max(0f, basis[i] - floor);
                     giveable += slack[i];
@@ -796,6 +800,60 @@ public final class FlexLayout {
             }
         }
         return mainSize;
+    }
+
+    /**
+     * Take {@code shortBy} px out of {@code basis} from the children that {@link Yield}, the lowest order first, each
+     * order giving all it can before the next gives anything and sharing by what each can give. How much is still short.
+     */
+    private static float giveWay(List<RetainedNode> kids, boolean[] auto, float[] basis, float shortBy, float availMain,
+                                 LayoutContext ctx) {
+        long after = Long.MIN_VALUE;
+        while (shortBy > 0f) {
+            long order = Long.MAX_VALUE;
+            float giveable = 0f;
+            for (int i = 0; i < basis.length; i++) {
+                Yield y = kids.get(i).yields();
+                if (y == null || !auto[i] || y.order() <= after || y.order() > order) {
+                    continue;
+                }
+                if (y.order() < order) {
+                    order = y.order();
+                    giveable = 0f;
+                }
+                giveable += slack(kids.get(i), y, basis[i], availMain, ctx);
+            }
+            if (order == Long.MAX_VALUE) {
+                break;   // nobody left to give
+            }
+            if (giveable > 0f) {
+                float give = Math.min(1f, shortBy / giveable);
+                for (int i = 0; i < basis.length; i++) {
+                    Yield y = kids.get(i).yields();
+                    if (y != null && auto[i] && y.order() == order) {
+                        basis[i] -= slack(kids.get(i), y, basis[i], availMain, ctx) * give;
+                    }
+                }
+                shortBy = give < 1f ? 0f : shortBy - giveable;
+            }
+            after = order;
+        }
+        return Math.max(0f, shortBy);
+    }
+
+    /** What {@code c}, {@code size} px long, can give up before it is at the least it said. */
+    private static float slack(RetainedNode c, Yield y, float size, float availMain, LayoutContext ctx) {
+        return Math.max(0f, size - y.least().scalarPx(own(c, ctx), availMain));
+    }
+
+    /**
+     * {@code size}, the {@link #least} of {@code c} along its parent's flow, or what it said it yields down to when that
+     * is less: so what holds a row that yields gives way through it, as it does through a Scroller.
+     */
+    private static float yielded(RetainedNode c, Axis axis, float size, LayoutContext ctx) {
+        Yield y = c.yields();
+        Length along = axis == Axis.HORIZONTAL ? c.width() : c.height();
+        return y == null || !(along instanceof Length.Auto) ? size : size - slack(c, y, size, 0f, ctx);
     }
 
     /**
@@ -1292,7 +1350,8 @@ public final class FlexLayout {
             float gap = n.gap().scalarPx(own, 0f);
             float sum = gap * Math.max(0, kids.size() - 1);
             for (RetainedNode c : kids) {
-                sum += measure(c, axis, in, tm, childWidth, least) + 2f * c.margin().scalarPx(own(c, in), 0f);
+                float size = measure(c, axis, in, tm, childWidth, least);
+                sum += (least ? yielded(c, axis, size, in) : size) + 2f * c.margin().scalarPx(own(c, in), 0f);
             }
             return sum + 2f * inset;
         }

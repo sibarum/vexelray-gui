@@ -477,6 +477,48 @@ class FlexLayoutTest {
         assertTrue(on.h > off.h + EPS, "the wrapped label is the taller");
     }
 
+    /** Three labels in a row, 80 px each (ten characters): the first two yield, in that order, to 32 px; the last not. */
+    private static RetainedNode[] yielding(float room) {
+        RetainedNode row = box(0);
+        row.set(PropKey.DIRECTION, Direction.ROW);
+        row.set(PropKey.SCROLL_X, false);
+        RetainedNode[] labels = {box(1), box(2), box(3)};
+        for (RetainedNode label : labels) {
+            label.set(PropKey.WORD_WRAP, false);
+            label.set(PropKey.ELLIPSIS, dev.vexelray.gui.core.text.Ellipsis.END);
+            label.set(PropKey.TEXT, "abcdefghij");
+            add(row, label);
+        }
+        labels[0].set(PropKey.YIELDS, new Yield(0, Length.rem(2)));
+        labels[1].set(PropKey.YIELDS, new Yield(1, Length.rem(2)));
+        FlexLayout.layout(row, room, 100f, ctx(), GLYPH_TM);
+        return labels;
+    }
+
+    @Test
+    void whatYieldsGivesWayInTheOrderItSaid() {
+        RetainedNode[] roomy = yielding(240f);
+        assertEquals(80f, roomy[0].w, EPS, "with room, nobody gives");
+        assertEquals(null, roomy[0].cutText);
+
+        RetainedNode[] tight = yielding(208f);
+        assertEquals(48f, tight[0].w, EPS, "32 px short: the first gives it all");
+        assertEquals("abcde…", tight[0].drawnText());
+        assertEquals(80f, tight[1].w, EPS);
+        assertEquals(80f, tight[2].w, EPS);
+
+        RetainedNode[] tighter = yielding(176f);
+        assertEquals(32f, tighter[0].w, EPS, "down to its least");
+        assertEquals(64f, tighter[1].w, EPS, "and then the next");
+        assertEquals(80f, tighter[2].w, EPS, "what does not yield holds");
+        assertEquals(96f, tighter[2].x, EPS, "in view, the row's end at the room's");
+
+        RetainedNode[] least = yielding(100f);
+        assertEquals(32f, least[0].w, EPS);
+        assertEquals(32f, least[1].w, EPS);
+        assertEquals(80f, least[2].w, EPS, "short still: past the edge, as before");
+    }
+
     /**
      * A one-line label with an ellipsis is cut between characters to the width it was given and drawn whole when it
      * fits; its text, which is what is read back, is never cut.

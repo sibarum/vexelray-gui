@@ -24,6 +24,8 @@ final class Routes {
     private static final int CAPACITY = 4096;
 
     private final Inbox inbox;
+    /** The mailboxes that are not one widget's, which hear no event while the window is closed. */
+    final Ears plain = new Ears();
     /** The tree these routes are for: on a scoped topic, the only scope they are offered. */
     private final java.util.Set<String> tree;
     private final Map<Topic<?>, Table<?>> tables = new HashMap<>();
@@ -61,6 +63,14 @@ final class Routes {
         return table.add(address, stage);
     }
 
+    /** The tree is done with: every mailbox off the bus. */
+    void close() {
+        plain.close();
+        for (Table<?> table : tables.values()) {
+            table.sub.close();
+        }
+    }
+
     /** Drop whatever answers to {@code address} on {@code topic}: for a node that has left the tree. */
     void remove(Topic<?> topic, Object address) {
         Table<?> table = tables.get(topic);
@@ -73,6 +83,7 @@ final class Routes {
     private static final class Table<T extends Addressed> {
         private final Topic<T> topic;
         private final Map<Object, Subscriber<T>> routes = new HashMap<>();
+        private final Subscription sub;
 
         Table(Topic<T> topic, Inbox inbox, java.util.Set<String> tree) {
             this.topic = topic;
@@ -86,7 +97,7 @@ final class Routes {
                         + "the bus would hold its messages until it next draws: declare a widget's topic with "
                         + "Addressed.edge(type) or Addressed.state(type, key), which scope it by the address's tree");
             }
-            inbox.subscribeIn(topic, this::route, CAPACITY, tree);
+            this.sub = inbox.subscribeIn(topic, this::route, CAPACITY, tree);
         }
 
         private void route(T message) {

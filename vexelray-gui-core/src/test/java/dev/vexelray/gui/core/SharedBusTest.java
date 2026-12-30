@@ -69,6 +69,48 @@ class SharedBusTest {
         }
     }
 
+    /** A widget's message, as every widget's topics carry theirs. */
+    record Poked(String address) implements Addressed {
+        static final sibarum.atchung.Topic<Poked> TOPIC = Addressed.edge(Poked.class);
+    }
+
+    /**
+     * A plain mailbox on a widget's topic is this tree's own. A closed window's tree runs no frames, so were it handed
+     * every window's, they would wait for its first one and overflow it there: 100 into a mailbox of 4, here.
+     */
+    @Test
+    void aPlainMailboxHearsOnlyItsOwnTreesWidgets() {
+        Atchung bus = Atchung.create();
+        try (Gui open = new Gui(bus, "open"); Gui closed = new Gui(bus, "closed")) {
+            List<String> heard = new ArrayList<>();
+            closed.mailbox(Poked.TOPIC, p -> heard.add(p.address()), 4);
+            for (int i = 0; i < 100; i++) {
+                bus.publish(Poked.TOPIC, new Poked(open.address("save")));
+            }
+            bus.publish(Poked.TOPIC, new Poked(closed.address("cancel")));
+
+            frame(closed);
+
+            assertEquals(List.of("closed.cancel"), heard);
+        }
+    }
+
+    /** Hearing another tree's widgets is asked for by its name. */
+    @Test
+    void anotherTreesWidgetsAreHeardByNamingIt() {
+        Atchung bus = Atchung.create();
+        try (Gui main = new Gui(bus, "main"); Gui tool = new Gui(bus, "tool")) {
+            List<String> heard = new ArrayList<>();
+            main.mailbox(Poked.TOPIC, p -> heard.add(p.address()), 4, java.util.Set.of("tool"));
+
+            bus.publish(Poked.TOPIC, new Poked(tool.address("done")));
+            bus.publish(Poked.TOPIC, new Poked(main.address("save")));
+            frame(main);
+
+            assertEquals(List.of("tool.done"), heard);
+        }
+    }
+
     @Test
     void aNameIsOneOpenTreesOnABus() {
         Atchung bus = Atchung.create();

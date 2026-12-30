@@ -175,6 +175,45 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
     // The wake/budget/frame chain traces through Probe on the FRAME lane; see the note in Gui for why the
     // bespoke flag that used to live here had to go.
 
+    /**
+     * The trees whose window is closed and may open again: a named one from when it is registered, any other from when it
+     * closes. They draw no frames, so the loop steps them ({@link #stepClosed}) and nothing waits for one that may never
+     * open. Weak, since nothing says when an anonymous window's tree is done with. Main thread only.
+     */
+    private final java.util.Set<Gui> closedTrees =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** Whether something was sent to one of {@link #closedTrees} since they were last stepped. Any thread sets it. */
+    private volatile boolean closedWork;
+
+    /** {@code gui}'s window is closed: it hears no events, and what else it is sent is taken in by the loop. */
+    private void shut(Gui gui) {
+        for (OpenWindow w : open) {
+            if (w.spec.gui() == gui) {
+                return;   // the same tree, in another window that is still up
+            }
+        }
+        if (gui != mainGui && closedTrees.add(gui)) {
+            Seams.of(gui).open(false);
+            Seams.of(gui).onWork(this::closedWork);
+            closedWork();   // whatever it was sent before this
+        }
+    }
+
+    private void closedWork() {
+        closedWork = true;
+        postWake();
+    }
+
+    /** What the closed windows were sent: applied now. A frame with nothing for them costs one read. */
+    private void stepClosed() {
+        if (closedWork) {
+            closedWork = false;   // first, so what arrives during a step is stepped again
+            for (Gui gui : java.util.List.copyOf(closedTrees)) {
+                Seams.of(gui).stepClosed();
+            }
+        }
+    }
+
     /** Trees already given a wake, by identity. Main thread only. See {@link #wireAllWakes}. */
     private final java.util.Set<Gui> wired =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -1207,6 +1246,8 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
             // The tree learns the name its window is known by, which is what lets an Address that names a window
             // be told apart from one meant for somebody else on the same bus.
             built.gui().windowKey(k);
+            // Closed until it is shown. Posted, as showing it is, so the two happen in the order they were asked for.
+            post(() -> shut(built.gui()));
             return new AppWindow(k, this, built);
         });
     }
@@ -1490,6 +1531,10 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // OS settles a window's standing from the owner it was created with. A satellite that goes away with
         // its owner arrives back here as its own pump reporting closed, the same path as its close button.
         wireWake(spec.gui());
+        if (closedTrees.remove(spec.gui())) {
+            Seams.of(spec.gui()).open(true);
+            Seams.of(spec.gui()).onWork(this::postWake);
+        }
         Seams.of(spec.gui()).themeGate(codes::drawable);
         // From the same factory the main window came from: this is the path every popup, named window and
         // dialog takes, and a window that skipped it is one the host was never given a say over.
@@ -2032,6 +2077,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
                 }
             }
         }
+        stepClosed();
         // After the tasks, because opening a window is one of them: a tree that arrived this
         // iteration is presented this iteration, so it must be able to ask for the next one.
         wireAllWakes();
@@ -2088,6 +2134,7 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
         // Map the GUI's desired cursor shape onto the OS window (I-beam over editable text, §8.3).
         Seams.of(gui).onCursorChange(shape -> main.window.setCursor(osCursor(shape)));
         int frame = 0;
+        java.util.List<Gui> shutting = new java.util.ArrayList<>();
         boolean running = true;
         // The ceiling is on draws: the start of the last pass that drew, and whether one has. Only a draw spends it, so a
         // pass that took input and drew nothing leaves the next draw free to run at once. Passes nothing posted (pacing
@@ -2136,8 +2183,13 @@ public final class GuiApp implements AutoCloseable, LoopCounters {
                     }
                     listed.remove(w.view);
                     w.release();   // this window's own resources only; the device and loop keep running
+                    shutting.add(w.spec.gui());   // once it is out of the list being walked
                     return true;
                 });
+                if (!shutting.isEmpty()) {
+                    shutting.forEach(this::shut);
+                    shutting.clear();
+                }
                 frame++;
                 boolean drew = tally.drewThisIteration();
                 if (drew) {

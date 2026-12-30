@@ -658,6 +658,21 @@ public abstract class Seams {
     public abstract RetainedNode frame(float viewportW, float viewportH, TextMeasurer tm);
 
     /**
+     * Whether this tree's window is open: true until the host says otherwise, so a tree nothing presents (a test's) is as
+     * it always was. Closed, a plain mailbox on an edge topic hears nothing: what happens while a window is closed is not
+     * kept for it. What is sent to one of the tree's own widgets by its address, and a state topic's latest, still
+     * arrive, in {@link #stepClosed}, so the window opens as it should be. GUI thread.
+     */
+    public abstract void open(boolean open);
+
+    /**
+     * What a closed window does in place of a frame: take in what was sent to its widgets and apply the edits made to
+     * its tree, with no input, layout or drawing. The host calls it when {@link #onWork} says there is something, so
+     * nothing waits for a window that may never open. GUI thread.
+     */
+    public abstract void stepClosed();
+
+    /**
      * The smallest client area the window showing this tree may be dragged to, as of the last {@link #frame}: what
      * its docked chrome needs, or {@link Gui#minSize}, whichever is larger on each axis. A host pushes it to the
      * window after each frame, as it does the hit regions.

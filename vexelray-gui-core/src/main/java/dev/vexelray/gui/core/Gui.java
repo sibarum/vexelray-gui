@@ -1490,11 +1490,24 @@ public final class Gui implements AutoCloseable {
      * order they were sent, and what one logic tick wrote is applied in one frame, whole. An edge mailbox that
      * overflows is a fault naming the topic.
      *
+     * <p><b>On a widget's topic ({@link Addressed}), this tree's own widgets and no others.</b> Every window shares the
+     * bus, and a closed one runs no frames: handed the whole application's presses, it would hold them until it opened,
+     * and overflow then. To hear another tree's widgets, name it: {@code Set.of("tool")}, on an
+     * {@linkplain Addressed#edge edge}, in the overload that takes keys.
+     *
+     * <p><b>A closed window hears no event.</b> While this tree's window is closed, a message on an edge topic is not
+     * handed to {@code stage}, then or later: it is news for whoever is there. A state topic's latest is, and so is
+     * whatever is sent to a widget by its address, so the window opens showing what it should. An answer that has to be
+     * heard whether or not the window is still open is heard by a window that is: the main one.
+     *
      * @param capacity how many edges may wait for one frame
      */
     @Stability(FROZEN)
     public <T> Subscription mailbox(Topic<T> topic, sibarum.atchung.Subscriber<T> stage, int capacity) {
-        return widgetInbox.subscribe(topic, stage, capacity);
+        if (topic.hasScope() && Addressed.class.isAssignableFrom(topic.payloadType())) {
+            return routes.plain.add(topic, widgetInbox.subscribeIn(topic, stage, capacity, java.util.Set.of(treeName)));
+        }
+        return routes.plain.add(topic, widgetInbox.subscribe(topic, stage, capacity));
     }
 
     /**
@@ -1505,7 +1518,7 @@ public final class Gui implements AutoCloseable {
     @Stability(EXPERIMENTAL)
     public <T> Subscription mailbox(Topic<T> topic, sibarum.atchung.Subscriber<T> stage, int capacity,
                                     java.util.Set<?> keys) {
-        return widgetInbox.subscribe(topic, stage, capacity, keys);
+        return routes.plain.add(topic, widgetInbox.subscribe(topic, stage, capacity, keys));
     }
 
     /**
@@ -1520,7 +1533,8 @@ public final class Gui implements AutoCloseable {
     @Stability(EXPERIMENTAL)
     public <T> Subscription mailbox(String name, Topic<T> topic, sibarum.atchung.Subscriber<T> stage, int capacity,
                                     java.util.Set<?> keys) {
-        return widgetInbox.subscribe(java.util.Objects.requireNonNull(name, "name"), topic, stage, capacity, keys);
+        return routes.plain.add(topic,
+                widgetInbox.subscribe(java.util.Objects.requireNonNull(name, "name"), topic, stage, capacity, keys));
     }
 
     /**
@@ -2213,6 +2227,8 @@ public final class Gui implements AutoCloseable {
         input.close();
         mutationSub.close();
         navSub.close();
+        // Off the bus, or it is handed messages for as long as the bus lives, and nothing will ever take them in.
+        routes.close();
         synchronized (NAMES) {
             java.util.Set<String> open = NAMES.get(bus);
             if (open != null) {
@@ -2768,6 +2784,28 @@ public final class Gui implements AutoCloseable {
         @Override
         public DragSession dragSession() {
             return input.dragSession();
+        }
+
+        @Override
+        public void open(boolean open) {
+            routes.plain.open(open);
+        }
+
+        @Override
+        public void stepClosed() {
+            // As frame() does: the next message has to ask again, and what was owed is paid when this is over.
+            boolean tookWake = woken.getAndSet(false);
+            frameThread = Thread.currentThread();
+            try {
+                // A frame's drains and nothing else of it, in a frame's order (frameBody).
+                widgets.run(Long.MAX_VALUE);
+                pump.drain();
+                reconciler.liftReplaced(motionFrame);
+            } finally {
+                if (tookWake) {
+                    owed.pay();
+                }
+            }
         }
 
         @Override

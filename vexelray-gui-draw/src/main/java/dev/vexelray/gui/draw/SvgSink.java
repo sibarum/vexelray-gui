@@ -195,12 +195,15 @@ public final class SvgSink implements Picture.Sink {
     }
 
     @Override
-    public void glyphs(String text, double x, double y, double sizePx, Color color, String tag) {
+    public void glyphs(String text, double x, double y, double sizePx, Picture.Anchor anchor, Color color, String tag) {
         if (text == null || text.isEmpty()) {
             return;
         }
         out.append(indent).append("<text x=\"").append(num(x)).append("\" y=\"").append(num(y))
                 .append("\" font-size=\"").append(num(sizePx)).append('"');
+        if (anchor != Picture.Anchor.START) {
+            out.append(" text-anchor=\"").append(anchor == Picture.Anchor.MIDDLE ? "middle" : "end").append('"');
+        }
         paint("fill", color);
         cssClass(tag);
         out.append('>').append(escape(text)).append("</text>\n");

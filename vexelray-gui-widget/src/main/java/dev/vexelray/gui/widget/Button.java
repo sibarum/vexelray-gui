@@ -21,6 +21,7 @@ import dev.vexelray.gui.core.style.Type;
 import dev.vexelray.gui.core.text.Ellipsis;
 import dev.vexelray.gui.core.style.Density;
 import dev.vexelray.gui.core.style.Shape;
+import dev.vexelray.text.TextLayout;
 import sibarum.atchung.Topic;
 import sibarum.tactroller.api.Key;
 
@@ -57,7 +58,8 @@ import java.util.function.Consumer;
  * <p><b>What it does is a message.</b> A press is published on {@link #PRESSED} and a chip's state on {@link #TOGGLED},
  * each carrying the button's {@link #address() address}; a view hears them in the frame they happened
  * ({@code gui.mailbox(Button.PRESSED, save.address(), p -> ...)}), and logic hears them like any other message
- * (vexelray-framework's {@code docs/threading.md}, T3.8).
+ * (vexelray-framework's {@code docs/threading.md}, T3.8). A button says one or the other: a chip publishes no
+ * {@link #PRESSED}, where an {@link IconButton} that toggles publishes nothing else.
  *
  * <p><b>A menu button</b> ({@link #menu}) drops a declared menu instead: <em>Open with</em>, <em>Sort by</em>, an
  * overflow. Each line sends what it was declared with, as a context menu's does.
@@ -112,6 +114,9 @@ public final class Button {
     private final Node label;
     /** The badge at the far end, hidden while empty. */
     private final Node badge;
+    /** The room before the words of an {@link #unclip unclipped} button, as wide as what follows; null until it is one. */
+    private volatile Node lead;
+    private volatile boolean centered;
     private volatile Kind kind = Kind.SECONDARY;
     private volatile boolean enabled = true;
     private volatile boolean toggle;
@@ -191,6 +196,22 @@ public final class Button {
         Seams.of(gui).claim(node, SPACE, ClaimScope.FOCUSED, this::pressFromKeys);
         paint();
         this.undo = new ValueUndo<>(gui, node, () -> pressed, this::set, false);
+        saysWhatItIs();
+    }
+
+    /** Tell whoever checks the addresses listened on which of its two messages this button, as it is, never sends. */
+    private void saysWhatItIs() {
+        String notPressed = holds != null ? "is held, and says Hold"
+                : toggle ? "is a chip, and says Button.Toggled"
+                : !menu.isEmpty() ? "drops a menu, whose lines say their own messages" : null;
+        java.util.Map<Class<?>, String> why = new java.util.HashMap<>();
+        if (notPressed != null) {
+            why.put(Pressed.class, notPressed);
+        }
+        if (holds != null || !toggle) {
+            why.put(Toggled.class, notPressed != null ? notPressed : "is not a chip, and says Button.Pressed");
+        }
+        name.neverSays(why);
     }
 
     /** The node to place in a layout. */
@@ -222,6 +243,20 @@ public final class Button {
      */
     public Button ellipsis(Ellipsis where) {
         label.ellipsis(where);
+        return this;
+    }
+
+    /**
+     * Put the words in the middle of a button wider than they are, as keys of one width have them, or at its start,
+     * which is the default and what a row of choices under each other wants. A badge stays at the far end, and the
+     * words are centred in what it leaves.
+     */
+    public Button centered(boolean centered) {
+        this.centered = centered;
+        label.align(centered ? TextLayout.HAlign.CENTER : TextLayout.HAlign.LEFT, TextLayout.VAlign.TOP);
+        if (lead != null) {
+            lead.visible(centered);
+        }
         return this;
     }
 
@@ -291,6 +326,7 @@ public final class Button {
      */
     public Button menu(Menu menu) {
         this.menu = java.util.Objects.requireNonNull(menu, "menu");
+        saysWhatItIs();
         return this;
     }
 
@@ -334,6 +370,7 @@ public final class Button {
         holdSub = next;
         heardHold = Hold.idle(address);
         holds = address;
+        saysWhatItIs();
         paint();
         return this;
     }
@@ -378,6 +415,7 @@ public final class Button {
     public Button toggle(boolean toggle) {
         this.toggle = toggle;
         node.role(toggle ? "togglebutton" : "button");
+        saysWhatItIs();
         paint();
         return this;
     }
@@ -425,7 +463,8 @@ public final class Button {
         // The label as wide as its words, not the room left, so a long one is the box the button cuts off and
         // Unclip can see it is; the spacer keeps the badge at the far end, as the growing label did.
         label.width(Length.AUTO);
-        node.children(label, gui.box().width(Length.grow(1f)).hitInert(true), badge);
+        lead = gui.box().width(Length.grow(1f)).hitInert(true).visible(centered);
+        node.children(lead, label, gui.box().width(Length.grow(1f)).hitInert(true), badge);
         node.clip(true);
         reveal.attach(node, label);
         return this;

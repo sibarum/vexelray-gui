@@ -132,16 +132,22 @@ public final class CanvasSink implements Picture.Sink {
 
     /**
      * A run on its baseline. The canvas places a block by its top-left, and the ascent of a face is a function of
-     * the pixel size alone, so the conversion is one subtraction and needs no measurement of the string.
+     * the pixel size alone, so the conversion is one subtraction and needs no measurement of the string. A run that is
+     * not anchored at its start is measured, in the face it is drawn in.
      */
     @Override
-    public void glyphs(String s, double x, double y, double sizePx, Color color, String tag) {
+    public void glyphs(String s, double x, double y, double sizePx, Picture.Anchor anchor, Color color, String tag) {
         if (text == null || color == null || s == null || s.isEmpty()) {
             return;
         }
         float px = (float) sizePx;
         float top = (float) y - text.glyphLayout().ascent(px);
-        canvas.text(text, s, (float) x, top, TextLayout.TextStyle.of(px).withWrap(TextLayout.WrapMode.NONE),
+        float left = (float) x;
+        if (anchor != Picture.Anchor.START) {
+            float wide = text.glyphLayout().measure(s, px);
+            left -= anchor == Picture.Anchor.MIDDLE ? wide * 0.5f : wide;
+        }
+        canvas.text(text, s, left, top, TextLayout.TextStyle.of(px).withWrap(TextLayout.WrapMode.NONE),
                 fade(color));
     }
 

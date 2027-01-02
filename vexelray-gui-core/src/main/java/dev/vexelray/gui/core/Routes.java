@@ -34,6 +34,9 @@ final class Routes {
     /** The names given in this tree ({@code Seams.named}), one short string for each; any thread's, unlike the rest. */
     private final java.util.Set<String> names = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /** What the thing at a name never says ({@code Seams.neverSays}), and why: by name, then by message. */
+    private final Map<String, Map<Class<?>, String>> silent = new java.util.concurrent.ConcurrentHashMap<>();
+
     Routes(Inbox inbox, String tree) {
         this.inbox = inbox;
         this.tree = java.util.Set.of(tree);
@@ -55,6 +58,16 @@ final class Routes {
     /** Every name given so far, a copy. */
     java.util.Set<String> named() {
         return java.util.Set.copyOf(names);
+    }
+
+    /** What is called {@code name} says none of {@code why}'s messages, each for the reason given; the last said counts. */
+    void neverSays(String name, Map<Class<?>, String> why) {
+        silent.put(java.util.Objects.requireNonNull(name, "name"), Map.copyOf(why));
+    }
+
+    /** What {@code name} never says and why; empty when nothing was said of it. */
+    Map<Class<?>, String> neverSays(String name) {
+        return silent.getOrDefault(name, Map.of());
     }
 
     <T extends Addressed> Subscription add(Topic<T> topic, Object address, Subscriber<T> stage) {

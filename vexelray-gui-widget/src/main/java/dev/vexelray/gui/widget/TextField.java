@@ -114,7 +114,10 @@ public final class TextField implements AutoCloseable {
     public static final Topic<Caret> CARET =
             Addressed.state(Caret.class, Caret::field);
 
-    /** Enter in a single-line field: every one, in order. */
+    /**
+     * Enter in a single-line field: every one, in order. It carries the text, which is what to act on: the field's last
+     * {@link #CHANGED} is a message of its own, and a flow on each may hear this one first.
+     */
     public static final Topic<Submitted> SUBMITTED = Addressed.edge(Submitted.class);
 
     /** What the application asks a field to do, applied on the GUI thread in the frame's drain. In order. */
@@ -323,6 +326,7 @@ public final class TextField implements AutoCloseable {
     private static final Consumer<String> NONE = s -> { };
     private volatile Consumer<String> onChange = NONE;
     private volatile Consumer<String> onSubmit = NONE;
+    private volatile boolean emptiesOnSubmit;
     private volatile Consumer<KeyEvent> keys = e -> { };
 
     /** What this field is called on the bus: see {@link #name(String)}. */
@@ -654,6 +658,18 @@ public final class TextField implements AutoCloseable {
     /** Whether the user's edits are refused (see {@link #readOnly(boolean)}). */
     public boolean readOnly() {
         return readOnly;
+    }
+
+    /**
+     * Whether Enter in a single-line field empties it once it is {@link #SUBMITTED}, as a command line or a message box
+     * does; false unless said. It empties in the dispatch, before the next key is heard, so what is typed straight after
+     * Enter is the next line's whole beginning however fast it comes. An application that empties the field when it hears
+     * the submission does so a frame later, by when more may be in it. The text is in the submission and nowhere else:
+     * undo does not bring it back, and an application that could not use it puts it back with {@link #text(String)}.
+     */
+    public TextField emptiesOnSubmit(boolean empties) {
+        this.emptiesOnSubmit = empties;
+        return this;
     }
 
     /** The widget library's hook on Enter in a single-line field, as {@link #onChange} is on a change. */
@@ -1265,6 +1281,9 @@ public final class TextField implements AutoCloseable {
                     String current = d.text();
                     onSubmit.accept(current);
                     gui.bus().publish(SUBMITTED, new Submitted(address(), current));
+                    if (emptiesOnSubmit && !current.isEmpty()) {
+                        text("");
+                    }
                 }
             }
             // Escape lets go of a selection. Anything that owns Escape for itself — a find bar, a dialog — claims

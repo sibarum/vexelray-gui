@@ -68,6 +68,34 @@ class TextFieldMessagesTest {
         }
     }
 
+    /** Two lines and the start of a third, all between two frames: each submission is its own line and no more. */
+    @Test
+    void aFieldThatEmptiesOnSubmitLosesAndMixesNothingHoweverFast() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            TextField f = named(h, "line", "").emptiesOnSubmit(true);
+            Tick tick = h.bus.tick(null);
+            List<String> submitted = new ArrayList<>();
+            tick.inbox("editor").subscribe(TextField.SUBMITTED, s -> submitted.add(s.text()), 16);
+
+            line(h, "h 0");
+            line(h, "cx 0 1");
+            "m".codePoints().forEach(cp -> h.bus.publish(h.gui.input(), new InputEvent.CharTyped(cp, 0)));
+            h.frame();
+            tick.run(LATER);
+
+            assertEquals(List.of("h 0", "cx 0 1"), submitted);
+            assertEquals("m", f.text());
+            f.emptiesOnSubmit(false);
+            h.tap(Key.ENTER);
+            assertEquals("m", f.text(), "a field keeps what it said, unless told");
+        }
+    }
+
+    private static void line(HeadlessGui h, String text) {
+        text.codePoints().forEach(cp -> h.bus.publish(h.gui.input(), new InputEvent.CharTyped(cp, 0)));
+        h.down(Key.ENTER).up(Key.ENTER);
+    }
+
     @Test
     void aCommandFromTheLogicIsAppliedInTheNextFrameAndUndoes() {
         try (HeadlessGui h = new HeadlessGui()) {

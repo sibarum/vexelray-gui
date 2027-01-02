@@ -73,6 +73,16 @@ class CanvasSinkTest {
                 "the quad reaches half the softest edge, 24, further each way");
     }
 
+    /** What the SVG export always drew: each end is the centre of a cap, so lines that share an end have no notch. */
+    @Test
+    void aLineReachesHalfItsThicknessPastEachEnd() {
+        Canvas thin = canvas();
+        new Sketch().line(50, 50, 80, 50, 2, INK).picture().emitTo(new CanvasSink(thin, null));
+        Canvas thick = canvas();
+        new Sketch().line(50, 50, 80, 50, 12, INK).picture().emitTo(new CanvasSink(thick, null));
+        assertEquals(10f, width(thick) - width(thin), 1e-3f);
+    }
+
     /** The quad's width in clip space, over the canvas's width: its first two corners' x apart, in px. */
     private static float width(Canvas c) {
         float[] v = c.toVertexArray();

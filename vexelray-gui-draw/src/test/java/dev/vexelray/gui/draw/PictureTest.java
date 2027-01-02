@@ -52,8 +52,10 @@ class PictureTest {
         }
 
         @Override
-        public void glyphs(String text, double x, double y, double sizePx, Color color, String tag) {
-            ops.add("glyphs \"" + text + "\" " + x + "," + y + " @" + sizePx + tagged(tag));
+        public void glyphs(String text, double x, double y, double sizePx, Picture.Anchor anchor, Color color,
+                           String tag) {
+            ops.add("glyphs \"" + text + "\" " + x + "," + y + " @" + sizePx
+                    + (anchor == Picture.Anchor.START ? "" : " " + anchor) + tagged(tag));
         }
 
         @Override
@@ -98,6 +100,16 @@ class PictureTest {
                         "line 0.0,0.0->10.0,4.0 w1.0",
                         "glyphs \"y\" 2.0,3.0 @12.0"),
                 emitted(p));
+    }
+
+    @Test
+    void aTextKeepsWhichPartOfItIsAtX() {
+        Picture p = new Sketch().text("q0", 10, 3, 12, Picture.Anchor.MIDDLE, INK)
+                .text("q1", 10, 3, 12, Picture.Anchor.END, INK).text("q2", 10, 3, 12, INK).picture();
+        Recorder r = new Recorder();
+        p.shifted(5, 0).emitTo(Picture.stretchX(r, 2, 0));
+        assertEquals(List.of("glyphs \"q0\" 30.0,3.0 @12.0 MIDDLE", "glyphs \"q1\" 30.0,3.0 @12.0 END",
+                "glyphs \"q2\" 30.0,3.0 @12.0"), r.ops, "through a shift and a stretch");
     }
 
     @Test

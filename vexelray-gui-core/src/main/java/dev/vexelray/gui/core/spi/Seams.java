@@ -434,6 +434,17 @@ public abstract class Seams {
     public abstract java.util.Set<String> named();
 
     /**
+     * Say which messages the widget called {@code name} never publishes, though another of its kind or setting does, and
+     * why, as the end of a sentence about it: a chip never says {@code Button.Pressed}, since it {@code "is a chip, and
+     * says Button.Toggled"}. So a host can tell an address nobody is at from one where somebody is and will never say
+     * what is listened for. What is said last counts; a message not named here is not claimed either way. From any thread.
+     */
+    public abstract Seams neverSays(String name, java.util.Map<Class<?>, String> why);
+
+    /** What {@link #neverSays(String, java.util.Map)} last said of {@code name}, or empty. From any thread. */
+    public abstract java.util.Map<Class<?>, String> neverSays(String name);
+
+    /**
      * Give the keyboard to the node {@code nodeId} names, or to nothing for {@code -1} — for a transient widget that
      * took it, handing it back to whatever had it when it came ({@code focusState().nodeId()}, read then). The
      * answer to a question {@link Gui#focus(Node)} cannot be asked: the focus state names a node by id, and a widget

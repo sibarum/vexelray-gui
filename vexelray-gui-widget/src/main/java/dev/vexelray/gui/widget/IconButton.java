@@ -95,6 +95,15 @@ public final class IconButton {
         Seams.of(gui).claim(node, ENTER, ClaimScope.FOCUSED, () -> activate(null));
         Seams.of(gui).claim(node, SPACE, ClaimScope.FOCUSED, () -> activate(null));
         paint();
+        saysWhatItIs();
+    }
+
+    /** As {@link Button}'s: an icon button that toggles publishes its press, and its application says what that makes it. */
+    private void saysWhatItIs() {
+        String drops = menu.isEmpty() ? null : "drops a menu, whose lines say their own messages";
+        address.neverSays(drops == null
+                ? java.util.Map.of(Button.Toggled.class, "is an icon button, which says Button.Pressed, as a toggle too")
+                : java.util.Map.of(Button.Pressed.class, drops, Button.Toggled.class, drops));
     }
 
     /** The node to place in a layout. */
@@ -184,7 +193,10 @@ public final class IconButton {
         return this;
     }
 
-    /** Make this a toggle: it holds on or off, announced as such, and on glows. Pressing it still only publishes the press. */
+    /**
+     * Make this a toggle: it holds on or off, announced as such, and on glows. Pressing it still only publishes the press,
+     * {@link Button#PRESSED}, where a {@link Button} that toggles publishes {@link Button#TOGGLED} instead.
+     */
     public IconButton toggle(boolean toggle) {
         this.toggle = toggle;
         node.role(toggle ? "togglebutton" : "button");
@@ -219,6 +231,7 @@ public final class IconButton {
      */
     public IconButton menu(Menu menu) {
         this.menu = java.util.Objects.requireNonNull(menu, "menu");
+        saysWhatItIs();
         return this;
     }
 

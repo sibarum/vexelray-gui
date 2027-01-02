@@ -153,6 +153,16 @@ public final class Sketch {
         return text(text, x, y, sizePx, Ink.of(color));
     }
 
+    /** A run of text with its start, middle or end at {@code x}, as {@code anchor} says, and its baseline at {@code y}. */
+    public Sketch text(String text, double x, double y, double sizePx, Picture.Anchor anchor, Ink color) {
+        return add(new Picture.Text(text, x, y, sizePx, anchor, color, tag));
+    }
+
+    /** As above, in a fixed colour: the same in every look. */
+    public Sketch text(String text, double x, double y, double sizePx, Picture.Anchor anchor, Color color) {
+        return text(text, x, y, sizePx, anchor, Ink.of(color));
+    }
+
     /**
      * A drawing in signed distance graphics fitted into the box at {@code (x, y)}, its aspect kept: an emblem on a
      * diagram, a symbol on a plot. {@code drawing} and {@code pages} as {@link Picture.Sink#drawing} has them; in a

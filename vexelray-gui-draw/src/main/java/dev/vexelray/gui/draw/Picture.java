@@ -125,8 +125,8 @@ public record Picture(List<Mark> marks) {
         }
 
         @Override
-        public void glyphs(String text, double x, double y, double sizePx, Color color, String tag) {
-            to.glyphs(text, x(x), y, sizePx, color, tag);
+        public void glyphs(String text, double x, double y, double sizePx, Anchor anchor, Color color, String tag) {
+            to.glyphs(text, x(x), y, sizePx, anchor, color, tag);
         }
 
         /** A drawing's box is stretched; the drawing keeps its aspect inside it. */
@@ -204,12 +204,12 @@ public record Picture(List<Mark> marks) {
         void line(double x0, double y0, double x1, double y1, double thickness, Color color, String tag);
 
         /**
-         * A single run of text, {@code x} at its start and {@code y} at its <b>baseline</b>, set at
-         * {@code sizePx}. A run, not a paragraph: there is no box, no wrapping and no alignment here, because a
+         * A single run of text, {@code x} at its start, middle or end, as {@code anchor} says, and {@code y} at its
+         * <b>baseline</b>, set at {@code sizePx}. A run, not a paragraph: there is no box, no wrapping and no alignment here, because a
          * picture places its own text — the caller already knows where the label goes, which is why it is drawing
          * rather than laying out.
          */
-        void glyphs(String text, double x, double y, double sizePx, Color color, String tag);
+        void glyphs(String text, double x, double y, double sizePx, Anchor anchor, Color color, String tag);
 
         /**
          * A drawing in signed distance graphics fitted into the box at {@code (x, y)}, its aspect kept and centred:
@@ -368,8 +368,31 @@ public record Picture(List<Mark> marks) {
         }
     }
 
+    /**
+     * Which part of a run of text its {@code x} is. A picture does not know how wide its words are, since the font is
+     * the target's, so whoever wants a name centred on a point says that and the target measures it.
+     */
+    public enum Anchor {
+        /** {@code x} is where the run starts. */
+        START,
+        /** {@code x} is the middle of the run. */
+        MIDDLE,
+        /** {@code x} is where the run ends. */
+        END
+    }
+
     /** A run of text on a baseline — see {@link Sink#glyphs}. */
-    public record Text(String text, double x, double y, double sizePx, Ink ink, String tag) implements Mark {
+    public record Text(String text, double x, double y, double sizePx, Anchor anchor, Ink ink, String tag)
+            implements Mark {
+
+        public Text {
+            java.util.Objects.requireNonNull(anchor, "anchor");
+        }
+
+        /** Starting at {@code x}. */
+        public Text(String text, double x, double y, double sizePx, Ink ink, String tag) {
+            this(text, x, y, sizePx, Anchor.START, ink, tag);
+        }
 
         /** In a fixed colour. */
         public Text(String text, double x, double y, double sizePx, Color color, String tag) {
@@ -388,12 +411,12 @@ public record Picture(List<Mark> marks) {
 
         @Override
         public Mark shifted(double dx, double dy) {
-            return new Text(text, x + dx, y + dy, sizePx, ink, tag);
+            return new Text(text, x + dx, y + dy, sizePx, anchor, ink, tag);
         }
 
         @Override
         public void emitTo(Sink sink) {
-            sink.glyphs(text, x, y, sizePx, sink.color(ink), tag);
+            sink.glyphs(text, x, y, sizePx, anchor, sink.color(ink), tag);
         }
     }
 

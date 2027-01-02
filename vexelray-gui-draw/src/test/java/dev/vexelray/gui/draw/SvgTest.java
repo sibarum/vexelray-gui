@@ -96,6 +96,13 @@ class SvgTest {
     }
 
     @Test
+    void aTextSaysWhatItsXIsOnlyWhenItIsNotItsStart() {
+        assertEquals("<text x=\"4\" y=\"9\" font-size=\"12\" text-anchor=\"middle\" fill=\"" + HEX + "\">q0</text>\n"
+                        + "<text x=\"4\" y=\"9\" font-size=\"12\" fill=\"" + HEX + "\">q1</text>\n",
+                svg(new Sketch().text("q0", 4, 9, 12, Picture.Anchor.MIDDLE, INK).text("q1", 4, 9, 12, INK).picture()));
+    }
+
+    @Test
     void aLineIsRoundCappedBecauseTheCanvasesAre() {
         assertEquals("<line x1=\"0\" y1=\"0\" x2=\"10\" y2=\"4.5\" stroke=\"" + HEX
                         + "\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>\n",

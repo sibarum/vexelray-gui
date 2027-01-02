@@ -57,6 +57,47 @@ class ButtonTest {
     }
 
     @Test
+    void aButtonSaysWhichOfItsMessagesItNeverSends() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Seams seams = Seams.of(h.gui);
+            Button b = new Button(h.gui, "Follow").name("follow");
+            assertEquals(java.util.Set.of(Button.Toggled.class), seams.neverSays("follow").keySet());
+            b.toggle(true);
+            assertEquals(java.util.Map.of(Button.Pressed.class, "is a chip, and says Button.Toggled"),
+                    seams.neverSays("follow"));
+            b.name("lead");
+            assertEquals(java.util.Set.of(Button.Pressed.class), seams.neverSays("lead").keySet(), "under its new name");
+            new IconButton(h.gui, Icon.PLAY, "Play").name("play").toggle(true);
+            assertEquals(java.util.Set.of(Button.Toggled.class), seams.neverSays("play").keySet());
+            assertEquals(java.util.Map.of(), seams.neverSays("nobody"));
+        }
+    }
+
+    /** The words' place is the text's own, so this asks where the glyphs' box is when it is as wide as the words. */
+    @Test
+    void wordsAreInTheMiddleOfAWideButtonOnlyWhenAsked() {
+        try (HeadlessGui h = new HeadlessGui()) {
+            Button plain = new Button(h.gui, "7").unclip(Unclip.of(h.gui));
+            Button mid = new Button(h.gui, "7").unclip(Unclip.of(h.gui)).centered(true);
+            plain.node().width(Length.rem(10));
+            mid.node().width(Length.rem(10));
+            h.gui.root().children(plain.node(), mid.node());
+            h.frame();
+            assertEquals(0f, offMiddle(mid), 0.6f, "as far from one end as the other");
+            assertTrue(offMiddle(plain) < -20f, "at its start, as ever: " + offMiddle(plain));
+            mid.centered(false);
+            h.frame();
+            assertEquals(offMiddle(plain), offMiddle(mid), 0.01f);
+        }
+    }
+
+    private static float offMiddle(Button b) {
+        var button = b.node().layout().rect();
+        var words = b.labelNode().layout().rect();
+        return words.x() + words.w() * 0.5f - (button.x() + button.w() * 0.5f);
+    }
+
+    @Test
     void aChipFlipsAndReportsEachFlipOnce() {
         try (HeadlessGui h = new HeadlessGui()) {
             List<Boolean> seen = new ArrayList<>();

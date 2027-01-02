@@ -17,6 +17,8 @@ final class WidgetName {
 
     private final Gui gui;
     private volatile String name;
+    /** What the widget never says, or null for nothing to tell; see {@link #neverSays}. */
+    private volatile java.util.Map<Class<?>, String> silent;
 
     WidgetName(Gui gui, String kind, Node node) {
         this.gui = gui;
@@ -36,6 +38,20 @@ final class WidgetName {
         }
         this.name = name;
         Seams.of(gui).named(name);
+        tell();
+    }
+
+    /** What the widget never says as it now is, and why ({@link Seams#neverSays(String, java.util.Map)}). */
+    void neverSays(java.util.Map<Class<?>, String> why) {
+        this.silent = why;
+        tell();
+    }
+
+    private void tell() {
+        java.util.Map<Class<?>, String> why = silent;
+        if (why != null) {
+            Seams.of(gui).neverSays(name, why);
+        }
     }
 
     /** {@code "<tree>.<name>"}: what the widget's messages carry. */

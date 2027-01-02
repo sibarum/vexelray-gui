@@ -2584,6 +2584,17 @@ public final class Gui implements AutoCloseable {
         }
 
         @Override
+        public dev.vexelray.gui.core.spi.Seams neverSays(String name, java.util.Map<Class<?>, String> why) {
+            routes.neverSays(name, why);
+            return this;
+        }
+
+        @Override
+        public java.util.Map<Class<?>, String> neverSays(String name) {
+            return routes.neverSays(name);
+        }
+
+        @Override
         public dev.vexelray.gui.core.spi.Seams focus(long nodeId) {
             input.focus(nodeId);
             return this;
